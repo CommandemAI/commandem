@@ -16,6 +16,20 @@ func newApprovalEvidence(id, project, session, provider, account, actionClass st
 	})
 }
 
+// setApprovalCommand attaches the safe command summary (binary plus first
+// subcommand, no arguments) to every later stage of this approval.
+func setApprovalCommand(evidence *interactionevents.ApprovalLifecycle, command string) {
+	if command != "" {
+		evidence.SetCommandHead(interactionevents.CommandHead(command))
+	}
+}
+
+// recordApprovalWhy is recordApproval with the categorical cause that made a
+// card appear (a Cause* token), so the history can say why the owner was asked.
+func recordApprovalWhy(evidence *interactionevents.ApprovalLifecycle, stage, outcome, source, scope, surface, cause string) {
+	_ = evidence.RecordReason(stage, outcome, approvalDecisionSource(source), approvalScope(scope), surface, cause)
+}
+
 func approvalProvider(provider string) string {
 	switch strings.ToLower(strings.TrimSpace(provider)) {
 	case "claude", "codex", "gemini", "local", "apple", "antigravity":

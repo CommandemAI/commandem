@@ -445,6 +445,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	project, session, provider, account := g.project, g.session, g.provider, g.account
 	g.mu.Unlock()
 	evidence := newApprovalEvidence(id, project, session, provider, account, p.ToolName, g.incognito)
+	setApprovalCommand(evidence, bashCommand(p.ToolName, p.ToolInput))
 	recordApproval(evidence, "requested", "", "provider", "", "provider")
 
 	// POSTURE FILES (Mission m-9f0d252a step 1, owner decision 2026-12-04): a
@@ -1015,7 +1016,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		g.audit(e)
 	}
 	g.emit(card)
-	recordApproval(evidence, "presented", "", "provider", "", "chat")
+	recordApprovalWhy(evidence, "presented", "", "provider", "", "chat", cause)
 	resolved := func(d permDecision) {
 		recordApproval(evidence, "resolved", d.Decision, d.source, d.scope, "shared_registry")
 		// Retire the card EVERYWHERE a decision can come from. The in-chat

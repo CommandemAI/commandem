@@ -371,6 +371,7 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	}
 	cmd := bashCommand(p.ToolName, p.ToolInput)
 	evidence := newApprovalEvidence(id, g.project, g.conversation, "antigravity", g.account, p.ToolName, g.incognito)
+	setApprovalCommand(evidence, cmd)
 	recordApproval(evidence, "requested", "", "provider", "", "provider")
 
 	// A shared permission never lifts the floor. Check before any grant lookup.

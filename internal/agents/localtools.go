@@ -144,6 +144,9 @@ func handleLocalTool(ctx context.Context, opts ChatOpts, call localchat.ToolCall
 	}
 	approvalID := "local-" + interactionevents.NewID()
 	evidence := newApprovalEvidence(approvalID, opts.Project, sessionID, providerName, accountID, op.card.Tool, opts.Incognito)
+	if op.card.Tool == "Bash" {
+		setApprovalCommand(evidence, op.command)
+	}
 	recordApproval(evidence, "requested", "", "provider", "", "provider")
 	eff := effectiveChatSessionPolicy(ctx, opts.WorkingDir)
 	if sharedPolicyDenied(eff, op.actions) {

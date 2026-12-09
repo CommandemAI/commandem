@@ -83,7 +83,10 @@ type Event struct {
 	Source          string    `json:"source,omitempty"`
 	Scope           string    `json:"scope,omitempty"`
 	ActionClass     string    `json:"action_class,omitempty"`
-	PrivacyMode     string    `json:"privacy_mode,omitempty"`
+	// CommandHead is a safe summary of a command approval: binary plus at most
+	// one subcommand, never arguments (see CommandHead in commandhead.go).
+	CommandHead string `json:"command_head,omitempty"`
+	PrivacyMode string `json:"privacy_mode,omitempty"`
 	// Interruption is the delivery level of a notification event: "alert"
 	// (banner) or "passive" (Notification Center only). Additive; lets the
 	// notification metrics separate interrupting from quiet deliveries.
@@ -182,6 +185,9 @@ func (e Event) Validate() error {
 		if err := validateMatrixEvent(e); err != nil {
 			return err
 		}
+	}
+	if !validCommandHead(e.CommandHead) {
+		return errors.New("command_head must be a safe binary and optional subcommand")
 	}
 	for name, value := range map[string]string{
 		"event_id": e.ID, "stage": e.Stage, "outcome": e.Outcome, "failure_class": e.FailureClass, "reason": e.Reason,

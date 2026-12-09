@@ -24,6 +24,9 @@ func cmdApprovals(cmd *cobra.Command, args []string) int {
 	if handled, code := dispatchApprovalsExplain(cmd, args); handled {
 		return code
 	}
+	if cmd.Flags().Changed("history") || cmd.Flags().Changed("since") || cmd.Flags().Changed("presented") {
+		return cmdApprovalsHistory(cmd)
+	}
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	list, err := approvals.List()
 	if err != nil {

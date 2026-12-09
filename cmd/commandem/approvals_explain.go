@@ -23,6 +23,9 @@ func newApprovalsCobra() *cobra.Command {
 		func(flags *pflag.FlagSet) {
 			flags.Bool("json", false, "Emit machine-readable JSON.")
 			flags.String("explain", "", "Explain one exact recorded approval ID without payloads or state changes.")
+			flags.Bool("history", false, "List recent approval events joined by approval ID, newest first (read-only).")
+			flags.String("since", "24h", "With --history: only approvals newer than this age (e.g. 2h, 30m, 7d).")
+			flags.Bool("presented", false, "With --history: only approvals that showed the owner a card.")
 		}, cmdApprovals)
 }
 

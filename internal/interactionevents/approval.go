@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -107,6 +108,7 @@ type ApprovalContext struct {
 	Provider    string
 	AccountID   string
 	ActionClass string
+	CommandHead string // from CommandHead(); empty for non-command approvals
 	Incognito   bool
 	StartedAt   time.Time
 	Journal     *Journal
@@ -131,8 +133,24 @@ func NewApprovalLifecycle(context ApprovalContext) *ApprovalLifecycle {
 // Record appends one stage. Callers intentionally treat the returned error as
 // best effort: evidence must never gate or delay the approval decision itself.
 func (l *ApprovalLifecycle) Record(stage, outcome, source, scope, surface string) error {
+	return l.RecordReason(stage, outcome, source, scope, surface, "")
+}
+
+// SetCommandHead attaches the safe command summary to every later stage.
+func (l *ApprovalLifecycle) SetCommandHead(head string) {
+	if l != nil && validCommandHead(head) {
+		l.context.CommandHead = head
+	}
+}
+
+// RecordReason is Record plus a categorical reason token (the cause that made
+// a card appear). An invalid token is dropped rather than failing the row.
+func (l *ApprovalLifecycle) RecordReason(stage, outcome, source, scope, surface, reason string) error {
 	if l == nil {
 		return nil
+	}
+	if len(reason) > 64 || strings.ContainsAny(reason, " \t\r\n") {
+		reason = ""
 	}
 	now := time.Now()
 	event := Event{
@@ -140,8 +158,8 @@ func (l *ApprovalLifecycle) Record(stage, outcome, source, scope, surface string
 		Outcome: outcome, ObservedAt: now.UTC(), ElapsedMS: time.Since(l.started).Milliseconds(),
 		ApprovalID: l.context.ID, ProjectID: l.context.ProjectID,
 		SessionID: l.context.SessionID, Provider: l.context.Provider,
-		ActionClass: l.context.ActionClass,
-		Source:      source, Scope: scope, Surface: surface,
+		ActionClass: l.context.ActionClass, CommandHead: l.context.CommandHead, Reason: reason,
+		Source: source, Scope: scope, Surface: surface,
 		Producer: "go_proxy", Redaction: "content-free",
 	}
 	if l.context.Journal != nil {
