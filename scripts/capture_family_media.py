@@ -241,9 +241,12 @@ def main():
     readiness_only = mode == "1"
     os.umask(0o077)
     home = Path.home().resolve(strict=True)
-    queue = home / "Library/Application Support/commandem/orchestration/swiftlock.sh"
+    # Heavy builds go through the machine's build slots (`commandem slot
+    # run`); the old orchestration/swiftlock.sh queue is retired (m-d881024a
+    # task 13).
+    queue = home / "go/bin/commandem"
     if not queue.is_file():
-        raise ValueError("ordinary shared Swift queue required")
+        raise ValueError("commandem CLI required for `slot run` (make install-native)")
     git = lambda *args: subprocess.check_output(["/usr/bin/git", *args], cwd=ROOT,
                                                 env={"PATH": "/usr/bin:/bin"}, text=True).strip()
     subprocess.run(["/usr/bin/git", "merge-base", "--is-ancestor", BASE, "HEAD"],
@@ -308,7 +311,8 @@ def main():
     # Queue gets the real HOME; only the inner build receives the private HOME.
     build = ["/usr/bin/env", "-i", *[key + "=" + value for key, value in env.items()],
              "/usr/bin/nice", "-n", "15", "./swiftpm.sh", "build", "--skip-update", "--jobs", "2"]
-    command("swift-build", ["/usr/bin/caffeinate", "-d", "-i", str(queue), *build],
+    command("swift-build", ["/usr/bin/caffeinate", "-d", "-i", str(queue), "slot", "run",
+                            "--label", "capture-swift-build", "--", *build],
             ROOT / "menubar", 3600, {"HOME": str(home), "PATH": env["PATH"]})
     cli = run / "commandem"
     command("cli-build", ["/usr/bin/nice", "-n", "15", "go", "build", "-buildvcs=false",

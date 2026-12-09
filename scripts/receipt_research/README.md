@@ -59,12 +59,12 @@ stamp, so only its exact bytes are the comparison identity.
 
 For the native payload tests, pass the same research opt-in/output through a
 private child environment, use real HOME for the outer shared native queue,
-and run only `ReceiptResearchPayloadTests` through the approved swiftlock
-wrapper, under `caffeinate -d -i`, jobs=2 and nice=15 once. Record display state
-before/after. The wrapper invokes:
+and run only `ReceiptResearchPayloadTests` through the machine's build slots
+(`commandem slot run`), under `caffeinate -d -i`, jobs=2 and nice=15 once.
+Record display state before/after:
 
 ```sh
-./swiftpm.sh test --skip-update --jobs 2 --filter ReceiptResearchPayloadTests
+commandem slot run --label receipt-research -- ./swiftpm.sh test --skip-update --jobs 2 --filter ReceiptResearchPayloadTests
 ```
 
 This consumes actual Go JSON in native adapters; it does not prove mounted

@@ -11,8 +11,8 @@
 # staged debug app (menubar/.build/debug/...), menubar/Resources/Info.plist and
 # scripts/, with COMMANDEM_IN_VM=1 and HOME-relative go/bin/commandem. --fetch
 # copies a path under ~/commandem-vm/run/ back into LOCALDIR (after the run,
-# pass or fail). Build the debug app on the host first (swiftlock, see
-# docs/testing.md); this script never builds Swift.
+# pass or fail). Build the debug app on the host first (through
+# `commandem slot run`, see docs/testing.md); this script never builds Swift.
 #
 # --share mounts a host directory into a guest this run boots (tart --dir), visible in the
 # guest at "/Volumes/My Shared Files/NAME" (swift-test-batch-vm shares Xcode read-only so the
@@ -172,7 +172,7 @@ if [ "$bare" = 1 ]; then
   # (packaged-app install checks stage a built Commandem.app, not the SwiftPM debug binary).
   cp -R "$repo/scripts" "$stage/repo/scripts"
 else
-  [ -x "$dbg/CommandemMenuBar" ] || fail stage "no debug app at $dbg/CommandemMenuBar. Build it first: swiftlock.sh ./menubar/swiftpm.sh build -c debug"
+  [ -x "$dbg/CommandemMenuBar" ] || fail stage "no debug app at $dbg/CommandemMenuBar. Build it first: commandem slot run --label vm-debug-build -- ./menubar/swiftpm.sh build -c debug"
   cp "$dbg/CommandemMenuBar" "$stage/repo/menubar/.build/debug/"
   cp -R "$dbg"/*.bundle "$dbg"/*.framework "$stage/repo/menubar/.build/debug/" 2>/dev/null
   # libswiftCompatibilitySpan is back-deployed: older macOS has no copy in /usr/lib/swift.
