@@ -36,6 +36,15 @@ func policyPromptReason(note string, incognito bool) string {
 	return "An explicit policy rule asks for your approval: " + note
 }
 
+// builtinPromptReason names a shipped protected entry as a built-in check, so
+// the audit never calls it a rule the owner set.
+func builtinPromptReason(note string, incognito bool) string {
+	if note == "" || incognito {
+		return "A built-in check asks for your approval."
+	}
+	return "A built-in check asks for your approval: " + note
+}
+
 // The live preview remains unchanged. Use the full recognized command or
 // path for the audit so redaction happens before any preview truncation.
 func hookApprovalAuditPreview(p hookPayload) string {
@@ -52,6 +61,8 @@ func claudeApprovalProvenance(g *permGate, card ChatEvent, policyUnavailable, in
 		return approvalCard(card, approvalSourceGate, "The previous permission cannot cover this call; the gate needs a fresh decision."), CauseSavedGrant
 	case narrowException:
 		return approvalCard(card, approvalSourceGate, "The gate could not verify the narrow exception for this command; review this call once."), CauseAskRule
+	case card.PolicyAsk && card.approvalBuiltin:
+		return approvalCard(card, approvalSourceGate, builtinPromptReason(card.PolicyAskNote, g.incognito)), CauseBuiltinCheck
 	case card.PolicyAsk:
 		return approvalCard(card, approvalSourceGate, policyPromptReason(card.PolicyAskNote, g.incognito)), CauseAskRule
 	case card.Elevated:

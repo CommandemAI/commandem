@@ -251,6 +251,7 @@ type ChatEvent struct {
 	ApprovalReason      string `json:"approval_reason,omitempty"`
 	approvalPresented   bool   // process-local marker, never read from a provider event
 	approvalPolicyCause string // Commandem gate result, never inferred from a provider flag
+	approvalBuiltin     bool   // the ask came from a shipped protected entry, not an owner rule
 	approvalPolicyNote  string
 	approvalAuditInput  string // unsummarized arguments for redaction before audit truncation
 	// Pattern is the suggested always-allow pattern for a confirm event
