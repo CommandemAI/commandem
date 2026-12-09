@@ -219,7 +219,7 @@ var verbGroupID = map[string]string{
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "onboard": "registry", "identity": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "smartgroup": "registry", "workspace": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
-	"archive": "registry", "notes": "registry", "bisect": "registry", "window": "registry", "land": "registry", "workbench": "registry", "lane": "agent", "slot": "registry", "vm": "registry", "refusals": "registry", "diag": "registry", "terminal": "dispatch", "instructions": "registry", "attention-feedback": "status",
+	"archive": "registry", "notes": "registry", "bisect": "registry", "window": "registry", "land": "registry", "workbench": "registry", "lane": "agent", "slot": "registry", "vm": "registry", "refusals": "registry", "push": "agent", "diag": "registry", "terminal": "dispatch", "instructions": "registry", "attention-feedback": "status",
 	"vscode": "registry", "roadmap": "registry", "merge-driver": "registry", "manifest": "registry",
 	"redact": "registry", "store": "registry", "support": "registry",
 	// Channels & servers
@@ -632,6 +632,19 @@ func subcommands() []*cobra.Command {
 				fs.Int("pid", 0, "With lag: sample this process instead of finding the running app.")
 				fs.Bool("dry-run", false, "With lag: report the process and files, sample nothing.")
 			}, cmdDiag)),
+		withProjectCompletion(leafCobra("push [flags] [<pattern>]", "Push one branch to one remote through the repository's pre-push hook, outside the chat sandbox (fast-forward only; never force). Dry-run with --dry-run.",
+			func(fs *pflag.FlagSet) {
+				fs.String("remote", "origin", "Configured remote name (never a URL). Must resolve to the repository's pinned push destination.")
+				fs.String("branch", "", "Local branch to push (default the project's current branch).")
+				fs.Bool("dry-run", false, "Validate and show the fixed push plan; send nothing.")
+				fs.Bool("json", false, "Emit machine-readable output under the key push.")
+				fs.String("receipt", "", "Show the receipt for a push id instead of pushing.")
+				fs.Bool("drain", false, "Run the queued push requests for the project now (the chat process does this on its own).")
+				for _, name := range pushRefusedFlags {
+					fs.Bool(name, false, "Refused: this verb never accepts it.")
+					_ = fs.MarkHidden(name)
+				}
+			}, cmdPush)),
 		leafCobra("refusals [--since 7d] [--json]", "Count guardrail refusals (git shim, hook bypass, build slot) and coordinator bounces from the content-free refusal log.",
 			func(fs *pflag.FlagSet) {
 				fs.String("since", "", "Only rows newer than this window (e.g. 90m, 36h, 7d).")
