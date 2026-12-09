@@ -4,6 +4,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/policy"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -74,6 +75,14 @@ func TestAntigravityGateControlsAlwaysAskOnce(t *testing.T) {
 					// Mission m-50e4a6ae: hook config writes are denied outright. The nested agent floor denies launch_env.
 					if got.reply.Decision != "deny" || len(got.confirms) != 0 {
 						t.Errorf("%s must be denied without a card: %s cards=%d", kind, got.reply.Decision, len(got.confirms))
+					}
+					return
+				}
+				if kind == "remove_parent" && mode == "bypassPermissions" {
+					// Owner rule 2026-12-09: Full resolves the real target and
+					// denies a protected delete with a reason, never a card.
+					if got.reply.Decision != "deny" || len(got.confirms) != 0 || !strings.Contains(got.reply.Reason, "protected path") {
+						t.Errorf("Full protected delete must be denied without a card: %s %q cards=%d", got.reply.Decision, got.reply.Reason, len(got.confirms))
 					}
 					return
 				}
