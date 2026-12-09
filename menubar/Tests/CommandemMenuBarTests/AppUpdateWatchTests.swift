@@ -52,3 +52,34 @@ final class HookBuildFailureParseTests: XCTestCase {
         XCTAssertNil(AppUpdateWatch.parseHookBuildFailure("reason=x\n"))
     }
 }
+
+final class HookBuildFailureSupersededTests: XCTestCase {
+    private func marker(_ sha: String) throws -> String {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("hookfail-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let path = dir.appendingPathComponent("hook_build_failed").path
+        try "sha=\(sha)\nreason=tmpdir\n---\n".write(toFile: path, atomically: true, encoding: .utf8)
+        return path
+    }
+
+    func testInstalledEqualToFailedShaSuppresses() throws {
+        let path = try marker("c35133ae1")
+        XCTAssertNil(AppUpdateWatch.loadActiveHookFailure(
+            path: path, installedCommit: "c35133ae1ab0", isAncestor: { _, _ in false }))
+    }
+
+    func testFailedShaAncestorOfInstalledSuppresses() throws {
+        let path = try marker("c35133ae1")
+        XCTAssertNil(AppUpdateWatch.loadActiveHookFailure(
+            path: path, installedCommit: "ffffffff0", isAncestor: { _, _ in true }))
+    }
+
+    func testInstalledBehindStillSurfaces() throws {
+        let path = try marker("c35133ae1")
+        XCTAssertEqual(AppUpdateWatch.loadActiveHookFailure(
+            path: path, installedCommit: "aaaaaaaa0", isAncestor: { _, _ in false })?.shortSHA, "c35133ae")
+        XCTAssertNotNil(AppUpdateWatch.loadActiveHookFailure(
+            path: path, installedCommit: nil, isAncestor: { _, _ in true }))
+    }
+}
