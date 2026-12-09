@@ -185,6 +185,10 @@ final class ChatTabBarContainerView: NSView {
     private static let overflowButtonWidth: CGFloat = 28
     static let edgeFadeWidth: CGFloat = 18
     private static let trailingGap: CGFloat = 2
+    /// Clear space between the tab strip's rounded end and the search chip, so the chip never
+    /// butts against or overlaps the strip's border.
+    static let searchLeadGap: CGFloat = 6
+    private var chromeStyle: ToolbarChromeStyle = .glass
 
     let bar = ChatTabBarView()
     private let scrollView = NSScrollView()
@@ -223,7 +227,7 @@ final class ChatTabBarContainerView: NSView {
         // A visible control, not a bare glyph: the owner could not find the
         // overflow chevron in the crowded strip (2026-11-25).
         overflowButton.wantsLayer = true
-        overflowButton.layer?.cornerRadius = 6
+        overflowButton.layer?.cornerCurve = .continuous
         applyOverflowButtonColor()
         overflowButton.contentTintColor = .labelColor
 
@@ -326,6 +330,7 @@ final class ChatTabBarContainerView: NSView {
         searchOnClose = onClose
         searchPaneKey = paneKey
         ChatTabSearchRegistry.register(self, pane: paneKey)
+        chromeStyle = style
         bar.apply(items: items, selected: selected, paneKey: paneKey, accent: accent, style: style,
                   dark: dark, canStartDrag: canStartDrag, onSelect: onSelect, onClose: onClose,
                   closable: closable, onMove: onMove, onMoveToOtherPane: onMoveToOtherPane,
@@ -356,11 +361,14 @@ final class ChatTabBarContainerView: NSView {
         let countFont = overflowButton.font ?? .systemFont(ofSize: 11)
         let countWidth = ("999+" as NSString).size(withAttributes: [.font: countFont]).width
         let searchWidth = ceil(Self.overflowButtonWidth + countWidth)
-        let searchVisible = !chips.isEmpty && beforeAdd >= searchWidth + Self.trailingGap
-        let viewportWidth = searchVisible ? beforeAdd - searchWidth - Self.trailingGap : beforeAdd
+        let searchVisible = !chips.isEmpty && beforeAdd >= searchWidth + Self.trailingGap + Self.searchLeadGap
+        let viewportWidth = searchVisible ? beforeAdd - searchWidth - Self.trailingGap - Self.searchLeadGap : beforeAdd
         overflowButton.isHidden = !searchVisible
+        let chipH = min(ChatTabBarView.chipHeight, height)
         overflowButton.frame = searchVisible
-            ? NSRect(x: viewportWidth, y: 0, width: searchWidth, height: height) : .zero
+            ? NSRect(x: viewportWidth + Self.searchLeadGap, y: ((height - chipH) / 2).rounded(), width: searchWidth, height: chipH)
+            : .zero
+        overflowButton.layer?.cornerRadius = ToolbarChromeChip.cornerRadius(style: chromeStyle, height: chipH)
         scrollView.frame = NSRect(x: 0, y: 0, width: viewportWidth, height: height)
 
         guard !chips.isEmpty else {
