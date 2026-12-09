@@ -196,6 +196,17 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 		return ctx, nil, errors.New("Claude Plan requires scratch outside the workspace")
 	}
 	prepared := claudeChatSandbox{roots: []string{profile, resolved}, temp: resolved, setting: setting, network: setting.Network}
+	// Claude Code writes each shell task's output under
+	// /tmp/claude-<uid>/<encoded cwd>/, ignoring TMPDIR. Without this root
+	// every Bash call in a confined chat failed with EPERM (Mission
+	// m-f3cedb8a). Only this workspace's folder is granted, not the shared
+	// base, so other projects' task output stays unwritable.
+	taskOutput, err := sandboxClaudeScratchDirs(opts.WorkingDir)
+	if err != nil {
+		cleanup()
+		return ctx, nil, fmt.Errorf("Claude task output directory: %w", err)
+	}
+	prepared.roots = append(prepared.roots, taskOutput...)
 	for _, name := range []string{"settings.json", "settings.local.json", "hooks", "scripts", "CLAUDE.md", "agents", ".claude.json"} {
 		prepared.protected = append(prepared.protected, filepath.Join(profile, name))
 	}
