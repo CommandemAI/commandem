@@ -324,6 +324,7 @@ final class SnapshotTests: XCTestCase {
         expected += ReviewDiffSnapshotCatalog.names
         expected += CoordinationTileFixture.states.map { "coordination-\($0).png" }
         expected += SquadronLaunchSnapshotCatalog.names
+        expected += SquadronMemberMessagesSnapshotCatalog.names
         expected += BotsSnapshotCatalog.names
         expected += ChatTabSearchSnapshotCatalog.names
 #if DEBUG
