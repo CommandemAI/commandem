@@ -99,7 +99,13 @@ func TestLaneReadProfileReallowsAfterDenials(t *testing.T) {
 
 func laneProfile(t *testing.T, own string) string {
 	t.Helper()
-	_, argv, err := sandbox.WrapWithApprovedSockets("/bin/cat", nil, nil, []string{t.TempDir()}, nil, nil, nil, nil, nil, nil, false, laneReadDenials(t.TempDir(), own)...)
+	// Approved roots must be canonical: on macOS t.TempDir() is under /var,
+	// a symlink to /private/var, and ValidateApprovedRoots refuses it.
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, argv, err := sandbox.WrapWithApprovedSockets("/bin/cat", nil, nil, []string{root}, nil, nil, nil, nil, nil, nil, false, laneReadDenials(t.TempDir(), own)...)
 	if err != nil {
 		t.Fatal(err)
 	}
