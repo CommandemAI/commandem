@@ -134,3 +134,50 @@ func ReapTest(t testing.TB) {
 	t.Helper()
 	Reap(filepath.Dir(t.TempDir()))
 }
+
+// ExitWait bounds WaitForGroupExit.
+var ExitWait = 10 * time.Second
+
+// waitGone polls until no process matches a marker or bound passes, and
+// returns the survivors (nil when every marked process exited).
+func waitGone(bound time.Duration, markers ...string) []proc {
+	deadline := time.Now().Add(bound)
+	left := Find(markers...)
+	for len(left) > 0 && time.Now().Before(deadline) {
+		time.Sleep(25 * time.Millisecond)
+		left = Find(markers...)
+	}
+	return left
+}
+
+// WaitForGroupExit waits, at cleanup time, for every process whose command
+// line contains a marker (or the test's own temp root) to exit, so a child
+// still writing into a t.TempDir cannot make its RemoveAll fail with
+// "directory not empty". Trigger: TestWebChatInTurnApprovalWithFakeClaude
+// failed that way (2026-12-03). Mechanism: t.Cleanup runs last-registered
+// first, and t.TempDir registers its removal on first use, so this helper
+// touches t.TempDir first and registers its own cleanup after it; it then
+// runs before the removal. Call it once per test, after the child is started
+// or its path is known. A survivor after ExitWait fails the test with its
+// pid and command, and is killed so the failure does not itself leak.
+func WaitForGroupExit(t testing.TB, markers ...string) {
+	t.Helper()
+	markers = append([]string{filepath.Dir(t.TempDir())}, markers...)
+	t.Cleanup(func() {
+		left := waitGone(ExitWait, markers...)
+		if len(left) == 0 {
+			return
+		}
+		var b strings.Builder
+		for _, p := range left {
+			args := p.args
+			if len(args) > 160 {
+				args = args[:160] + "..."
+			}
+			fmt.Fprintf(&b, "\n  pid %d: %s", p.pid, args)
+		}
+		Reap(markers...)
+		t.Errorf("%d child process(es) were still running %s after the test body, so the temp directory cannot be removed safely:%s",
+			len(left), ExitWait, b.String())
+	})
+}
