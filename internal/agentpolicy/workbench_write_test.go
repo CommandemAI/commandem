@@ -76,6 +76,20 @@ func TestRegisteredWorkbenchProofIsLimitedToLiteralWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(write, "")
+	// Captured false card 2026-12-08: a relative heredoc write into a nested
+	// directory of the proven slot is the lane's own work.
+	if err := os.MkdirAll(filepath.Join(slot, "site", "assets"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	check("cd "+shellQuoteForFixture(slot)+" && cat > site/assets/gallery.css <<'EOF'\nbody{}\nEOF", "")
+	// Relative-path controls: the same relative write from an unproven repo,
+	// and a relative escape out of the slot, still ask.
+	unproven := filepath.Join(home, "Code", "unproven")
+	if err := os.MkdirAll(filepath.Join(unproven, "site", "assets"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	check("cd "+shellQuoteForFixture(unproven)+" && cat > site/assets/gallery.css <<'EOF'\nbody{}\nEOF", "ask")
+	check("cd "+shellQuoteForFixture(slot)+" && cat > ../fixture/site/assets/gallery.css <<'EOF'\nbody{}\nEOF", "ask")
 	check("rm -f "+shellQuoteForFixture(filepath.Join(slot, "note.txt")), "ask")
 	check("printf fixture > "+shellQuoteForFixture(filepath.Join(home, "Documents", "note.txt")), "ask")
 	check("printf fixture > "+shellQuoteForFixture(filepath.Join(home, ".ssh", "note.txt")), "ask")
