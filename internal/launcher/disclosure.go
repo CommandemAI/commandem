@@ -1,9 +1,6 @@
 package launcher
 
 import (
-	"fmt"
-	"strings"
-
 	"github.com/CommandemAI/commandem/internal/agents"
 )
 
@@ -39,37 +36,10 @@ func floorLine(a EngineAdapter, f *Floor) string {
 		return "sandbox: none (no Commandem floor in this launch)"
 	}
 	if f.Lifted {
-		src := f.Setting.Source
-		if src == "" {
-			src = "global policy"
-		}
-		return "sandbox: OFF (owner setting " + src + ")"
+		return f.Disclosure(engine)[0]
 	}
 	if s, ok := a.(seatbeltReporter); ok && !s.SeatbeltAvailable() {
 		return "sandbox: none (seatbelt unavailable on this machine)"
 	}
-	net := f.Network.Mode
-	if net == "" {
-		net = "off"
-	}
-	mode := f.Mode
-	if mode == "" {
-		mode = "ask"
-	}
-	parts := []string{
-		"sandbox: seatbelt (Commandem), " + engine + " native sandbox off inside it",
-		"mode: " + mode,
-		fmt.Sprintf("writes: %d %s", len(f.Roots), plural(len(f.Roots), "root", "roots")),
-		"network: " + net,
-		fmt.Sprintf("denied reads: %d", len(f.ReadDenials)),
-		fmt.Sprintf("protected: %d", len(f.Protected)),
-	}
-	return strings.Join(parts, " | ")
-}
-
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return one
-	}
-	return many
+	return f.Disclosure(engine)[0]
 }

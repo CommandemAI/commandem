@@ -10,41 +10,16 @@ import (
 	"sync"
 
 	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/floor"
 )
 
-// Floor is the engine-neutral confinement computed once per spawn. Adapters
-// read it; they never widen it.
-type Floor struct {
-	Mode          string   // plan|ask|auto|custom-auto|yolo
-	Roots         []string // canonical writable subpaths
-	Files         []string // exact writable files
-	Protected     []string // write-denied paths
-	Entries       []string // immutable directory entries (.git etc.)
-	Patterns      []string // regex write denies
-	AllowPatterns []string // regex write allows (claude cwd files in /tmp)
-	ReadDenials   []string // read-denied private paths
-	Network       NetworkPin
-	Lifted        bool // owner lifted the floor (global policy mode = off)
-	Setting       SandboxSetting
-	Temp          string // per-chat scratch dir, TMPDIR points here
-}
-
-// NetworkPin is the per-chat network posture pinned at spawn.
-type NetworkPin struct {
-	Mode       string // off|allowlist|open
-	ProxyAddr  string
-	ProxyCred  string
-	AllowHosts []string
-}
-
-// SandboxSetting is the owner setting snapshot read from the global policy
-// file once per spawn. Source names where it came from for disclosure.
-type SandboxSetting struct {
-	Mode       string // on|off
-	Network    string // off|allowlist|open
-	AllowHosts []string
-	Source     string
-}
+// Floor, NetworkPin and SandboxSetting live in internal/floor (below
+// internal/agents, so engines can use them); the launcher aliases them.
+type (
+	Floor          = floor.Floor
+	NetworkPin     = floor.NetworkPin
+	SandboxSetting = floor.SandboxSetting
+)
 
 // StateDir is a directory the engine needs for its own state.
 type StateDir struct {
