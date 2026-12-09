@@ -134,7 +134,9 @@ func TestWatermarkChatContributionReachesOnlyOwnedFakeClaude(t *testing.T) {
 	base := chatArgs(policy.EffectiveFor(root), "default", "", false, "", "", "", false, false, AutonomyStandard)
 	var without []string
 	for i := 0; i < len(args); i++ {
-		if args[i] == "--settings" {
+		// --settings is the owned addon; --add-dir is Mission m-7d8da19f's
+		// read-only extra directory. Neither is a permission argument.
+		if args[i] == "--settings" || args[i] == "--add-dir" {
 			i++
 			continue
 		}
