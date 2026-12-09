@@ -322,7 +322,10 @@ enum OperatorNoteAvatar {
     }
 
     /// Which face the sender gets (testable without drawing).
-    enum Face: Equatable { case role(String), provider(AgentIconKind), neutral, owner }
+    enum Face: Equatable { case role(String), provider(AgentIconKind), neutral, owner
+        /// Commandem's own automatic notes (slot job, Lookout, squadron, relaunch): the app's mascot mark.
+        case system
+    }
     /// Avatar edge in points: 30 (was 26). Chosen so the seven role robots
     /// resolve their distinct antennae/visors (the ring and corner badge scale
     /// from this) while the header line stays one tidy ~34pt row; 32 pushed the
@@ -331,6 +334,7 @@ enum OperatorNoteAvatar {
 
     static func face(for s: OperatorNoteSender) -> Face {
         if s.isOwner { return .owner }
+        if s.isSystem { return .system }
         if let role = s.role { return .role(role.id) }
         if let p = s.providerKind { return .provider(p) }
         return .neutral
@@ -401,6 +405,15 @@ enum OperatorNoteAvatar {
                                         width: canvasSide, height: canvasSide)
                     glyph.draw(in: canvas)
                 }
+            case .system:
+                // The resting mascot on its icon plate (the same asset as the app icon), cached by
+                // MascotFace; the drawer only blits. A hairline keeps the dark plate edged on dark bubbles.
+                let plate = rect.insetBy(dx: px * 0.02, dy: px * 0.02)
+                MascotFace.image(.resting, form: .icon, px: px).draw(in: plate)
+                NSColor(white: dark ? 1 : 0, alpha: 0.18).setStroke()
+                let edge = NSBezierPath(roundedRect: plate.insetBy(dx: 0.25, dy: 0.25),
+                                        xRadius: px * 0.22, yRadius: px * 0.22)
+                edge.lineWidth = 0.5; edge.stroke()
             case .neutral:
                 neutral.setFill(); NSBezierPath(ovalIn: disc).fill()
                 symbol("terminal", px: px * 0.46, ink).map { $0.draw(in: centered($0.size, in: rect)) }

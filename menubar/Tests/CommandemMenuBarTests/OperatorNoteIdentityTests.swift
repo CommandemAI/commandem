@@ -175,6 +175,17 @@ final class OperatorNoteIdentityTests: XCTestCase {
         XCTAssertEqual(OperatorNoteAvatar.face(for: bare), .neutral)
     }
 
+    func testSystemNotesResolveToTheCommandemMarkNotTheTerminalGlyph() throws {
+        let card = try XCTUnwrap(OperatorNoteCard.parseMarked("[operator] Detached slot job finished with exit code 1"))
+        let s = OperatorNoteSender.resolve(card: card, directory: noLive)
+        XCTAssertTrue(s.isSystem)
+        XCTAssertEqual(OperatorNoteAvatar.face(for: s), .system)
+        XCTAssertNotEqual(OperatorNoteAvatar.face(for: s), .neutral, "the terminal glyph face is for unknown agents only")
+        let img = OperatorNoteAvatar.image(for: s, px: 30, dark: true)
+        XCTAssertEqual(img.size.width, 30)
+        XCTAssertTrue(OperatorNoteAvatar.image(for: s, px: 30, dark: true) === img, "cached, not redrawn per render")
+    }
+
     func testRoleIsNeverGuessedFromTheHandle() throws {
         // A handle that merely equals the orchestrator's agent name carries no role.
         let card = try XCTUnwrap(OperatorNoteCard.parse("[operator from @commander] hi"))
