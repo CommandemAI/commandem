@@ -15,9 +15,13 @@ final class StubURLProtocol: URLProtocol {
     nonisolated(unsafe) static var responseStatus = 200
     nonisolated(unsafe) static var responseBody = Data(#"{"ok":true}"#.utf8)
     nonisolated(unsafe) static var responseHeaders = ["Content-Type": "application/json"]
+    /// When set, the request fails at the transport (a dropped connection)
+    /// instead of getting a response. Cleared by reset.
+    nonisolated(unsafe) static var failure: URLError?
 
     static func reset(status: Int = 200, body: String = #"{"ok":true}"#,
                       headers: [String: String] = ["Content-Type": "application/json"]) {
+        failure = nil
         captured = []
         responseStatus = status
         responseBody = Data(body.utf8)
@@ -41,6 +45,10 @@ final class StubURLProtocol: URLProtocol {
             }
         }
         Self.captured.append(Captured(request: request, body: body))
+        if let failure = Self.failure {
+            client?.urlProtocol(self, didFailWithError: failure)
+            return
+        }
 
         let resp = HTTPURLResponse(url: request.url!, statusCode: Self.responseStatus,
                                    httpVersion: "HTTP/1.1", headerFields: Self.responseHeaders)!
