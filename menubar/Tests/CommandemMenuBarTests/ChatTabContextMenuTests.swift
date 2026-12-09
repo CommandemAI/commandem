@@ -36,13 +36,13 @@ final class ChatTabContextMenuTests: XCTestCase {
         var calls: [String] = []
         let choices = ChatTabContextMenu.actions(moveLeft: { calls.append("left") },
             moveRight: { calls.append("right") }, moveToOtherPane: { calls.append("other") },
-            close: { calls.append("close") }, copyName: { calls.append("copy") }, renameName: { calls.append("rename") }, renameCaption: { calls.append("caption") })
+            close: { calls.append("close") }, copyName: { calls.append("copy") }, renameName: { calls.append("rename") }, renameCaption: { calls.append("caption") }, openInTerminal: { calls.append("terminal") })
         XCTAssertEqual(calls, [], "construction must not perform any canonical operation")
-        XCTAssertEqual(choices.map(\.id), [.moveLeft, .moveRight, .moveToOtherPane, .close, .copyName, .renameName, .renameCaption])
-        XCTAssertEqual(choices.map(\.title), ["Move Left", "Move Right", "Move to Other Pane", "Close", "Copy @name", "Rename @name…", "Rename Tab…"])
+        XCTAssertEqual(choices.map(\.id), [.moveLeft, .moveRight, .moveToOtherPane, .close, .copyName, .renameName, .renameCaption, .openInTerminal])
+        XCTAssertEqual(choices.map(\.title), ["Move Left", "Move Right", "Move to Other Pane", "Close", "Copy @name", "Rename @name…", "Rename Tab…", "Open in Terminal"])
         XCTAssertEqual(Set(ChatTabContextMenu.Action.allCases), Set(choices.map(\.id)))
         choices.forEach { $0.perform() }
-        XCTAssertEqual(calls, ["left", "right", "other", "close", "copy", "rename", "caption"], "positive control proves dispatch is observable")
+        XCTAssertEqual(calls, ["left", "right", "other", "close", "copy", "rename", "caption", "terminal"], "positive control proves dispatch is observable")
     }
 
     func testAbsentAndDisabledCallbacksCannotActButTheEnabledOppositeCan() throws {
@@ -153,5 +153,12 @@ final class ChatTabContextMenuTests: XCTestCase {
         XCTAssertEqual(calls, ["fresh-ax-owner", "native-open-owner"],
                        "keep the existing distinct AX-refresh versus pending-native callback contract")
         chip.menuDidClose(menu)
+    }
+
+    func testTerminalFolderRequiresAnExistingDirectory() throws {
+        XCTAssertNil(ChatTabContextMenu.terminalFolder(path: nil))
+        XCTAssertNil(ChatTabContextMenu.terminalFolder(path: "/nonexistent-\(UUID().uuidString)"))
+        let dir = FileManager.default.temporaryDirectory
+        XCTAssertEqual(ChatTabContextMenu.terminalFolder(path: dir.path)?.path, dir.path)
     }
 }

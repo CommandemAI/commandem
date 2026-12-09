@@ -1650,7 +1650,8 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
             moveLeft: pendingMoveLeft, moveRight: pendingMoveRight,
             moveToOtherPane: pendingMoveOther, close: contextCloseAction(in: bar),
             copyName: contextCopyNameAction(in: bar), renameName: contextRenameNameAction(in: bar),
-            renameCaption: contextRenameCaptionAction(in: bar))
+            renameCaption: contextRenameCaptionAction(in: bar),
+            openInTerminal: contextOpenInTerminalAction(in: bar))
         guard !actions.isEmpty else {
             menuOpen = false
             return nil
@@ -1666,7 +1667,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
             case .moveLeft: selector = #selector(moveLeftTapped)
             case .moveRight: selector = #selector(moveRightTapped)
             case .moveToOtherPane: selector = #selector(moveOtherTapped)
-            case .close, .copyName, .renameName, .renameCaption:
+            case .close, .copyName, .renameName, .renameCaption, .openInTerminal:
                 // append keeps this menu's native validation policy. Each
                 // retained item owns its captured callback; a second menu/AX
                 // refresh cannot replace it through a shared pending slot.
@@ -1874,6 +1875,15 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         }
     }
 
+    /// "Open in Terminal": the tab's project folder (identity slot 3), chat tabs only.
+    private func contextOpenInTerminalAction(in bar: ChatTabBarView) -> (() -> Void)? {
+        guard item.filePath == nil, let identity = bar.tabNameIdentity?(item.id),
+              identity.count >= 4, identity[2].first == 1,
+              let path = String(data: identity[3], encoding: .utf8),
+              let folder = ChatTabContextMenu.terminalFolder(path: path) else { return nil }
+        return { ChatTabContextMenu.openInTerminal(folder: folder) }
+    }
+
     private func contextCopyNameAction(in bar: ChatTabBarView) -> (() -> Void)? {
         guard item.filePath == nil, let lookup = bar.tabNameLookup,
               let identity = bar.tabNameIdentity?(item.id), let window else { return nil }
@@ -1951,7 +1961,8 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
             moveLeft: left, moveRight: right,
             moveToOtherPane: other, close: contextCloseAction(in: bar),
             copyName: contextCopyNameAction(in: bar), renameName: contextRenameNameAction(in: bar),
-            renameCaption: contextRenameCaptionAction(in: bar))
+            renameCaption: contextRenameCaptionAction(in: bar),
+            openInTerminal: contextOpenInTerminalAction(in: bar))
         let actions = choices.map { choice in
             NSAccessibilityCustomAction(name: choice.title) {
                 choice.perform()
