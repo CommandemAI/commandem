@@ -90,8 +90,42 @@ final class AccountLastSessionTests: XCTestCase {
             startedAgent: "claude", agent: "claude", startedProject: "P", project: "Q", ownRecord: "mine") == false)
         XCTAssertTrue(CommandemChat.liveSessionCarriesAcrossAccounts(
             startedAgent: "claude", agent: "claude", startedProject: "P", project: "P", ownRecord: "mine"))
-        XCTAssertFalse(CommandemChat.liveSessionCarriesAcrossAccounts(
+    }
+
+    func testLiveCodexAccountSwitchCarriesOnlyTheSameProjectAndProvider() {
+        XCTAssertTrue(CommandemChat.liveSessionCarriesAcrossAccounts(
             startedAgent: "codex", agent: "codex", startedProject: "P", project: "P", ownRecord: nil))
+        XCTAssertTrue(CommandemChat.liveSessionCarriesAcrossAccounts(
+            startedAgent: "codex", agent: "codex", startedProject: "P", project: "P", ownRecord: "older-thread"))
+        XCTAssertFalse(CommandemChat.liveSessionCarriesAcrossAccounts(
+            startedAgent: "codex", agent: "codex", startedProject: "P", project: "Q", ownRecord: nil))
+        XCTAssertFalse(CommandemChat.liveSessionCarriesAcrossAccounts(
+            startedAgent: "claude", agent: "codex", startedProject: "P", project: "P", ownRecord: nil))
+        XCTAssertFalse(CommandemChat.liveSessionCarriesAcrossAccounts(
+            startedAgent: "gemini", agent: "gemini", startedProject: "P", project: "P", ownRecord: nil))
+    }
+
+    func testCodexCarrySourceNamesOnlyTheDepartingLiveAccount() {
+        func source(from: String? = "old", fork: Bool = false, resume: String? = "live-thread",
+                    project: String = "P", agent: String = "codex", account: String = "new") -> String? {
+            let previous = from.map {
+                CommandemChat.StartArgs(
+                    commandemPath: nil, project: "P", mode: "default", model: "", effort: "",
+                    agent: "codex", account: $0, workbench: false, noSeed: false, privacyMode: .standard)
+            }
+            return CommandemChat.codexCarrySourceAccount(
+                previous: previous, fork: fork, resume: resume,
+                liveSessionID: "live-thread", project: project, agent: agent, account: account)
+        }
+        XCTAssertEqual(source(), "old")
+        XCTAssertEqual(source(from: ""), "default")
+        XCTAssertNil(source(account: "OLD"))
+        XCTAssertNil(source(resume: "older-thread"))
+        XCTAssertNil(source(resume: nil))
+        XCTAssertNil(source(project: "Q"))
+        XCTAssertNil(source(agent: "claude"))
+        XCTAssertNil(source(fork: true))
+        XCTAssertNil(source(from: nil))
     }
 
     /// 2026-11-28 (chat_events.log: PICK-SET auto->fresh at every relaunch): a
