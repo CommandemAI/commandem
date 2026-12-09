@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -508,4 +509,52 @@ func awaitCondition(t *testing.T, condition func() bool) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	t.Fatal("bounded transport condition not reached")
+}
+
+func TestCallReplyDuringWriterShutdown(t *testing.T) {
+	for _, written := range []bool{true, false} {
+		name := "unwritten"
+		if written {
+			name = "written"
+		}
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				c := &Conn{
+					limits: Limits{MaxPending: 1, MaxFrameBytes: 4096},
+					writes: make(chan writeJob, 1), pending: make(map[string]chan response),
+					stopping: make(chan struct{}), writeDone: make(chan struct{}),
+				}
+				outcome := make(chan response, 1)
+				go func() {
+					result, err := c.Call(context.Background(), "fixture/test", nil)
+					outcome <- response{result: result, err: err}
+				}()
+				job := <-c.writes
+				var request Frame
+				if err := json.Unmarshal(job.raw, &request); err != nil {
+					t.Fatal(err)
+				}
+				if err := c.deliverResponse(Frame{ID: request.ID, Result: json.RawMessage("true")}); err != nil {
+					t.Fatal(err)
+				}
+				c.mu.Lock()
+				c.cause = ErrDisconnected
+				close(c.stopping)
+				c.mu.Unlock()
+				synctest.Wait()
+				if written {
+					job.ack <- nil
+				}
+				close(c.writeDone)
+				got := <-outcome
+				if written {
+					if got.err != nil || string(got.result) != "true" {
+						t.Fatalf("expected accepted response after full write, got %s, %v", got.result, got.err)
+					}
+				} else if len(got.result) != 0 || !errors.Is(got.err, ErrDisconnected) {
+					t.Fatalf("expected disconnect without full write, got %s, %v", got.result, got.err)
+				}
+			})
+		})
+	}
 }

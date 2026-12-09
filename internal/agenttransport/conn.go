@@ -95,6 +95,7 @@ type Conn struct {
 	stopping     chan struct{}
 	done         chan struct{}
 	readDone     chan struct{}
+	writeDone    chan struct{}
 	once         sync.Once
 	wg           sync.WaitGroup
 	mu           sync.Mutex
@@ -164,7 +165,7 @@ func Start(ctx context.Context, cmd *exec.Cmd, limits Limits) (*Conn, error) {
 	c := &Conn{
 		cmd: cmd, stdin: parentIn, stdout: parentOut, limits: l,
 		incoming: make(chan Message, l.MaxIncoming), writes: make(chan writeJob, l.MaxQueuedWrites),
-		stopping: make(chan struct{}), done: make(chan struct{}), readDone: make(chan struct{}),
+		stopping: make(chan struct{}), done: make(chan struct{}), readDone: make(chan struct{}), writeDone: make(chan struct{}),
 		pending: make(map[string]chan response), peer: make(map[uint64]peerRequest), peerIDs: make(map[string]uint64),
 	}
 	c.wg.Add(4)
@@ -329,28 +330,37 @@ func (c *Conn) send(ctx context.Context, f Frame) error {
 	}
 	select {
 	case err = <-job.ack:
-		if err != nil {
-			// A published terminal cause precedes pipe closure. Preserve it
-			// when both the failed write ack and stopping are selectable.
-			c.mu.Lock()
-			if c.cause != nil {
-				err = c.cause
-			}
-			c.mu.Unlock()
-		}
-		return err
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-c.stopping:
-		c.mu.Lock()
-		err = c.cause
-		c.mu.Unlock()
-		return err
+		// A peer can reply and exit before the writer acknowledges a full
+		// write. Wait for the writer, since it may also skip queued jobs.
+		select {
+		case err = <-job.ack:
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-c.writeDone:
+			select {
+			case err = <-job.ack:
+			default:
+				err = ErrDisconnected
+			}
+		}
 	}
+	if err != nil {
+		// Preserve the first published cause across pipe errors and shutdown.
+		c.mu.Lock()
+		if c.cause != nil {
+			err = c.cause
+		}
+		c.mu.Unlock()
+	}
+	return err
 }
 
 func (c *Conn) writeLoop() {
 	defer c.wg.Done()
+	defer close(c.writeDone)
 	for {
 		select {
 		case <-c.stopping:
