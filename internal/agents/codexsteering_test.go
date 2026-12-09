@@ -66,6 +66,35 @@ func TestCodexSteeringProviderFixture(t *testing.T) {
 			if len(params.Input) != 1 {
 				os.Exit(4)
 			}
+			if scenario == "subagent-progress" || scenario == "subagent-activity" {
+				item := func(method, thread string, item map[string]any) {
+					note(method, map[string]any{"threadId": thread, "turnId": "active", "item": item})
+				}
+				if scenario == "subagent-progress" {
+					item("item/completed", "steering-thread", map[string]any{
+						"id": "spawn", "type": "collabAgentToolCall", "tool": "spawnAgent", "status": "completed",
+						"senderThreadId": "steering-thread", "receiverThreadIds": []string{"fixture-child"},
+						"agentsStates": map[string]any{"fixture-child": map[string]string{"status": "running"}},
+					})
+				}
+				item("item/completed", "steering-thread", map[string]any{
+					"id": "activity", "type": "subAgentActivity", "kind": "started", "agentThreadId": "fixture-child",
+				})
+				item("item/started", "outside-thread", map[string]any{"id": "foreign", "type": "fileChange"})
+				item("item/started", "fixture-child", map[string]any{"id": "child-tool", "type": "commandExecution", "command": "PRIVATE CHILD COMMAND"})
+				if scenario == "subagent-progress" {
+					item("item/completed", "steering-thread", map[string]any{
+						"id": "wait", "type": "collabAgentToolCall", "tool": "wait", "status": "completed",
+						"senderThreadId": "steering-thread", "receiverThreadIds": []string{},
+						"agentsStates": map[string]any{"fixture-child": map[string]string{"status": "completed", "message": "PRIVATE CHILD RESULT"}},
+					})
+				}
+				item("item/completed", "steering-thread", map[string]any{
+					"id": "activity-done", "type": "subAgentActivity", "kind": "completed", "agentThreadId": "fixture-child",
+				})
+				complete()
+				continue
+			}
 			if strings.HasPrefix(scenario, "compact-") {
 				tokens := 900000
 				if scenario == "compact-low" {

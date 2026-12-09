@@ -115,6 +115,7 @@ type codexFileChange struct {
 }
 
 type codexApprovalItem struct {
+	codexChildActivity
 	ID               string            `json:"id"`
 	Type             string            `json:"type"`
 	Text             string            `json:"text"`
@@ -1135,6 +1136,10 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				}
 			}
 			continue
+		}
+		if subagents := opts.codexSubagents; subagents != nil && p.ThreadID != "" &&
+			(p.ThreadID != sid || p.TurnID == turnID) {
+			subagents.observe(sid, p.ThreadID, msg.Method, p.Item, emit)
 		}
 		if p.ThreadID != "" && p.ThreadID != sid {
 			continue
