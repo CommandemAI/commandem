@@ -1773,9 +1773,9 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 				reads = profile.readDenials
 			}
 			loopbackOnly := launcherConfined && profile.proxyAddr != ""
-			var entries, patterns []string
+			var entries, patterns, allows []string
 			if launcherConfined {
-				entries, patterns = profile.entries, profile.patterns
+				entries, patterns, allows = profile.entries, profile.patterns, profile.allows
 			}
 			// The approval hook runs inside the sandbox and must reach this
 			// chat's own gate socket; nothing else is opened.
@@ -1787,7 +1787,7 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 					}
 				}
 			}
-			name, argv, wrapErr = sandbox.WrapWithApprovedSockets(name, argv, nil, writableRoots, files, protected, entries, patterns, sockets, loopbackOnly, reads...)
+			name, argv, wrapErr = sandbox.WrapWithApprovedSockets(name, argv, nil, writableRoots, files, protected, entries, patterns, sockets, allows, loopbackOnly, reads...)
 			if wrapErr != nil {
 				return nil, nil, nil, false, fmt.Errorf("chat: Claude write confinement: %w", wrapErr)
 			}

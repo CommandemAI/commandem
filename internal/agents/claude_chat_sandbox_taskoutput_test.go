@@ -60,7 +60,7 @@ func TestClaudeChatFloorAllowsTaskOutput(t *testing.T) {
 
 	write := func(path string) error {
 		name, argv, err := sandbox.WrapWithApprovedSockets("/bin/sh", []string{"-c", `printf x > "$1"`, "sh", path},
-			nil, p.roots, p.files, p.protected, p.entries, p.patterns, nil, false, p.readDenials...)
+			nil, p.roots, p.files, p.protected, p.entries, p.patterns, nil, p.allows, false, p.readDenials...)
 		if err != nil {
 			t.Fatalf("wrap: %v", err)
 		}

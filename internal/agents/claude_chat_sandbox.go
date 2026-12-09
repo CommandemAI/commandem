@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/CommandemAI/commandem/internal/contract"
 	"github.com/CommandemAI/commandem/internal/egressproxy"
 	"github.com/CommandemAI/commandem/internal/policy"
 	"github.com/CommandemAI/commandem/internal/registry"
@@ -41,6 +42,8 @@ type claudeChatSandbox struct {
 	// patterns are sandbox regex denials for paths that may not exist yet
 	// (git worktree pointer files).
 	patterns []string
+	// allows are regex write allows (coordinator lanes: /tmp/claude-* cwd files).
+	allows []string
 	// notes are extra facts for the spawn notice (cache fallbacks).
 	notes []string
 	// network is the pinned owner setting ("off", "allowlist", "open");
@@ -240,6 +243,12 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 			cleanup()
 			return ctx, nil, err
 		}
+		if opts.LaneRole == contract.LaneRoleCoordinator || opts.LaneRole == contract.LaneRoleAdmiral {
+			if err := prepared.addCoordinatorRoots(workspace, home); err != nil {
+				cleanup()
+				return ctx, nil, err
+			}
+		}
 	}
 	prepared.addRenameGuards()
 	if err := sandbox.ValidateApprovedRoots(prepared.roots); err != nil {
@@ -283,6 +292,33 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 		}
 	}
 	return context.WithValue(ctx, claudeChatSandboxKey{}, prepared), cleanup, nil
+}
+
+// addCoordinatorRoots widens a coordinator lane's floor (Mission m-f3cedb8a):
+// lane worktrees, the repo's git common dir, SwiftPM and Go caches, and
+// /tmp/claude-* cwd files. The common dir's hooks and config stay protected
+// because the owner's unconfined git runs them.
+func (p *claudeChatSandbox) addCoordinatorRoots(workspace, home string) error {
+	common := filepath.Join(workspace, ".git")
+	if _, linked, ok := linkedWorktree(workspace); ok {
+		common = linked
+	} else if info, err := os.Lstat(common); err != nil || !info.IsDir() {
+		common = ""
+	}
+	roots, allows, err := sandbox.CoordinatorLaneRoots(home, common)
+	if err != nil {
+		return fmt.Errorf("coordinator floor: %w", err)
+	}
+	p.roots = append(p.roots, roots...)
+	p.allows = append(p.allows, allows...)
+	if common != "" {
+		if rc, err := filepath.EvalSymlinks(common); err == nil {
+			for _, name := range []string{"hooks", "config", "config.lock"} {
+				p.protected = append(p.protected, filepath.Join(rc, name))
+			}
+		}
+	}
+	return nil
 }
 
 func (p *claudeChatSandbox) addLanePaths(repoPath, workspace, home, supportRoot string) error {
