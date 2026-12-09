@@ -24,7 +24,7 @@ func TestPrefsCompactRefusedFromAChatLane(t *testing.T) {
 			}
 		}
 	}
-	if out, _, _ := c.run("prefs", "compact_ceiling_tokens"); !strings.Contains(out, "400000") {
+	if out, _, _ := c.run("prefs", "compact_ceiling_tokens"); !strings.Contains(out, "800000") {
 		t.Fatalf("a refused write must leave the default: %q", out)
 	}
 	// Not a per-project privacy key.

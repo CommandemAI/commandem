@@ -10,7 +10,7 @@ import (
 func TestPrefsCompactThresholds(t *testing.T) {
 	c := newCLI(t)
 	for key, def := range map[string]string{
-		"compact_boundary_tokens": "250000", "compact_ceiling_tokens": "400000", "compact_idle_minutes": "10",
+		"compact_boundary_tokens": "500000", "compact_ceiling_tokens": "800000", "compact_idle_minutes": "30",
 	} {
 		out, stderr, code := c.run("prefs", key)
 		if code != 0 || !strings.Contains(out, def) {
@@ -38,7 +38,7 @@ func TestPrefsCompactThresholds(t *testing.T) {
 	if _, _, code := c.run("prefs", "--clear", "compact_boundary_tokens"); code != 0 {
 		t.Fatalf("clear failed")
 	}
-	if out, _, _ := c.run("prefs", "compact_boundary_tokens"); !strings.Contains(out, "250000") {
+	if out, _, _ := c.run("prefs", "compact_boundary_tokens"); !strings.Contains(out, "500000") {
 		t.Fatalf("clear must restore the default: %q", out)
 	}
 }

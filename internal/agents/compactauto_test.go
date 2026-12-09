@@ -148,7 +148,7 @@ func TestCompactIdleDoesNotFireAfterNewActivityOrUnderBoundary(t *testing.T) {
 
 func TestCompactPolicyDefaultsAndEditedValuesChangeWhenItFires(t *testing.T) {
 	def := compactPolicyFromPrefs(support.Preferences{})
-	if def.Boundary != 250000 || def.Ceiling != 400000 || def.Idle != 10*time.Minute {
+	if def.Boundary != 500000 || def.Ceiling != 800000 || def.Idle != 30*time.Minute {
 		t.Fatalf("defaults: %+v", def)
 	}
 	edited := compactPolicyFromPrefs(support.Preferences{CompactBoundaryTokens: 100000, CompactCeilingTokens: 150000, CompactIdleMinutes: 3})

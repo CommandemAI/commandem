@@ -1437,11 +1437,12 @@ func (p Preferences) CarryOverLimitMessages() int {
 	return CarryOverDefaultLimit
 }
 
-// Auto-compaction defaults (owner decision 2026-12-06).
+// Auto-compaction defaults (owner decision 2026-12-06; raised to the Relaxed
+// preset 2026-12-09: 500k / 800k / 30 min. Saved values are untouched).
 const (
-	CompactBoundaryDefaultTokens = 250000
-	CompactCeilingDefaultTokens  = 400000
-	CompactIdleDefaultMinutes    = 10
+	CompactBoundaryDefaultTokens = 500000
+	CompactCeilingDefaultTokens  = 800000
+	CompactIdleDefaultMinutes    = 30
 )
 
 // CompactBoundaryTokensResolved is the context size past which a work
