@@ -523,6 +523,17 @@ enum SquadronStalenessVocab: String, CaseIterable {
     case fresh, quiet, stale, dead
 }
 
+/// Mirrors internal/squadron `MessageKinds` (`squadron_message_kinds`). An unknown
+/// kind (added after this build) is rendered as plain text by the caller.
+enum SquadronMessageKindVocab: String, CaseIterable {
+    case brief, text
+    case noteIn = "note_in"
+    case noteOut = "note_out"
+    case toolCall = "tool_call"
+    case toolResult = "tool_result"
+    case beat, commit, landing
+}
+
 /// Mirrors internal/squadron `EventKinds` (`squadron_events`).
 enum SquadronEventVocab: String, CaseIterable {
     case created, joined
