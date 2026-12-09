@@ -1074,6 +1074,12 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 						// the stop, as a deny in Full.
 						note = "cannot resolve the target near a protected path"
 					}
+					// The owner's own Ask rule still cards in Full: a built-in
+					// heuristic alone never cards, but it must not preempt a
+					// user-set rule.
+					if _, userAsk := policyAskMatch(eff, "Bash", cmdText); userAsk {
+						note = ""
+					}
 					if note != "" {
 						reason := "command targets a protected path: " + note
 						if note == "cannot resolve the target near a protected path" {

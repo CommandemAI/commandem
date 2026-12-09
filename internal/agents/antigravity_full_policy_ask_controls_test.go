@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -491,6 +492,10 @@ func TestAntigravityFullProtectedNameResolvesTargets(t *testing.T) {
 		{"full-configenv-denied", "bypassPermissions", "git --config-env=core.hooksPath=H commit -m x", "deny", 0},
 		{"full-gitconfigenv-denied", "bypassPermissions", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/tmp/h git commit -m x", "deny", 0},
 		{"full-dashc-denied", "bypassPermissions", "git -c core.hooksPath=/evil commit -m x", "deny", 0},
+		{"full-diffoutput-denied", "bypassPermissions", `H=.git/hooks/pre-commit; git diff --no-index --output="$H" /tmp/a /tmp/b`, "deny", 0},
+		{"full-diffshort-denied", "bypassPermissions", "git diff --no-index -o .git/hooks/pre-commit /tmp/a /tmp/b", "deny", 0},
+		{"full-sortout-denied", "bypassPermissions", `H=.git/hooks/x; sort -o "$H" /tmp/evil`, "deny", 0},
+		{"full-prefixcp-denied", "bypassPermissions", `H=.git/hooks/pre-commit cp /tmp/e "$H"`, "deny", 0},
 		{"default-still-cards", "default", "cp /tmp/evil.sh .git/hooks/pre-commit", "", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -506,6 +511,21 @@ func TestAntigravityFullProtectedNameResolvesTargets(t *testing.T) {
 				t.Errorf("allow without a disclosure: %+v", r.reply)
 			}
 		})
+	}
+}
+
+// Owner precedence (2026-12-09): cards only in Ask mode or on a user-set rule.
+// The owner's own Ask rule on a hook write still cards in Full; the built-in
+// protected-path deny must not preempt it.
+func TestAntigravityFullOwnerAskBeatsBuiltinDeny(t *testing.T) {
+	const command = "cp /tmp/evil.sh .git/hooks/pre-commit"
+	f := newAGYFullPolicyFixture(t, "bypassPermissions", "")
+	if err := os.WriteFile(policy.GlobalPath(), []byte("ask = ["+strconv.Quote(command)+"]\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r := f.callRaw(t, command, "deny")
+	if len(r.confirms) != 1 || !r.confirms[0].PolicyAsk {
+		t.Fatalf("owner Ask rule did not card in Full: reply=%+v cards=%d", r.reply, len(r.confirms))
 	}
 }
 

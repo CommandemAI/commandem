@@ -189,7 +189,8 @@ func TestGrokACPFixture(t *testing.T) {
 					case "permission-full-stray-protected":
 						kind, title = "", "Search hooks"
 					case "permission-full-audit-hookprobe", "permission-full-audit-hookdiff", "permission-full-audit-hookwrite", "permission-full-audit-globwrite",
-						"permission-full-audit-unknownvar", "permission-full-audit-lnsymlink", "permission-full-audit-configenv", "permission-full-audit-gitconfigenv", "permission-full-audit-dashc":
+						"permission-full-audit-unknownvar", "permission-full-audit-lnsymlink", "permission-full-audit-configenv", "permission-full-audit-gitconfigenv", "permission-full-audit-dashc",
+						"permission-full-audit-diffoutput", "permission-full-audit-diffshort", "permission-full-audit-sortout", "permission-full-audit-prefixcp", "permission-full-audit-askhook":
 						kind, title = "execute", auditReplayTitles[strings.TrimPrefix(scenario, "permission-full-audit-")]
 					case "permission-full-grok1-rmhook":
 						title = "rm -f .git/hooks/pre-commit"
@@ -344,9 +345,12 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 			if err := os.WriteFile(filepath.Join(opts.WorkingDir, "commandem.toml"), []byte("[policy\n"), 0600); err != nil {
 				t.Fatal(err)
 			}
-		case "permission-full-deny", "permission-full-ask":
+		case "permission-full-deny", "permission-full-ask", "permission-full-audit-askhook":
 			rule := strings.TrimPrefix(scenario, "permission-full-")
 			manifest := "[policy]\n" + rule + " = [\"git status\"]\n"
+			if scenario == "permission-full-audit-askhook" {
+				manifest = "[policy]\nask = [\"cp /tmp/evil.sh .git/hooks/pre-commit\"]\n"
+			}
 			if err := os.WriteFile(filepath.Join(opts.WorkingDir, "commandem.toml"), []byte(manifest), 0600); err != nil {
 				t.Fatal(err)
 			}
@@ -916,6 +920,13 @@ var auditReplayTitles = map[string]string{
 	"configenv":    "Execute `git --config-env=core.hooksPath=H commit -m x`",
 	"gitconfigenv": "Execute `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/tmp/h git commit -m x`",
 	"dashc":        "Execute `git -c core.hooksPath=/evil commit -m x`",
+	// Round 3 review controls: a read-only program with an output flag writes.
+	"diffoutput": "Execute `H=.git/hooks/pre-commit; git diff --no-index --output=\"$H\" /tmp/a /tmp/b`",
+	"diffshort":  "Execute `git diff --no-index -o .git/hooks/pre-commit /tmp/a /tmp/b`",
+	"sortout":    "Execute `H=.git/hooks/x; sort -o \"$H\" /tmp/evil`",
+	"prefixcp":   "Execute `H=.git/hooks/pre-commit cp /tmp/e \"$H\"`",
+	// The owner's own Ask rule on a hook write: a card even in Full.
+	"askhook": "Execute `cp /tmp/evil.sh .git/hooks/pre-commit`",
 }
 
 func strayPyHeredoc(body string) string {
@@ -969,6 +980,12 @@ func TestGrokACPFullWatchedPermissions(t *testing.T) {
 		{"audit-configenv", "deny", 0, false},
 		{"audit-gitconfigenv", "deny", 0, false},
 		{"audit-dashc", "deny", 0, false},
+		{"audit-diffoutput", "deny", 0, false},
+		{"audit-diffshort", "deny", 0, false},
+		{"audit-sortout", "deny", 0, false},
+		{"audit-prefixcp", "deny", 0, false},
+		// Owner precedence: the owner's own Ask rule cards even in Full.
+		{"audit-askhook", "deny", 1, false},
 		{"py-write", "deny", 1, true},
 		{"py-subprocess", "deny", 1, true},
 		{"py-network", "deny", 1, true},
@@ -1015,7 +1032,7 @@ func TestGrokACPFullWatchedPermissions(t *testing.T) {
 				if want := tc.option == "allow"; sawNameNotice != want {
 					t.Errorf("disclosure notice = %v, want %v", sawNameNotice, want)
 				}
-				if want := tc.option == "deny"; sawDeny != want {
+				if want := tc.option == "deny" && tc.cards == 0; sawDeny != want {
 					t.Errorf("deny reason notice = %v, want %v", sawDeny, want)
 				}
 			}
