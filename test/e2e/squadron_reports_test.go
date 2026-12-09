@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 // A beat and a done leave stay quiet (inside the report window); the close
@@ -15,6 +17,16 @@ func TestSquadronCloseSendsOneBatchedReceiptToTheLead(t *testing.T) {
 	c := newCLI(t)
 	c.gitRepo("alpha")
 	const lead = "claude@44444444-4444-4444-8444-444444444444"
+	// The lead is resolved from its durable lane key on every delivery, so the
+	// ledger carries one live row for it (a sleeper stands in for the
+	// chat; it is not an ancestor of the CLI, so no caller is authenticated).
+	pid := spawnSleeper(t).Process.Pid
+	row, err := json.Marshal([]map[string]any{{"pid": pid, "lstart": agents.ProcLstart(pid), "project": "alpha",
+		"agent": "claude", "preferenceKey": "alpha\x01tab:lead", "address": lead, "state": "idle"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	announceLanesBinaryWrite(t, supportPath(c.home, "chat_processes.json"), string(row))
 	id := squadronNew(t, c, "alpha", "--chat-address", lead)
 	if _, stderr, code := c.run("squadron", "join", "--squadron", id, "--as", "worker", "--task", "build it"); code != 0 {
 		t.Fatalf("join: %d %s", code, stderr)
