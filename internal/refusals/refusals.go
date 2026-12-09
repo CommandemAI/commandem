@@ -34,6 +34,8 @@ const (
 	SourceGitShim    = "git_shim"
 	SourceHookBypass = "hook_bypass"
 	SourceBuildSlot  = "build_slot"
+	// SourcePush is a `commandem push` request the verb or its executor refused.
+	SourcePush = "push"
 	// SourceBounce is a coordinator bounce of a READY branch (announce --kind
 	// bounce). Rule is the reason class, Lane the receiving lane.
 	SourceBounce = "bounce"
@@ -56,7 +58,7 @@ type Row struct {
 func Path() string { return support.Path("refusals.jsonl") }
 
 func validSource(s string) bool {
-	return s == SourceGitShim || s == SourceHookBypass || s == SourceBuildSlot || s == SourceBounce
+	return s == SourceGitShim || s == SourceHookBypass || s == SourceBuildSlot || s == SourceBounce || s == SourcePush
 }
 
 // token keeps a value to a short identifier alphabet so a stray argument or
