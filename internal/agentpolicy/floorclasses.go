@@ -1360,6 +1360,12 @@ func (c *classifier) writePath(ref pathRef) {
 	if ref.unknown {
 		return
 	}
+	// Any write INTO ~/.ssh (redirect, tee, cp, mv, install, the Write tool)
+	// cards in every mode: credentials and authorized_keys. Admiral report
+	// 2026-12-09: tee, cp and mv there ran without a card.
+	if c.m.home != "" && c.sshTarget(ref) {
+		c.add(policy.EntryApprovalWipe, ref.text, "writes into ~/.ssh (keys, authorized_keys or ssh config)")
+	}
 	// A write into the support directory itself (cp x "$SD", tar -C "$SD", unzip -d "$SD").
 	for _, f := range ref.forms {
 		if f == c.m.sd || f == c.m.sdReal {
