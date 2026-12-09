@@ -73,8 +73,8 @@ enum AdmiralPanelSide: String, CaseIterable, Equatable {
     static func stored(_ raw: String?) -> AdmiralPanelSide? { raw.flatMap(AdmiralPanelSide.init(rawValue:)) }
 
     var title: String { self == .right ? "Dock right" : "Dock left" }
-    /// Arrows to the edge, so the dock control never reads as one of the three size glyphs.
-    var systemImage: String { self == .right ? "arrow.right.to.line" : "arrow.left.to.line" }
+    /// Sidebar glyphs: the arrows read as "slide away", and these differ from the three size glyphs.
+    var systemImage: String { self == .right ? "sidebar.right" : "sidebar.left" }
     /// The edge the panel's content faces away from (where its edge line draws).
     var innerEdge: Edge.Set { self == .right ? .leading : .trailing }
     var alignment: Alignment { self == .right ? .trailing : .leading }
