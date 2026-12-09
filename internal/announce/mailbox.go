@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -73,8 +74,9 @@ func StageNamed(name string, r Record, now time.Time) (NamedRecord, error) {
 
 // StageNamedPinned stages only to the project and raw preference key the
 // caller already validated. Take the name registry lock before the mailbox
-// lock and hold both through staging, so a concurrent rebind cannot retarget
-// this note. The expected binding supplies routing, not caller authority.
+// lock when writable to serialize staging with rebinds. A sandboxed reader
+// can stage against the exact binding it reads, without mutating the registry.
+// The expected binding supplies routing, not caller authority.
 func StageNamedPinned(expected NameBinding, r Record, now time.Time) (NamedRecord, error) {
 	if !ValidName(expected.Name) || !validPreferenceKey(expected.Project, expected.PreferenceKey) {
 		return NamedRecord{}, errors.New("announce: expected exact lane name and tab binding")
@@ -86,10 +88,11 @@ func StageNamedPinned(expected NameBinding, r Record, now time.Time) (NamedRecor
 	trace := newMailboxLockTrace()
 	defer trace.flush()
 	release, err := namedLockScoped(path+".lck", mailboxLockScope{mailboxLockStoreNames, mailboxLockStageNamed}, trace)
-	if err != nil {
+	if err == nil {
+		defer release()
+	} else if !errors.Is(err, fs.ErrPermission) {
 		return NamedRecord{}, err
 	}
-	defer release()
 	binding, err := LookupNameAt(path, expected.Name)
 	if err != nil {
 		return NamedRecord{}, err
