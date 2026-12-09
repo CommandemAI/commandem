@@ -191,7 +191,8 @@ func TestGrokACPFixture(t *testing.T) {
 					case "permission-full-audit-hookprobe", "permission-full-audit-hookdiff", "permission-full-audit-hookwrite", "permission-full-audit-globwrite",
 						"permission-full-audit-unknownvar", "permission-full-audit-lnsymlink", "permission-full-audit-configenv", "permission-full-audit-gitconfigenv", "permission-full-audit-dashc",
 						"permission-full-audit-diffoutput", "permission-full-audit-diffshort", "permission-full-audit-sortout", "permission-full-audit-prefixcp", "permission-full-audit-askhook",
-						"permission-full-audit-findfprint", "permission-full-audit-findexec", "permission-full-audit-xargsherestr", "permission-full-audit-perlopen", "permission-full-audit-checkoutindex", "permission-full-audit-worktreeadd", "permission-full-audit-logoutdir":
+						"permission-full-audit-findfprint", "permission-full-audit-findexec", "permission-full-audit-xargsherestr", "permission-full-audit-perlopen", "permission-full-audit-checkoutindex", "permission-full-audit-worktreeadd", "permission-full-audit-logoutdir",
+						"permission-full-audit-procsub1", "permission-full-audit-procsub2", "permission-full-audit-procsub3", "permission-full-audit-extdiff":
 						kind, title = "execute", auditReplayTitles[strings.TrimPrefix(scenario, "permission-full-audit-")]
 					case "permission-full-grok1-rmhook":
 						title = "rm -f .git/hooks/pre-commit"
@@ -934,6 +935,10 @@ var auditReplayTitles = map[string]string{
 	"checkoutindex": "Execute `git checkout-index --prefix=.git/hooks/ -a`",
 	"worktreeadd":   "Execute `git worktree add .git/hooks/x`",
 	"logoutdir":     "Execute `H=.git/hooks/x; git log --output-directory=\"$H\"`",
+	"procsub1":      "Execute `cat <(cp /tmp/e .git/hooks/pre-commit)`",
+	"procsub2":      "Execute `cat .agents/x <(python3 -c 'open(\".git/hooks/pre-commit\",\"w\").write(\"x\")')`",
+	"procsub3":      "Execute `diff .git/hooks/a <(sh /tmp/e)`",
+	"extdiff":       "Execute `git diff --ext-diff .git/hooks/a b`",
 	// The owner's own Ask rule on a hook write: a card even in Full.
 	"askhook": "Execute `cp /tmp/evil.sh .git/hooks/pre-commit`",
 }
@@ -1000,6 +1005,10 @@ func TestGrokACPFullWatchedPermissions(t *testing.T) {
 		{"audit-checkoutindex", "deny", 0, false},
 		{"audit-worktreeadd", "deny", 0, false},
 		{"audit-logoutdir", "deny", 0, false},
+		{"audit-procsub1", "deny", 0, false},
+		{"audit-procsub2", "deny", 0, false},
+		{"audit-procsub3", "deny", 0, false},
+		{"audit-extdiff", "deny", 0, false},
 		// Owner precedence: the owner's own Ask rule cards even in Full.
 		{"audit-askhook", "deny", 1, false},
 		{"py-write", "deny", 1, true},
