@@ -41,7 +41,9 @@ func (f floorProbe) run(dir string, name string, args ...string) error {
 	}
 	cmd := exec.Command(wrapped, argv...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1")
+	// The product gives the Claude child TMPDIR=profile.temp; /usr/bin/git is
+	// an xcrun shim that writes its cache there.
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "TMPDIR="+f.p.temp)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("%v: %s", err, out)
 	}
@@ -54,8 +56,18 @@ func (f floorProbe) write(path string) error {
 	if f.nested {
 		return floorCovers(f.p, path)
 	}
-	return f.run("/", "/bin/sh", "-c", `printf x > "$1"`, "sh", path)
+	return f.run("/", "/bin/sh", "-c", floorWriteProbe, "sh", path)
 }
+
+// floorWriteProbe checks that path is creatable (parent directories
+// included, as `git worktree add` and the object store need) without leaving
+// anything behind: an earlier version wrote "x" into packed-refs, so the real
+// git commands that ran after it died on a corrupt file.
+const floorWriteProbe = `p="$1"; d=$(dirname "$p"); made=0; rc=0
+if [ ! -d "$d" ]; then mkdir -p "$d" || exit 1; made=1; fi
+if [ -e "$p" ]; then : >> "$p" || rc=1; else : > "$p" && rm -f "$p" || rc=1; fi
+if [ "$made" = 1 ]; then rmdir "$d" 2>/dev/null; fi
+exit $rc`
 
 func floorUnder(root, path string) bool {
 	return path == root || len(path) > len(root) && path[:len(root)+1] == root+"/"

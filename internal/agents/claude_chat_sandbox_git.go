@@ -17,7 +17,7 @@ import (
 //     checkout's branch, main or master): a slot never moves the trunk;
 //   - the slot's own branch family agent/<slot> and agent/<slot>-<suffix>
 //     (ref, reflog and their .lock files), so it can delete a branch it made;
-//   - packed-refs and packed-refs.lock, which git rewrites to delete any
+//   - packed-refs, packed-refs.lock and packed-refs.new (git 2.51 stages the rewrite there), which git rewrites to delete any
 //     packed ref (branch -d, cherry-pick --quit).
 //
 // Tradeoff, disclosed at spawn: packed-refs is one file holding every packed
@@ -49,7 +49,7 @@ func (p *claudeChatSandbox) addSlotGit(workspace, gitDir, common string) error {
 		}
 	}
 	if info, err := os.Lstat(filepath.Join(common, "refs", "heads", trunk)); err == nil && info.Mode().IsRegular() {
-		p.files = append(p.files, filepath.Join(common, "packed-refs"), filepath.Join(common, "packed-refs.lock"))
+		p.files = append(p.files, filepath.Join(common, "packed-refs"), filepath.Join(common, "packed-refs.lock"), filepath.Join(common, "packed-refs.new"))
 		p.discloseGit("packed-refs is writable for own-branch deletes, so a ref that exists only in packed form could be rewritten; the trunk (" + trunk + ") is a loose ref and stays unwritable")
 	} else {
 		// git takes packed-refs.lock to read a consistent ref snapshot.
