@@ -3,7 +3,6 @@ package gemini
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -53,18 +52,7 @@ func TestSessionsNoMatchingProject(t *testing.T) {
 }
 
 func TestDiscoverProjects(t *testing.T) {
-	var home string
-	// The discoverer filters projects under /tmp and /private/tmp.
-	if runtime.GOOS == "linux" || runtime.GOOS == "darwin" {
-		var err error
-		home, err = os.MkdirTemp("/var/tmp", "commandem-discovery-")
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = os.RemoveAll(home) })
-	} else {
-		home = t.TempDir()
-	}
+	home := discoveryHome(t)
 	t.Setenv("HOME", home)
 	wd := filepath.Join(home, "Code", "proj")
 	os.MkdirAll(wd, 0o755)
@@ -251,4 +239,24 @@ func TestSearchSessionsExcludesSessionContextTurn(t *testing.T) {
 	if s.Title != "what does this repo do" {
 		t.Fatalf("title = %q, want the real first question", s.Title)
 	}
+}
+
+// discoveryHome returns a HOME the discoverer will not filter out as
+// throwaway. It filters /tmp and /private/tmp, so prefer t.TempDir() (macOS
+// /var/folders) and fall back to /var/tmp only when the temp dir sits under
+// /tmp. Lane sandboxes deny writes to /var/tmp, so it is the last resort and
+// the test skips, not fails, when even that is refused.
+func discoveryHome(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	if home != "/tmp" && home != "/private/tmp" &&
+		!strings.HasPrefix(home, "/tmp/") && !strings.HasPrefix(home, "/private/tmp/") {
+		return home
+	}
+	alt, err := os.MkdirTemp("/var/tmp", "commandem-discovery-")
+	if err != nil {
+		t.Skipf("temp dir %s is filtered as throwaway and /var/tmp is unwritable: %v", home, err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(alt) })
+	return alt
 }
