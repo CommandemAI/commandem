@@ -175,7 +175,7 @@ enum ChatTransportAdoption {
             chat.adoptTransportProcess(spawned.process, inPipe: spawned.inPipe, outPipe: spawned.outPipe,
                                        leftover: spawned.leftover, project: entry.project, agent: entry.agent,
                                        transportDir: entry.transportDir ?? "", transportGeneration: generation,
-                                       commandemPath: commandemPath)
+                                       commandemPath: commandemPath, ledgerAccount: entry.account)
         }
     }
 

@@ -59,7 +59,7 @@ func TestApplySetsEnvAndKeepsExisting(t *testing.T) {
 		t.Fatal("GIT_OPTIONAL_LOCKS=0 not set")
 	}
 	c = Apply(&exec.Cmd{Env: []string{"X=1"}})
-	if len(c.Env) != 2 || c.Env[0] != "X=1" {
+	if c.Env[0] != "X=1" || c.Env[len(c.Env)-1] != Var || len(c.Env) != 7 {
 		t.Fatalf("existing env not preserved: %v", c.Env)
 	}
 }

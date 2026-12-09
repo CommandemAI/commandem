@@ -2,6 +2,7 @@ package egressproxy
 
 import (
 	"bufio"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"net"
@@ -115,5 +116,51 @@ func TestPlainHTTPDeniedHostRefused(t *testing.T) {
 	status, _ := bufio.NewReader(conn).ReadString('\n')
 	if !strings.Contains(status, "403") {
 		t.Errorf("plain HTTP denied host: status = %q, want 403", status)
+	}
+}
+
+// A proxy with a credential admits only clients that present it, so another
+// process (or another chat's confined agent scanning loopback ports) cannot
+// borrow this chat's allow list.
+func TestProxyCredentialRequired(t *testing.T) {
+	up, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer up.Close()
+	go func() {
+		for {
+			c, err := up.Accept()
+			if err != nil {
+				return
+			}
+			c.Close()
+		}
+	}()
+	p, err := NewWithOptions(Options{Allow: []string{"127.0.0.1"}, Credential: "s3cret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	status := func(header string) string {
+		conn, err := net.Dial("tcp", p.Addr())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		fmt.Fprintf(conn, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n%s\r\n", up.Addr(), up.Addr(), header)
+		line, _ := bufio.NewReader(conn).ReadString('\n')
+		return line
+	}
+	if got := status(""); !strings.Contains(got, "407") {
+		t.Errorf("no credential: %q, want 407", got)
+	}
+	bad := "Proxy-Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte("commandem:wrong")) + "\r\n"
+	if got := status(bad); !strings.Contains(got, "407") {
+		t.Errorf("wrong credential: %q, want 407", got)
+	}
+	good := "Proxy-Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte("commandem:s3cret")) + "\r\n"
+	if got := status(good); !strings.Contains(got, "200") {
+		t.Errorf("right credential: %q, want 200", got)
 	}
 }
