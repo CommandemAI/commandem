@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -158,6 +159,10 @@ func handleYOLOLine(line []byte, opts ChatOpts, gate *permGate, emit func(ChatEv
 		// The owner's line is the authority; the record it leaves is what other
 		// surfaces read, and removing or ending it turns this gate off.
 		g := l.Grant
+		if why := yoloLineRefusal(g, time.Now()); why != "" {
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "YOLO refused: " + why})
+			return true
+		}
 		g.Project, g.Conversation = opts.Project, opts.approvalConversation
 		if g.Scope == "" {
 			g.Scope = timedgrant.ScopeTab
@@ -185,6 +190,34 @@ func handleYOLOLine(line []byte, opts ChatOpts, gate *permGate, emit func(ChatEv
 		gate.yolo.beat()
 	}
 	return true
+}
+
+// yoloMaxDeadline is the longest deadline the app offers (4 hours) plus a
+// minute for clock skew between the app and this process.
+const yoloMaxDeadline = 4*time.Hour + time.Minute
+
+// yoloLineRefusal checks the grant a stdin line asks for (Fable B2,
+// 2026-12-08). Only this tab is ever affected, so only tab scope is
+// recorded. until_i_leave needs a heartbeat this build does not send, and
+// clearing the flag had turned it into a grant that never expires. A
+// deadline must be in the future and within the app's longest choice. No
+// deadline is the owner's own "When I turn it off" choice and stays allowed.
+func yoloLineRefusal(g timedgrant.Grant, now time.Time) string {
+	if g.Scope != "" && g.Scope != timedgrant.ScopeTab {
+		return "it applies to this tab only, so scope " + strconv.Quote(g.Scope) + " cannot be recorded."
+	}
+	if g.UntilILeave {
+		return "\"until I leave\" needs a heartbeat this version does not send. Choose 1 hour, 4 hours, or until you turn it off."
+	}
+	if g.ExpiresAt != nil {
+		if !now.Before(*g.ExpiresAt) {
+			return "its end time has already passed."
+		}
+		if g.ExpiresAt.Sub(now) > yoloMaxDeadline {
+			return "its end time is more than 4 hours away, the longest choice offered."
+		}
+	}
+	return ""
 }
 
 func yoloStartNotice(g timedgrant.Grant) string {
