@@ -22,15 +22,21 @@ func NetworkModes() []string { return []string{"off", "allowlist", "open"} }
 // floor line first, then the engine's own fragment lines from
 // EngineAdapter.Disclosure. When the owner lifted the floor the first line says
 // OFF and names the setting source; it never claims a wall that is not there.
-// A nil floor is shown as the default posture with no counts.
+// A nil floor, or an adapter that reports the seatbelt unavailable, says
+// "none" so the engine fragment carries the real posture.
 func Disclose(a EngineAdapter, f *Floor, opts agents.ChatOpts) []string {
-	lines := []string{floorLine(a.Name(), f)}
+	lines := []string{floorLine(a, f)}
 	return append(lines, a.Disclosure(f, opts)...)
 }
 
-func floorLine(engine string, f *Floor) string {
+// seatbeltReporter is implemented by adapters that know whether the seatbelt can
+// be enforced on this machine; an adapter without it is assumed enforced.
+type seatbeltReporter interface{ SeatbeltAvailable() bool }
+
+func floorLine(a EngineAdapter, f *Floor) string {
+	engine := a.Name()
 	if f == nil {
-		return "sandbox: seatbelt (Commandem), " + engine + " native sandbox off inside it"
+		return "sandbox: none (no Commandem floor in this launch)"
 	}
 	if f.Lifted {
 		src := f.Setting.Source
@@ -38,6 +44,9 @@ func floorLine(engine string, f *Floor) string {
 			src = "global policy"
 		}
 		return "sandbox: OFF (owner setting " + src + ")"
+	}
+	if s, ok := a.(seatbeltReporter); ok && !s.SeatbeltAvailable() {
+		return "sandbox: none (seatbelt unavailable on this machine)"
 	}
 	net := f.Network.Mode
 	if net == "" {
