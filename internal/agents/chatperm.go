@@ -1909,8 +1909,7 @@ func fullNamedStop(eff policy.Effective, workingDir, tool, filePath, command str
 		PostureQuery: agentpolicy.PostureQuery{
 			SupportDir: support.Dir(), Home: home, Cwd: workingDir, Tool: tool, FilePath: filePath, Command: command,
 		},
-		ProjectRoot:    workingDir,
-		OwnWorkbenches: ownWorkbenches(workingDir),
+		ProjectRoot: workingDir,
 	}
 	for _, h := range agentpolicy.UnliftedHits(eff, agentpolicy.ClassifyProtected(q)) {
 		if postureHandled && h.Entry == policy.EntryApprovalPolicyFiles {

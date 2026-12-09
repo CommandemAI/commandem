@@ -6,7 +6,7 @@ import XCTest
 
 @MainActor
 final class FleetLoadHonestyTests: XCTestCase {
-    override func setUp() async throws { try await OCRWarmupFixture.prepare() }
+    override func setUp() async throws { try await OCRWarmupFixture.prepare(fastInGuest: true) }
 
     func testFailedAndMalformedFleetReadAreNotAnEmptyFleet() async throws {
         _ = NSApplication.shared
@@ -40,7 +40,7 @@ final class FleetLoadHonestyTests: XCTestCase {
                         host.layoutSubtreeIfNeeded(); window.displayIfNeeded()
                         let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 920, pixelsHigh: 700, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 920 * 4, bitsPerPixel: 32))
                         bitmap.size = NSSize(width: 920, height: 700); host.cacheDisplay(in: host.bounds, to: bitmap)
-                        let request = VNRecognizeTextRequest(); request.recognitionLevel = .accurate
+                        let request = OCRWarmupFixture.makeRequest(fastInGuest: true)
                         try VNImageRequestHandler(cgImage: XCTUnwrap(bitmap.cgImage)).perform([request])
                         captured = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
                         let settled = captured.contains("No Outposts") || captured.contains("Outposts unavailable")

@@ -1912,7 +1912,11 @@ func (geminiAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mo
 		args = append(args, "--yolo")
 		// Full keeps the protected floor entries walled natively unless the
 		// owner lifted them (geminifullwall.go).
-		args = append(args, geminiFullWallArgs(effectiveChatSessionPolicy(ctx, workingDir))...)
+		eff := effectiveChatSessionPolicy(ctx, workingDir)
+		for _, line := range geminiFullDisclosure(eff) {
+			fmt.Fprintln(os.Stderr, line)
+		}
+		args = append(args, geminiFullWallArgs(eff)...)
 	default:
 		args = append(args, "-s", "--approval-mode", "yolo")
 		worktree.MarkConfined(workingDir) // gemini -s sandbox: capture git runs confined too

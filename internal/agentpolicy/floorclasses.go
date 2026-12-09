@@ -56,9 +56,6 @@ type ProtectedQuery struct {
 	OtherRoots      []string // other registered projects and workbenches
 	TempDirs        []string // nil = os.TempDir plus the usual system temp dirs
 	GateConfigPaths []string // the running gate's hook file(s) and approval socket
-	// OwnWorkbenches are the base project's own registered workbenches
-	// (canonical paths). They count as the workspace for personalWrite only.
-	OwnWorkbenches []string
 }
 
 var (
@@ -145,7 +142,6 @@ type classifier struct {
 	home     []string // lowercased home forms
 	root     []string // lowercased project root forms
 	others   [][]string
-	benches  [][]string // lowercased forms of the project's own workbenches (personalWrite only)
 	personal [][]string // lowercased forms of ~/Code, ~/Documents, ~/.ssh
 	caches   [][]string // lowercased forms of the known cache directories
 	tmp      []string
@@ -157,11 +153,6 @@ func newClassifier(q ProtectedQuery) *classifier {
 	c.home = c.forms(c.m.home)
 	if q.ProjectRoot != "" {
 		c.root = c.forms(q.ProjectRoot)
-	}
-	for _, b := range q.OwnWorkbenches {
-		if b != "" {
-			c.benches = append(c.benches, c.forms(b))
-		}
 	}
 	for _, o := range q.OtherRoots {
 		if o != "" {
@@ -272,22 +263,10 @@ func (c *classifier) personalTarget(ref pathRef) bool {
 					}
 					continue
 				}
-				if !within([]string{f}, c.root) && !c.inOwnWorkbench(f) {
+				if !within([]string{f}, c.root) {
 					return true
 				}
 			}
-		}
-	}
-	return false
-}
-
-// inOwnWorkbench reports a resolved form inside one of the project's own
-// registered workbenches. A lane's chat runs as its base project while it
-// works in its workbench; a write there is its own work, not the owner's.
-func (c *classifier) inOwnWorkbench(f string) bool {
-	for _, b := range c.benches {
-		if within([]string{f}, b) {
-			return true
 		}
 	}
 	return false

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/CommandemAI/commandem/internal/policy"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -63,5 +64,36 @@ printf '{"type":"result","result":"%s","total_cost_usd":0.01}\n' "$COMMANDEM_PRO
 	want := policy.PinnedProjectEnvironment()[len("COMMANDEM_PROJECT_POLICY_PINS="):]
 	if err != nil || got == "" || got != want {
 		t.Fatalf("child project pins=%q want=%q err=%v", got, want, err)
+	}
+}
+
+type pinEnvAgent struct {
+	fakeAgent
+	out string
+}
+
+func (p *pinEnvAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode, effort string) *exec.Cmd {
+	return exec.CommandContext(ctx, "sh", "-c", `printf '%s' "$COMMANDEM_PROJECT_POLICY_PINS" > "$0"; echo MSG`, p.out)
+}
+
+// An unattended non-Claude child (Codex, Gemini, Grok share this path) must
+// receive the project policy pins, or its nested policy reads refuse.
+func TestAuditNonClaudeUnattendedChildInheritsProjectPolicyPin(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "commandem.toml"), []byte("name = 'pinfix'\n[policy]\ndeny = ['terraform']\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	policy.PinGlobal()
+	defer policy.UnpinGlobal()
+	policy.PinProject(dir)
+	out := filepath.Join(t.TempDir(), "pins")
+	_, _ = runAgentTurn(t.Context(), &pinEnvAgent{out: out}, ChatOpts{Project: "fixture", WorkingDir: dir, Unattended: true}, "", "hello", func(ChatEvent) {})
+	got, _ := os.ReadFile(out)
+	want := policy.PinnedProjectEnvironment()[len("COMMANDEM_PROJECT_POLICY_PINS="):]
+	if want == "" || string(got) != want {
+		t.Fatalf("child project pins=%q want=%q", got, want)
 	}
 }

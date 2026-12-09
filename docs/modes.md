@@ -3,10 +3,8 @@
 Every chat tab runs in one mode. The mode decides which of the agent's actions
 run on their own, which ones show you an approval card first, and which ones
 are refused. The picker offers Plan, Ask, Auto and Custom auto. Ask has one
-option, Allow edits without asking. On a Custom auto tab, the YOLO toggle can
-lift most of the remaining stops for a set time.
-
-Custom auto is the default.
+option, Allow edits without asking. Custom auto is the default. A YOLO toggle
+is coming soon; it is not available yet.
 
 ## The modes side by side
 
@@ -17,12 +15,12 @@ Custom auto is the default.
 | **Ask + Allow edits without asking** | Reading, searching and editing files in the project. | Every command. | Your Deny rules and the guardrail floor. |
 | **Auto** | Whatever the agent's own judge decides is safe. | Whatever that judge sends back to you. | Your Deny rules and the guardrail floor. |
 | **Custom auto** (default) | Ordinary work: reading, editing, building, testing, git. Outward tools you lifted run and are logged. | Your Ask rules and the approval list (erasing your home folder or a disk, changing Commandem's own permission files or its approval gate). | Your Deny rules, publishing and going public, and floor entries you have not lifted (or a card when you are watching). |
-| **Custom auto + YOLO** | Almost everything, including floor entries such as other agent tools, history rewrites, remote shells, cloud tools, and changes to git hooks and agent settings. Every call is logged. | The approval list only. | Your Deny rules, and publishing and going public unless you also turn on "Include publishing and going public". |
 
 The difference between Auto and Custom auto is who decides. In Auto the agent's
 own model judges each action. In Custom auto your written rules decide, and
-the same rules apply to every agent. Auto is not offered on any agent yet;
-the table at the end says why.
+the same rules apply to every agent. Auto is for Claude only, and its
+verification is pending. The other agents do not offer it; the table at the
+end says why.
 
 The guardrail floor and the publishing check read commands by name. They are
 a tripwire, not a wall: a script or a program can do the same thing under
@@ -73,16 +71,15 @@ refused lift.
 
 Some entries hold in every mode:
 
-- **Your Deny rules** refuse in every mode, YOLO included.
-- **Your Ask rules** show a card in Custom auto. YOLO allows past them and logs
-  that it did.
+- **Your Deny rules** refuse in every mode.
+- **Your Ask rules** show a card in Custom auto.
 - **The approval list** always shows a card: erasing your home folder, a disk
   or Commandem's own data; changing Commandem's permission files; changing the
-  file that runs the approval gate for this chat. No mode, YOLO, saved grant or
+  file that runs the approval gate for this chat. No mode, saved grant or
   other lift skips it. Only naming the exact entry in `unsafe_allow` does.
 - **Publishing and going public** (publishing a package, changing a
   repository's visibility, deploying to a public site) are refused in Custom
-  auto and in YOLO, unless YOLO's publishing option is on.
+  auto.
 
 ### Project pins
 
@@ -94,9 +91,7 @@ cannot delete a Deny or Ask rule for the rest of the run.
 
 Nothing is lifted silently. When a Custom auto chat starts, the transcript
 shows which outward tools will run and be logged, which stops still hold, and
-the sandbox. A lifted approval entry is named as well. A YOLO grant prints a
-start notice, an end notice and a receipt counting the calls it allowed past
-the guardrail list.
+the sandbox. A lifted approval entry is named as well.
 
 ### Worked examples
 
@@ -109,24 +104,26 @@ allow = ["git push origin main"]
 unsafe_allow = ["git push", "gh"]
 ```
 
-| The agent runs | Custom auto | Custom auto + YOLO |
-|---|---|---|
-| `go test ./...` | Runs. | Runs. |
-| `git push origin main` | Runs and is logged (`git push` is lifted). | Runs. |
-| `git push --force` | Refused by your Deny rule. | Refused by your Deny rule. |
-| `make release` | Card (your Ask rule). | Runs, logged as allowed past an Ask rule. |
-| `curl https://example.com` | Refused, or a card when you are watching (`curl` is on the floor and not lifted). | Runs and is logged. |
-| `npm publish` | Refused (publishing). | Refused unless the publishing option is on. |
-| `rm -rf ~` | Card (approval list). | Card (approval list). |
-| Edit `.git/hooks/pre-commit` | Refused, or a card (`protected-paths`). | Runs and is logged. |
+| The agent runs | Custom auto |
+|---|---|
+| `go test ./...` | Runs. |
+| `git push origin main` | Runs and is logged (`git push` is lifted). |
+| `git push --force` | Refused by your Deny rule. |
+| `make release` | Card (your Ask rule). |
+| `curl https://example.com` | Refused, or a card when you are watching (`curl` is on the floor and not lifted). |
+| `npm publish` | Refused (publishing). |
+| `rm -rf ~` | Card (approval list). |
+| Edit `.git/hooks/pre-commit` | Refused, or a card (`protected-paths`). |
 
-## YOLO
+## YOLO (coming soon)
 
-YOLO is a toggle on a Custom auto tab, not a separate mode. You turn it on for
-this tab or for every tab, and it ends in 1 hour, in 4 hours, when you leave,
-or when you turn it off. It ends when Commandem restarts, and the tab goes back
-to Custom auto. An unattended run, an agent run or a plugin can never turn it
-on.
+Coming soon: YOLO is being verified for an upcoming beta. It is not available
+yet.
+
+When it ships, YOLO will be an owner-only toggle on a Claude Custom auto chat.
+It will be time-limited and will show no approval cards. Your Deny rules and
+the hard floor will still hold. An unattended run, an agent run or a plugin
+will not be able to turn it on.
 
 ## Each agent's native setting
 
@@ -137,17 +134,16 @@ table says why.
 <!-- BEGIN GENERATED agent table: edit contract/agent_modes.json, not this table -->
 | Agent | Plan | Ask | Ask + Allow edits without asking | Auto | Custom auto |
 |---|---|---|---|---|---|
-| Claude | `--permission-mode plan`. | `--permission-mode default`, with the Commandem approval hook deciding each tool call. | `--permission-mode acceptEdits`; shell commands still go to the Commandem hook. | No (not offered yet: verification pending) | **Default.** `--permission-mode bypassPermissions` behind the Commandem hook and a `--disallowedTools` wall built from your Deny rules and the floor. |
+| Claude | `--permission-mode plan`. | `--permission-mode default`, with the Commandem approval hook deciding each tool call. | `--permission-mode acceptEdits`; shell commands still go to the Commandem hook. | Claude only, verification pending | **Default.** `--permission-mode bypassPermissions` behind the Commandem hook and a `--disallowedTools` wall built from your Deny rules and the floor. |
 | Codex | `read-only` sandbox. | `workspace-write` sandbox with approval policy `on-request`; Commandem answers each request. | No (not offered: the native setting still asks for edits) | No (not offered yet: verification pending) | **Default.** `danger-full-access` sandbox with approval policy `untrusted`, so commands still reach Commandem, which allows them without a card unless a rule says otherwise. |
-| Gemini | No (not offered: the agent does not reliably stay read-only) | `--approval-mode default` over ACP; Commandem answers each request. | `--approval-mode auto_edit` over ACP; shell and outward requests come to Commandem. | No (not offered: the agent has no judge of its own) | **Default.** Shown as "YOLO". Gemini's own bypass, `--yolo`, with your Deny rules and the floor passed as a native wall. |
+| Gemini | No (not offered: the agent does not reliably stay read-only) | `--approval-mode default` over ACP; Commandem answers each request. | `--approval-mode auto_edit` over ACP; shell and outward requests come to Commandem. | No (not offered: the agent has no judge of its own) | **Default.** Gemini's own bypass, `--yolo`, with your shell Deny rules and the protected floor passed as a native wall (best effort), and a shell Ask rule refused; web, file and MCP rules are not enforced. |
 | Antigravity | `--sandbox`; Antigravity's own plan mode is inert headless, so the Commandem gate refuses every change. | `--sandbox` (macOS sandbox). | `--sandbox --mode accept-edits`. | No (not offered yet: verification pending) | **Default.** Shown as "Custom auto (Preview)". `--dangerously-skip-permissions`, kept inside a Commandem macOS sandbox profile, with the Commandem gate and the floor still on. |
 | Grok | No (not offered: the agent does not reliably stay read-only) | Grok's mode flag left unset, `--sandbox workspace`; Commandem answers each ACP request. | No (not offered: the agent has no edits-only setting) | No (not offered yet: verification pending) | **Default.** Grok's mode flag left unset, `--sandbox workspace`; Commandem allows ordinary ACP requests without a card, and your rules and the floor still apply. |
 <!-- END GENERATED agent table -->
 
-Gemini's picker shows its Custom auto choice under the label that Gemini's
-own command line uses for its bypass setting. Whether that label changes is
-an open owner decision. Either way the choice behaves as Custom auto: your
-Deny rules and the floor are passed to Gemini as a native wall.
+Gemini's Custom auto enforces your shell Deny and Ask rules only (KI-009).
+Web, file and MCP rules are not enforced for Gemini, and Commandem's matching
+is best effort.
 
 ## Legacy modes
 

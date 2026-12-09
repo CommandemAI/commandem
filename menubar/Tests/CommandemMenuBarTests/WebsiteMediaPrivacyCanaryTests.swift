@@ -413,6 +413,9 @@ final class WebsiteMediaPrivacyCanaryTests: XCTestCase {
     }
 
     func testPlainMarkerUsesActualGuardedPixelPath() async throws {
+        if ProcessInfo.processInfo.environment["COMMANDEM_IN_VM"] == "1" {
+            try await OCRWarmupFixture.prepare()
+        }
         try await withPrivatePreferences { defaults in
             let root = AnyView(
                 Color.white.overlay(alignment: .topLeading) {
@@ -456,6 +459,9 @@ final class WebsiteMediaPrivacyCanaryTests: XCTestCase {
     /// must be CAUGHT. If this failed, a pass on the healthy case below would
     /// prove nothing (the "gate never seen red" trap).
     func testInjectedCanaryOverRealFixtureIsCaught() async throws {
+        if ProcessInfo.processInfo.environment["COMMANDEM_IN_VM"] == "1" {
+            try await OCRWarmupFixture.prepare()
+        }
         try await withPrivatePreferences { defaults in
             let observed = try await renderPlanTableStrings(defaults: defaults, injectCanary: true)
             try require(observed.contains { normalized($0).contains(normalized(privacyCanary)) },
@@ -470,6 +476,9 @@ final class WebsiteMediaPrivacyCanaryTests: XCTestCase {
     /// exact fixed sentinels this detector recognizes -- not a guarantee
     /// against every privacy-sensitive-shaped string (see file header).
     func testRealFixtureNeverLeaksAPrivacyCanary() async throws {
+        if ProcessInfo.processInfo.environment["COMMANDEM_IN_VM"] == "1" {
+            try await OCRWarmupFixture.prepare()
+        }
         try await withPrivatePreferences { defaults in
             let observed = try await renderPlanTableStrings(defaults: defaults, injectCanary: false)
             try require(observed.contains { normalized($0).contains(normalized("Review request validation")) }

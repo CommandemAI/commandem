@@ -87,10 +87,7 @@
       "native": {
         "default": "`--approval-mode default` over ACP; Commandem answers each request.",
         "acceptEdits": "`--approval-mode auto_edit` over ACP; shell and outward requests come to Commandem.",
-        "bypassPermissions": "Gemini's own bypass, `--yolo`, with your Deny rules and the floor passed as a native wall."
-      },
-      "label_keys": {
-        "bypassPermissions": "gemini_yolo"
+        "bypassPermissions": "Gemini's own bypass, `--yolo`, with your shell Deny rules and the protected floor passed as a native wall (best effort), and a shell Ask rule refused; web, file and MCP rules are not enforced."
       }
     },
     "antigravity": {
