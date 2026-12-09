@@ -171,19 +171,25 @@ var protectedNames = []string{".agents", "hooks.json", ".git/hooks", "githooks",
 // names one or uses a glob/variable that could reach one, must not be
 // auto-allowed. It only ever adds a prompt; it never lifts one.
 func agyMayReachProtected(cmd string, uncertain bool) bool {
-	low := strings.ToLower(cmd)
-	named := false
-	for _, n := range protectedNames {
-		if strings.Contains(low, n) {
-			named = true
-			break
-		}
-	}
+	named := namesProtectedPath(cmd)
 	reach := strings.ContainsAny(cmd, "*?[$~`")
 	if uncertain {
 		return named || reach || floorSuspect(cmd)
 	}
 	return named && reach
+}
+
+// namesProtectedPath reports whether the command text contains a protected
+// name (hooks, .agents). It is a text match only: Full mode resolves the real
+// targets before treating it as a protected call.
+func namesProtectedPath(cmd string) bool {
+	low := strings.ToLower(cmd)
+	for _, n := range protectedNames {
+		if strings.Contains(low, n) {
+			return true
+		}
+	}
+	return false
 }
 
 // floorSuspect reports whether any quote- or operator-delimited piece of an
