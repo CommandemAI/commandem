@@ -575,3 +575,14 @@ denied. `(allow default)` leaves mach and launchd IPC open, so a helper outside
 the tree can still be asked to write. Project `.claude/settings*.json` is not
 protected. The real `claude` binary under this profile (fresh, resumed, MCP,
 updater) has not been verified.
+
+## Spawn disclosure per engine and mode
+
+Every spawn through the launch floor discloses its posture before the first
+turn. `launcher.Disclose(adapter, floor, opts)` returns the floor line, then the
+engine's own fragment from `EngineAdapter.Disclosure`.
+
+- **Floor line.** `sandbox: seatbelt (Commandem), <engine> native sandbox off inside it | mode: <mode> | writes: <n> roots | network: <off|allowlist|open> | denied reads: <n> | protected: <n>`.
+- **Lifted.** When the owner lifted the floor (global policy `mode = "off"`), the line is `sandbox: OFF (owner setting <source>)` and claims no wall.
+- **Modes.** plan, ask, auto, custom-auto and yolo all use the same line; only the `mode:` segment differs. The engine fragment says how its own gate runs.
+- **Wire words.** The segment names and network modes live in `contract/vocab.json` (`launcher_disclosure_segments`, `launcher_network_modes`), asserted by `internal/launcher/disclosure_test.go` and `WireVocabTests.swift`.
