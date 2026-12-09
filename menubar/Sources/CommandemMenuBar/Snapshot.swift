@@ -2221,6 +2221,18 @@ enum Snapshot {
                     .preferredColorScheme(dark ? .dark : .light)
             }
         }
+        // Commandem's own automatic note: the mascot mark, not the terminal glyph.
+        let sysMsg = CommandemChat.ChatMessage(role: "user",
+            text: wire + "[operator] Detached slot job build-1 finished with exit code 1.",
+            timestamp: now.addingTimeInterval(-60), automaticReason: .operatorNote)
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            shot("operator-note-system-\(suffix)", into: dir, size: CGSize(width: 640, height: 150)) {
+                AppKitTranscriptView(messages: [sysMsg], fontSizeName: "100", fontDesignName: "System",
+                                     newMarker: nil, actions: noop, canRetry: false,
+                                     windowBase: 1, onShowAllHistory: {})
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
         // One role-avatar card at the 30 px size (robot + ring + provider badge).
         let single = [messages[0]]
         for (suffix, dark) in [("light", false), ("dark", true)] {
