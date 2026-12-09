@@ -179,7 +179,7 @@ final class ChatTabBarOverflowTests: XCTestCase {
         XCTAssertFalse(container.overflowButtonHiddenForTesting)
         let searchFrame = container.overflowButtonFrameForTesting
         XCTAssertGreaterThan(searchFrame.width, 0)
-        XCTAssertEqual(container.scrollViewFrameForTesting.maxX, searchFrame.minX, accuracy: 0.5)
+        XCTAssertEqual(container.scrollViewFrameForTesting.maxX + ChatTabBarContainerView.searchLeadGap, searchFrame.minX, accuracy: 0.5)
         let addFrame = container.addButtonFrameForTesting
         XCTAssertEqual(searchFrame.maxX, addFrame.minX - 2, accuracy: 0.5)
         XCTAssertTrue(container.bounds.contains(addFrame))
@@ -205,7 +205,27 @@ final class ChatTabBarOverflowTests: XCTestCase {
         XCTAssertFalse(container.overflowButtonHiddenForTesting)
         XCTAssertEqual(container.overflowButtonFrameForTesting, searchFrame)
         XCTAssertEqual(container.addButtonFrameForTesting, addFrame)
-        XCTAssertEqual(container.scrollViewFrameForTesting.maxX, searchFrame.minX, accuracy: 0.5)
+        XCTAssertEqual(container.scrollViewFrameForTesting.maxX + ChatTabBarContainerView.searchLeadGap, searchFrame.minX, accuracy: 0.5)
+    }
+
+    /// The search chip matches the strip's chrome: the same height as a tab chip, vertically
+    /// centered, a capsule under the glass style, and clear of the strip's rounded end (it used
+    /// to be a 6pt-rounded rectangle butting against the strip).
+    func testSearchChipMatchesStripChromeAndClearsTheStrip() throws {
+        let container = ChatTabBarContainerView()
+        let window = mount(container, width: 520)
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        let crowded = ChatTabSearchSnapshotCatalog.items()
+        apply(container, items: crowded, selected: crowded[0].id)
+        container.layoutSubtreeIfNeeded()
+        let chip = container.overflowButtonFrameForTesting
+        XCTAssertFalse(container.overflowButtonHiddenForTesting)
+        XCTAssertEqual(chip.height, ChatTabBarView.chipHeight, accuracy: 0.5, "same height as a tab chip")
+        XCTAssertEqual(chip.midY, container.bounds.midY, accuracy: 1, "centered with the tabs")
+        XCTAssertGreaterThanOrEqual(chip.minX - container.scrollViewFrameForTesting.maxX, 6,
+                                    "a gap keeps it off the strip's rounded end")
+        XCTAssertEqual(container.overflowButtonForTesting.layer?.cornerRadius ?? 0, chip.height / 2, accuracy: 0.5,
+                       "a capsule under the glass style")
     }
 
     func testAddButtonStaysPinnedAcrossASelectionChangeUnderOverflow() throws {
