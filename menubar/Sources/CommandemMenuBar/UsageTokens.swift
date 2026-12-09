@@ -607,7 +607,7 @@ enum UsageTiles {
         let total = a?.total
         let tokens = UsageFormat.tokensOrUnknown(total?.tokens)
         let cache = (total?.tokens ?? 0) > 0 ? total?.cacheReadShare.map(UsageFormat.percent) ?? "unknown" : "unknown"
-        var runsValue = "unknown", runsNote = "Runs Commandem dispatched; chats you started yourself are not counted."
+        var runsValue = "unknown", runsNote = "Work Commandem dispatched; chats you started yourself are not counted."
         if let r = report.receipts {
             if r.evidence == "reported", !r.truncated, let n = r.inWindow { runsValue = "\(n)" }
             else if (r.evidence == "partial" || r.truncated), let n = r.inWindow, n > 0 { runsValue = "at least \(n)" }
@@ -621,7 +621,7 @@ enum UsageTiles {
         return [
             UsageTile(label: "All-agents tokens", value: tokens, note: "Input, cache and output" + basis + "."),
             UsageTile(label: "Cache share", value: cache, note: "Share of all tokens read from the prompt cache."),
-            UsageTile(label: "Agent runs", value: runsValue, note: runsNote),
+            UsageTile(label: "Agent work", value: runsValue, note: runsNote),
             UsageTile(label: "Claude list-price estimate", value: cost, note: costNote),
         ]
     }
