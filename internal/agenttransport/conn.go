@@ -371,6 +371,12 @@ func (c *Conn) writeLoop() {
 				continue
 			}
 			c.mu.Lock()
+			// A ready queue can win the select even after stop publishes
+			// its cause. Admit the write under the same lock as stop.
+			if c.cause != nil {
+				c.mu.Unlock()
+				return
+			}
 			c.writingBytes = len(job.raw)
 			c.mu.Unlock()
 			n, err := c.stdin.Write(job.raw)
