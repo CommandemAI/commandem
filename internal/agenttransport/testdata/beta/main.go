@@ -128,6 +128,9 @@ func main() {
 		case "fixture/late":
 			canceledID = fields["id"]
 		case "fixture/hang":
+		case "fixture/reply-and-exit":
+			result(fields["id"], fields["params"])
+			os.Exit(42)
 		case "fixture/exit":
 			os.Exit(42)
 		case "fixture/badframe":
