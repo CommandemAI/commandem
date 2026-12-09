@@ -150,3 +150,31 @@ func TestPrepareClaudeChatSandboxRefusesLiftWithoutAuditRow(t *testing.T) {
 		t.Fatal("a refused lift must not carry a sandbox profile")
 	}
 }
+
+// With TMPDIR unset, Go's temp directory is the shared /tmp, which the root
+// validator refuses as too broad. That must not stop the chat from starting
+// (it did: "approved writable root 5: the directory is too broad or
+// reserved"); the shared folder just stays unwritable.
+func TestPrepareClaudeChatSandboxUnsetTMPDIRDoesNotRefuse(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the Claude chat sandbox is macOS-only")
+	}
+	home, _ := filepath.EvalSymlinks(t.TempDir())
+	support, _ := filepath.EvalSymlinks(t.TempDir())
+	work, _ := filepath.EvalSymlinks(t.TempDir())
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", support)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("TMPDIR", "")
+	ctx, cleanup, err := PrepareClaudeChatSandbox(t.Context(), ChatOpts{WorkingDir: work, Mode: "default"})
+	if err != nil {
+		t.Fatalf("an unset TMPDIR refused the chat: %v", err)
+	}
+	defer cleanup()
+	profile := ctx.Value(claudeChatSandboxKey{}).(claudeChatSandbox)
+	for _, root := range profile.roots {
+		if root == "/tmp" || root == "/private/tmp" {
+			t.Fatalf("the shared temp folder became writable: %v", profile.roots)
+		}
+	}
+}

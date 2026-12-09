@@ -20,7 +20,7 @@ import (
 func webPrivacyErrorFixture(t *testing.T, policy string) (string, string) {
 	t.Helper()
 	root := t.TempDir()
-	for _, name := range []string{"project", "state", "receipts", "profile", "bin"} {
+	for _, name := range []string{"project", "state", "receipts", "profile", "bin", "tmp"} {
 		if err := os.Mkdir(filepath.Join(root, name), 0700); err != nil {
 			t.Fatal("INVALID fixture: private directory creation failed")
 		}
@@ -31,7 +31,12 @@ func webPrivacyErrorFixture(t *testing.T, policy string) (string, string) {
 	t.Setenv("COMMANDEM_PRIVACY_RECEIPT_HOME", filepath.Join(root, "receipts"))
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(root, "profile"))
 	t.Setenv("PATH", filepath.Join(root, "bin"))
-	marker := filepath.Join(root, "provider-started")
+	// The tripwire provider runs under the macOS Claude chat Seatbelt, which
+	// grants the chat's TMPDIR but not the temp HOME. A marker the sandbox
+	// would refuse could never fire, so the absent-marker assertions would pass
+	// whether or not the provider started. Put it in a granted TMPDIR.
+	t.Setenv("TMPDIR", filepath.Join(root, "tmp"))
+	marker := filepath.Join(root, "tmp", "provider-started")
 	t.Setenv("COMMANDEM_TEST_WEB_PRIVACY_MARKER", marker)
 	provider := filepath.Join(root, "bin", "claude-fixture")
 	if err := os.WriteFile(provider, []byte("#!/bin/sh\nprintf 'started\\n' > \"$COMMANDEM_TEST_WEB_PRIVACY_MARKER\"\nexit 0\n"), 0700); err != nil {

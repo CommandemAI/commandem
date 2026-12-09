@@ -42,14 +42,21 @@ func TestNestedChatAskAutopilotAreRefusedInsideALane(t *testing.T) {
 	// Delivery: a real `commandem chat` marks the agent it spawns. A fake
 	// claude records the marker it inherited.
 	t.Run("the proxy marks its agent", func(t *testing.T) {
-		seen := filepath.Join(c.home, "lane-marker-seen")
+		// The fake runs under the macOS Claude chat Seatbelt, which grants the
+		// chat's TMPDIR and the workspace but not the temp HOME itself. Its
+		// receipt goes to a private TMPDIR the sandbox legitimately grants.
+		tmp := filepath.Join(c.home, "chat-tmp")
+		if err := os.Mkdir(tmp, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		seen := filepath.Join(tmp, "lane-marker-seen")
 		bin := filepath.Join(c.home, "fake-claude-marker")
 		script := "#!/bin/sh\nprintf 'marker=%s\\n' \"$COMMANDEM_IN_CHAT_LANE\" >> '" + seen + "'\n" +
 			"printf '%s\\n' '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"ok\",\"session_id\":\"s\",\"total_cost_usd\":0}'\n"
 		if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		_, stderr, _ := c.runEnvStdin(`{"text":"hi"}`+"\n", []string{"COMMANDEM_CLAUDE_BIN=" + bin}, "chat", "nested-proj")
+		_, stderr, _ := c.runEnvStdin(`{"text":"hi"}`+"\n", []string{"COMMANDEM_CLAUDE_BIN=" + bin, "TMPDIR=" + tmp}, "chat", "nested-proj")
 		got, err := os.ReadFile(seen)
 		if err != nil {
 			t.Fatalf("INVALID_INSTRUMENT: the fake agent never ran: %v (stderr %q)", err, stderr)

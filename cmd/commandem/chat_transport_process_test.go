@@ -758,6 +758,16 @@ func newBridgeProcessFixture(t *testing.T, mode string) *bridgeProcessFixture {
 			t.Fatal(err)
 		}
 	}
+	// These fixtures test the owner transport (attach, detach, cursor,
+	// recovery), not the macOS Claude chat Seatbelt: the fake provider is this
+	// test binary and writes its receipts into the shared fixture root, which
+	// the Seatbelt (rightly) does not grant. They take the audited owner lift
+	// in their private support directory. Confinement itself is asserted by
+	// test/e2e/claude_chat_* and internal/agents/claude_chat_sandbox_*.
+	if err := os.WriteFile(filepath.Join(root, "support", "commandem", "policy.toml"),
+		[]byte("[claude_sandbox]\nmode = \"off\"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	executable, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
