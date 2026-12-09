@@ -10070,6 +10070,34 @@ final class ChatRegistry: ObservableObject {
         tab == 0 ? paneKey : paneKey + chatTabMarker + String(tab)
     }
 
+    /// The lane key a pane's tab 0 is known by outside the app (the process
+    /// ledger, open-tab presence, named-note matching). Storage still uses the
+    /// bare pane key (`chatTabKey` tab 0), so no preference migrates; this is
+    /// the one place the outward form is assigned. A pane key (the project, or
+    /// `<project>\u{1}secondary`) gains `\u{1}tab:0`; a tab key, a panel key such
+    /// as `<project>\u{1}admiral` and the empty string are unchanged. Mirrors
+    /// Go `announce.CanonicalLaneKey`.
+    nonisolated static func laneKey(forNamespace namespace: String) -> String {
+        guard !namespace.isEmpty else { return namespace }
+        let parts = namespace.split(separator: "\u{1}", omittingEmptySubsequences: false)
+        if parts.count > 1, parts.last?.hasPrefix("tab:") == true { return namespace }
+        if parts.dropFirst().contains(where: { $0 != "secondary" }) { return namespace }
+        return namespace + chatTabMarker + "0"
+    }
+
+    /// The storage namespace for a lane key: the inverse of `laneKey(forNamespace:)`.
+    nonisolated static func namespace(forLaneKey key: String) -> String {
+        let suffix = chatTabMarker + "0"
+        guard key.hasSuffix(suffix) else { return key }
+        let base = String(key.dropLast(suffix.count))
+        return laneKey(forNamespace: base) == key ? base : key
+    }
+
+    /// Two keys name the same tab, reading an old bare pane key as tab 0.
+    nonisolated static func sameLaneKey(_ a: String, _ b: String) -> Bool {
+        Data(laneKey(forNamespace: a).utf8) == Data(laneKey(forNamespace: b).utf8)
+    }
+
     nonisolated static func isChatTabKey(_ key: String) -> Bool {
         splitChatTabKey(key) != nil
     }

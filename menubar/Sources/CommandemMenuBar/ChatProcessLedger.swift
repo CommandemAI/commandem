@@ -189,7 +189,8 @@ enum ChatProcessLedger {
         guard !start.isEmpty else { return } // pid already gone; nothing to track
         let me = getpid()
         append(Entry(pid: pid, lstart: start, project: project, agent: agent,
-                     ownerPid: me, ownerLstart: realLstart(me), preferenceKey: preferenceKey))
+                     ownerPid: me, ownerLstart: realLstart(me),
+                     preferenceKey: preferenceKey.map(ChatRegistry.laneKey(forNamespace:))))
 
     }
 
@@ -358,7 +359,7 @@ enum ChatProcessLedger {
             self.pid = pid
             self.project = project
             self.agent = agent
-            self.preferenceKey = preferenceKey
+            self.preferenceKey = preferenceKey.map(ChatRegistry.laneKey(forNamespace:))
             self.address = address
             self.account = account
             self.ownerPID = ownerPID
@@ -477,7 +478,7 @@ enum ChatProcessLedger {
                 // Only the first registration of an Admiral-authorized seat
                 // launch records a receipt; updates and failed writes never do.
                 if registration, let launch = staffLaunch, launch.isCurrentGeneration(),
-                   updated.preferenceKey == launch.context.laneKey, updated.pid > 0 {
+                   updated.preferenceKey.map({ ChatRegistry.sameLaneKey($0, launch.context.laneKey) }) == true, updated.pid > 0 {
                     _ = launch.sink(StaffLaunchReceipt(
                         intentID: launch.context.intentID, laneKey: launch.context.laneKey,
                         pid: Int(updated.pid), processBirth: updated.lstart,
@@ -982,7 +983,7 @@ enum ChatProcessLedger {
                     + "reconciler to retry; this restart cannot confirm it exited)")
             }
             if o.possiblyInterrupted, let pref = o.entry.preferenceKey, !pref.isEmpty {
-                ChatInterruptedPrefs.mark(for: ChatRegistry.chatStorageKey(for: pref, agent: o.entry.agent))
+                ChatInterruptedPrefs.mark(for: ChatRegistry.chatStorageKey(for: ChatRegistry.namespace(forLaneKey: pref), agent: o.entry.agent))
             }
         }
 
@@ -1163,7 +1164,7 @@ enum ChatProcessLedger {
                            + "attempted=\(outcome.verifiedAliveBeforeSignal) signal=\(outcome.signalSent ? "sent" : "not-sent") "
                            + "receipt=\(outcome.shouldPrune ? "prune-eligible" : "keep-requested")")
             if outcome.possiblyInterrupted, let pref = entry.preferenceKey, !pref.isEmpty {
-                ChatInterruptedPrefs.mark(for: ChatRegistry.chatStorageKey(for: pref, agent: entry.agent))
+                ChatInterruptedPrefs.mark(for: ChatRegistry.chatStorageKey(for: ChatRegistry.namespace(forLaneKey: pref), agent: entry.agent))
             }
         }
         if outcomes.contains(where: { $0.shouldPrune }) {

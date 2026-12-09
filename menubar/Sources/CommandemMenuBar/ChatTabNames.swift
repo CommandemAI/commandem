@@ -80,9 +80,10 @@ actor ChatTabNameReader {
             // Go strings compare bytes. Swift String equality would silently
             // equate composed/decomposed namespaces and select another tab.
             let projectBytes = Data(project.utf8)
-            let keyBytes = Data(preferenceKey.utf8)
+            let keyBytes = Data(ChatRegistry.laneKey(forNamespace: preferenceKey).utf8)
             return .available(bindings.filter {
-                ($0.aliasFor == nil || $0.aliasFor == "") && Data($0.project.utf8) == projectBytes && Data($0.preferenceKey.utf8) == keyBytes
+                ($0.aliasFor == nil || $0.aliasFor == "") && Data($0.project.utf8) == projectBytes
+                    && Data(ChatRegistry.laneKey(forNamespace: $0.preferenceKey).utf8) == keyBytes
             }.map(\.name).sorted())
         }
     }
@@ -151,7 +152,7 @@ actor ChatTabNameReader {
         let projectBytes = Data(project.utf8)
         return bindings.filter {
             ($0.aliasFor == nil || $0.aliasFor == "") && Data($0.project.utf8) == projectBytes
-        }.map { ($0.name, $0.preferenceKey) }
+        }.map { ($0.name, ChatRegistry.namespace(forLaneKey: $0.preferenceKey)) }
     }
 
     private func loadDirectory(path: String, forceRefresh: Bool) async -> Directory {
@@ -197,7 +198,7 @@ actor ChatTabNameReader {
         }
         var next: [ChatTabHandleCache.Key: String] = [:]
         for binding in bindings where binding.aliasFor == nil || binding.aliasFor == "" {
-            next[.init(project: binding.project, preferenceKey: binding.preferenceKey)] = binding.name
+            next[.init(project: binding.project, preferenceKey: ChatRegistry.namespace(forLaneKey: binding.preferenceKey))] = binding.name
         }
         ChatTabHandleCache.shared.replace(with: next)
     }
@@ -241,10 +242,10 @@ actor ChatTabNameReader {
         guard binding.aliasFor == nil || binding.aliasFor == "",
               binding.name.range(of: "^[a-z][a-z0-9-]{0,47}$", options: .regularExpression) != nil,
               Data(binding.project.utf8) == Data(target.project.utf8),
-              Data(binding.preferenceKey.utf8) == Data(target.preferenceKey.utf8),
+              ChatRegistry.sameLaneKey(binding.preferenceKey, target.preferenceKey),
               Self.validNamespace(binding) else { return .unavailable }
         limitRefused.remove(tab)
-        ChatTabHandleCache.shared.set(binding.name, for: .init(project: binding.project, preferenceKey: binding.preferenceKey))
+        ChatTabHandleCache.shared.set(binding.name, for: .init(project: binding.project, preferenceKey: ChatRegistry.namespace(forLaneKey: binding.preferenceKey)))
         invalidate(commandemPath: target.commandemPath)
         return .available([binding.name])
     }

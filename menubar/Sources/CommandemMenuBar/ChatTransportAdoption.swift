@@ -156,7 +156,7 @@ enum ChatTransportAdoption {
                 // DetachedTTL, a foreign/incompatible descriptor) renders
                 // the same disclosed banner an ordinary crash orphan already
                 // gets -- never a silent, misleading "nothing happened".
-                ChatInterruptedPrefs.mark(for: ChatRegistry.chatStorageKey(for: pref, agent: entry.agent))
+                ChatInterruptedPrefs.mark(for: ChatRegistry.chatStorageKey(for: ChatRegistry.namespace(forLaneKey: pref), agent: entry.agent))
             }
         case .adopted(let generation):
             guard let spawned else { return } // defensive; decide() only returns .adopted when attempt() did
@@ -171,7 +171,7 @@ enum ChatTransportAdoption {
                 // future UI, can still reach it); nothing more to do here.
                 return
             }
-            let chat = ChatRegistry.shared.chat(project: entry.project, key: pref, agent: entry.agent)
+            let chat = ChatRegistry.shared.chat(project: entry.project, key: ChatRegistry.namespace(forLaneKey: pref), agent: entry.agent)
             chat.adoptTransportProcess(spawned.process, inPipe: spawned.inPipe, outPipe: spawned.outPipe,
                                        leftover: spawned.leftover, project: entry.project, agent: entry.agent,
                                        transportDir: entry.transportDir ?? "", transportGeneration: generation,
