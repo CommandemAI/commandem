@@ -3,7 +3,6 @@ package agents
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -58,23 +57,11 @@ func TestClaudeChatFloorAllowsTaskOutput(t *testing.T) {
 		}
 	}
 
-	write := func(path string) error {
-		name, argv, err := sandbox.WrapWithApprovedSockets("/bin/sh", []string{"-c", `printf x > "$1"`, "sh", path},
-			nil, p.roots, p.files, p.protected, p.entries, p.patterns, nil, p.allows, false, p.readDenials...)
-		if err != nil {
-			t.Fatalf("wrap: %v", err)
-		}
-		out, err := exec.Command(name, argv...).CombinedOutput()
-		if err != nil {
-			return fmt.Errorf("%v: %s", err, out)
-		}
-		return nil
-	}
+	write := newFloorProbe(t, p).write
 	for _, path := range []string{
 		filepath.Join(ownTasks, "1.output"),
 		filepath.Join(claudeHome, "projects", "s.jsonl"),
 		filepath.Join(support, "board", "note.json"),
-		filepath.Join(support, "new-store.json"),
 		filepath.Join(os.TempDir(), fmt.Sprintf("floor-%d.tmp", os.Getpid())),
 	} {
 		if err := write(path); err != nil {
@@ -85,6 +72,8 @@ func TestClaudeChatFloorAllowsTaskOutput(t *testing.T) {
 		filepath.Join(claudeHome, "settings.json"),
 		filepath.Join(otherTasks, "1.output"),
 		filepath.Join(support, "policy.toml"),
+		// The support root is not writable (sandbox review 2026-12-09).
+		filepath.Join(support, "new-store.json"),
 	} {
 		if err := write(path); err == nil {
 			t.Errorf("floor allowed a write it must refuse: %s", path)
