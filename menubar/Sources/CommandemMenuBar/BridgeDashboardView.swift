@@ -213,6 +213,7 @@ struct BridgeRowCard: View {
 
 struct BridgeSquadronCard: View {
     let squadron: BridgeSquadron
+    @State private var messagesMember: BridgeSquadronMember?
     let now: Date
     let expanded: Bool
     let toggle: () -> Void
@@ -314,6 +315,10 @@ struct BridgeSquadronCard: View {
         .overviewCardSurface()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("bridge.card.squadron")
+        .sheet(item: $messagesMember) { entry in
+            SquadronMemberMessagesSheet(project: squadron.project, squadron: squadron.id, member: entry.member.id,
+                                        title: entry.displayName ?? entry.member.id)
+        }
     }
 
     private func warning(_ text: String) -> some View {
@@ -336,6 +341,9 @@ struct BridgeSquadronCard: View {
         .padding(.horizontal, 8).padding(.vertical, 3)
         .background(appearance.dash(tone).opacity(tone == .neutral ? 0.12 : 0.16), in: Capsule())
         .fixedSize()
+        .contentShape(Capsule())
+        .onTapGesture { messagesMember = entry }
+        .accessibilityIdentifier("bridge.squadron.member.chip.\(m.id)")
         .help([entry.tagHelp, m.role, who.isEmpty ? nil : who, BridgeDoc.clip(task, BridgeDoc.taskCap), m.why].compactMap { $0 }
                 .filter { !$0.isEmpty }.joined(separator: "\n"))
         .accessibilityElement(children: .combine)

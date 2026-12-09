@@ -588,6 +588,7 @@ func TestSquadronVocabMatchesContract(t *testing.T) {
 	var v struct {
 		Statuses        []string `json:"squadron_member_statuses"`
 		Staleness       []string `json:"squadron_staleness"`
+		MessageKinds    []string `json:"squadron_message_kinds"`
 		Events          []string `json:"squadron_events"`
 		TaskStates      []string `json:"squadron_task_states"`
 		BoardTaskStates []string `json:"squadron_board_task_states"`
@@ -608,6 +609,7 @@ func TestSquadronVocabMatchesContract(t *testing.T) {
 	}
 	assertSetEqual(t, "squadron_member_statuses", statuses, v.Statuses)
 	assertSetEqual(t, "squadron_staleness", stale, v.Staleness)
+	assertSetEqual(t, "squadron_message_kinds", squadron.MessageKinds, v.MessageKinds)
 	assertSetEqual(t, "squadron_events", squadron.EventKinds, v.Events)
 	assertSetEqual(t, "squadron_task_states", squadron.TaskStates, v.TaskStates)
 	assertSetEqual(t, "squadron_board_task_states", squadron.BoardTaskStates, v.BoardTaskStates)

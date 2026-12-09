@@ -10719,6 +10719,7 @@ enum Snapshot {
         renderMorningBriefSamples(into: dir)
         renderBridgeStaffSamples(into: dir)
         renderSquadronLaunchSamples(into: dir)
+        renderSquadronMemberMessagesSamples(into: dir)
         renderBotsSamples(into: dir)
         renderChatTabSearchSamples(into: dir)
         // 85-88: the HOSTED panes (entry-point slice): the real BridgePaneView and

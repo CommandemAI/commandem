@@ -87,6 +87,7 @@ final class WireVocabTests: XCTestCase {
         // consumer needs a stricter decode.
         let squadron_member_statuses: [String]?
         let squadron_staleness: [String]?
+        let squadron_message_kinds: [String]?
         let squadron_events: [String]?
         let squadron_task_states: [String]?
         // billing_kind from model --check-account (internal/agentaccount).
@@ -349,6 +350,8 @@ extension WireVocabTests {
             SquadronMemberStatusVocab.allCases.map(\.rawValue), v.squadron_member_statuses ?? [])
         assertSetForExtension("squadron_staleness",
             SquadronStalenessVocab.allCases.map(\.rawValue), v.squadron_staleness ?? [])
+        assertSetForExtension("squadron_message_kinds",
+            SquadronMessageKindVocab.allCases.map(\.rawValue), v.squadron_message_kinds ?? [])
         assertSetForExtension("squadron_events",
             SquadronEventVocab.allCases.map(\.rawValue), v.squadron_events ?? [])
         assertSetForExtension("squadron_task_states",
