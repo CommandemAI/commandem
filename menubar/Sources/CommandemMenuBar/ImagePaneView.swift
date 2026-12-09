@@ -108,7 +108,7 @@ struct ImagePaneView: View {
                 zoomButton("plus.magnifyingglass", "Zoom in", .zoomIn)
                 Divider().frame(height: 12)
             }
-            Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: {
+            Button { FileReveal.reveal(url) } label: {
                 Image(systemName: "folder")
             }
             .buttonStyle(.borderless).help("Reveal in Finder")
