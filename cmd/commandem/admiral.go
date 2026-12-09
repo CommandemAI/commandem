@@ -45,10 +45,10 @@ func cmdAdmiral(cmd *cobra.Command, args []string) int {
 	if action == "staff" {
 		return admiralStaffStart(cmd.Context(), args[1:], jsonOut)
 	}
-	max := map[string]int{"status": 1, "pause": 1, "resume": 1, "wakes": 1, "tick": 1, "mute": 2, "ack": 2, "deliver": 2, "steps": 1, "asked": 2, "relay": 1, "register": 1, "alerts": 1}
+	max := map[string]int{"status": 1, "pause": 1, "resume": 1, "wakes": 1, "tick": 1, "mute": 2, "ack": 2, "deliver": 2, "steps": 1, "asked": 2, "relay": 1, "register": 1, "alerts": 1, "resolve": 3}
 	n, known := max[action]
 	if !known {
-		return bad("unknown %s action %q (status, pause, resume, wakes, ack, deliver, mute, tick, steps, asked, relay, register, staff, alerts)", admiral.Label, action)
+		return bad("unknown %s action %q (status, pause, resume, wakes, ack, resolve, deliver, mute, tick, steps, asked, relay, register, staff, alerts)", admiral.Label, action)
 	}
 	if len(args) > n {
 		return bad("%s %s takes %d argument(s)", admiral.Label, action, n-1)
@@ -175,6 +175,37 @@ func cmdAdmiral(cmd *cobra.Command, args []string) int {
 			return emitJSON(map[string]any{"mute": map[string]any{"trigger": trigger, "until": until}})
 		}
 		fmt.Printf("%s: %s muted until %s\n", admiral.Label, trigger, until.Local().Format(time.RFC3339))
+		return 0
+	case "resolve":
+		// Roadmap 1305.12: mark a wake acted on or dismissed, so the
+		// Lookout's false-positive rate is measured, not proxied.
+		if len(args) != 3 {
+			return bad("admiral resolve needs a wake seq and acted or dismissed")
+		}
+		seq, err := strconv.Atoi(args[1])
+		if err != nil || seq <= 0 {
+			return bad("admiral resolve needs a positive wake seq, got %q", args[1])
+		}
+		d, err := w.DeliverState()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		by := verifiedSquadronLaneKey()
+		if by == "" {
+			by = "terminal"
+		}
+		o := admiral.WakeOutcome{Seq: seq, Outcome: strings.ToLower(args[2]), By: by}
+		if err := admiral.RecordWakeOutcome(w.Dir, o, d.Seq, time.Now()); err != nil {
+			return bad("%v", err)
+		}
+		all, _ := admiral.ReadWakeOutcomes(w.Dir)
+		dismissed, resolved := admiral.FalsePositiveRate(all)
+		if jsonOut {
+			return emitJSON(map[string]any{"admiral_resolve": map[string]any{"seq": seq, "outcome": o.Outcome, "by": by,
+				"dismissed": dismissed, "resolved": resolved}})
+		}
+		fmt.Printf("%s: wake %d marked %s; %d of %d resolved wakes dismissed\n", admiral.Label, seq, o.Outcome, dismissed, resolved)
 		return 0
 	case "wakes":
 		since, _ := cmd.Flags().GetInt("since")
