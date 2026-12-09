@@ -3235,10 +3235,16 @@ enum Snapshot {
             renderUserQuestionCallouts(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "chat-raw" {
+            unsetenv("COMMANDEM_SNAPSHOT_ONLY")
+            renderChatRawStreamSamples(into: dir)
+            return
+        }
         // The media fixture encodes video, which needs a free global dispatch
         // thread. Build it now: by the media sheet, earlier renders have left
         // all 80 such threads blocked (sampled 2026-11-24) and the full run hung.
         prepareTranscriptMediaFixture()
+        renderChatRawStreamSamples(into: dir)
         renderUserQuestionCallouts(into: dir)
         renderWordmarkSamples(into: dir)
         renderDesignPaneSamples(into: dir)
