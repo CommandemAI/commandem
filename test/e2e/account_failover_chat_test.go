@@ -87,11 +87,16 @@ func runFailoverChat(t *testing.T, carryMode string) failoverChat {
 	cmd := exec.CommandContext(t.Context(), binPath, "chat", "--agent", "claude", "--account", "new",
 		"--resume", failoverSession, "--mode", "default", "--no-seed", "fixture")
 	cmd.Dir = project
-	cmd.Env = append(baseEnv(c.home), "COMMANDEM_CLAUDE_BIN="+fake)
+	cmd.Env = append(baseEnv(c.home), "COMMANDEM_CLAUDE_BIN="+fake, "TMPDIR="+c.home)
 	cmd.Stdin = strings.NewReader("{\"text\":\"keep going\"}\n")
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
 	out, err := cmd.Output()
+	if err != nil && strings.Contains(stderr.String(), "sandbox_apply") {
+		t.Skipf("Seatbelt cannot nest here: %s", strings.TrimSpace(stderr.String()))
+	}
 	if err != nil {
-		t.Fatalf("chat: %v, output: %s", err, out)
+		t.Fatalf("chat: %v, stdout: %s, stderr: %s", err, out, stderr.String())
 	}
 	sc := bufio.NewScanner(strings.NewReader(string(out)))
 	sc.Buffer(make([]byte, 1<<20), 1<<20)
