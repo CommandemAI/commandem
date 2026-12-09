@@ -269,6 +269,10 @@ struct AdmiralPanelSurface<Chat: View>: View {
     let close: () -> Void
     /// Reloads the Admiral chat tab in place (nil hides the button, e.g. no host chat yet).
     var reload: (() -> Void)? = nil
+    /// Pop out into its own window (nil hides the action).
+    var popOut: (() -> Void)? = nil
+    /// Set only in the popped-out window: the header shows Dock back instead of the size controls.
+    var dockBack: (() -> Void)? = nil
     @ViewBuilder let chat: () -> Chat
 
     var body: some View {
@@ -318,7 +322,12 @@ struct AdmiralPanelSurface<Chat: View>: View {
 
     private var controls: some View {
         HStack(spacing: Space.sm) {
-            AdmiralSizeControl(size: size, setSize: setSize, side: side, setSide: setSide)
+            if let dockBack {
+                Button("Dock back", action: dockBack).buttonStyle(.borderless).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("admiral.panel.dockback")
+            } else {
+                AdmiralSizeControl(size: size, setSize: setSize, side: side, setSide: setSide, popOut: popOut)
+            }
             Spacer(minLength: 0)
             Button { setPinned(!isPinned) } label: {
                 Image(systemName: isPinned ? "pin.fill" : "pin")
@@ -335,12 +344,14 @@ struct AdmiralPanelSurface<Chat: View>: View {
                     .probeLayoutFrame("admiral.panel.reload")
                     .help(AdmiralHotkeyHelp.reload)
             }
+            if dockBack == nil {
             Button(action: close) { Image(systemName: side.hideSystemImage) }
                 .buttonStyle(.borderless).foregroundStyle(.secondary)
                 .accessibilityLabel(AdmiralHotkeyHelp.close)
                 .accessibilityIdentifier("admiral.panel.close")
                 .probeLayoutFrame("admiral.panel.close")
                 .help(AdmiralHotkeyHelp.close)
+            }
         }
         // A fixed band with the row centered in it. The row used to carry top
         // padding only, so its buttons sat on the band's bottom edge.
@@ -393,6 +404,45 @@ struct AdmiralPanelHost<Content: View>: View {
             .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
     }
 
+    /// The drawer content, built from the same live objects whether it is docked or in its own window.
+    @ViewBuilder private func surfaceView(containerWidth: Double, size: AdmiralPanelSize, side: AdmiralPanelSide,
+                                          dockBack: (() -> Void)?) -> some View {
+        let names = model.projects.map(\.name)
+        let host = AdmiralTab.hostProject(in: names)
+        AdmiralPanelSurface(
+                store: .shared, deliverer: .shared, size: size, side: side, containerWidth: containerWidth,
+                setSize: { panel.setSize($0) }, setSide: { panel.setSide($0) },
+                alertAction: openAlertAction,
+                commandemPath: model.commandemPath,
+                deliver: { text in
+                    if let h = host, let ns = AdmiralTab.storedNamespace {
+                        registry.chat(project: h, key: ns, agent: registry.viewState(project: h, key: ns).chatAgent).pendingDraft = text
+                    }
+                },
+                isPinned: panel.isPinned, setPinned: { panel.setPinned($0) }, close: { panel.close() },
+                reload: host.flatMap { h in AdmiralTab.storedNamespace.map { ns in { AdmiralReload.request(registry.viewState(project: h, key: ns)) } } },
+                popOut: dockBack == nil ? { popOutAdmiral() } : nil, dockBack: dockBack) {
+                if let h = host, let ns = AdmiralTab.storedNamespace {
+                    ChatTabHost(project: h, model: model, paneChat: nil,
+                                chatState: registry.viewState(project: h, key: ns),
+                                chatRegistry: registry, namespace: ns,
+                                openRoadmapRef: nil, onOpenCrossSearchResult: nil)
+                        .environment(\.admiralShortcutFocus, panel.shortcutFocus)
+                } else {
+                    Text(AdmiralChatPlaceholder.text(projectCount: names.count)).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center).padding(Space.md)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+    }
+
+    /// Pop out (Mission m-f94b0e58): the Admiral in its own window, same live model.
+    private func popOutAdmiral() {
+        let surface = surfaceView(containerWidth: 600, size: .half, side: .right,
+                                  dockBack: { PopOutController.shared.dock(.admiral) })
+        PopOutController.shared.popOut(.admiral, content: PopOutThemed(content: surface))
+    }
+
     private func drawer(containerWidth: Double) -> some View {
         let names = model.projects.map(\.name)
         let host = AdmiralTab.hostProject(in: names)
@@ -412,30 +462,8 @@ struct AdmiralPanelHost<Content: View>: View {
                     dragStart = nil; liveWidth = nil
                 })
             .accessibilityIdentifier("admiral.panel.resize")
-        let surface = AdmiralPanelSurface(
-                store: .shared, deliverer: .shared, size: panel.size, side: side, containerWidth: containerWidth,
-                setSize: { panel.setSize($0) }, setSide: { panel.setSide($0) },
-                alertAction: openAlertAction,
-                commandemPath: model.commandemPath,
-                deliver: { text in
-                    if let h = host, let ns = AdmiralTab.storedNamespace {
-                        registry.chat(project: h, key: ns, agent: registry.viewState(project: h, key: ns).chatAgent).pendingDraft = text
-                    }
-                },
-                isPinned: panel.isPinned, setPinned: { panel.setPinned($0) }, close: { panel.close() },
-                reload: host.flatMap { h in AdmiralTab.storedNamespace.map { ns in { AdmiralReload.request(registry.viewState(project: h, key: ns)) } } }) {
-                if let h = host, let ns = AdmiralTab.storedNamespace {
-                    ChatTabHost(project: h, model: model, paneChat: nil,
-                                chatState: registry.viewState(project: h, key: ns),
-                                chatRegistry: registry, namespace: ns,
-                                openRoadmapRef: nil, onOpenCrossSearchResult: nil)
-                        .environment(\.admiralShortcutFocus, panel.shortcutFocus)
-                } else {
-                    Text(AdmiralChatPlaceholder.text(projectCount: names.count)).foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center).padding(Space.md)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }
+        let core = surfaceView(containerWidth: containerWidth, size: panel.size, side: side, dockBack: nil)
+        let surface = PopOutDockSlot(kind: .admiral) { core }
             .frame(width: layout.width.map { CGFloat($0) }, alignment: side.alignment)
             .frame(maxWidth: layout.width == nil ? .infinity : nil)
             .background(.regularMaterial)

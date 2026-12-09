@@ -2939,10 +2939,9 @@ struct CommandemWindowView: View {
             return AnyView(GlobalActivityView(model: model, paneHost: workPaneHost))
         case .agents: return AnyView(AgentsView(model: model, paneHost: workPaneHost))
         case .bridge:
-            return AnyView(BridgePaneView(model: model, paneHost: workPaneHost,
-                                          previewInput: ClickWindowCapture.bridge,
-                                          coordinationProject: coordinationProject,
-                                          coordinationCache: workbenchLaneCache))
+            return AnyView(BridgePopOutSlot(model: model, paneHost: workPaneHost,
+                                            coordinationProject: coordinationProject,
+                                            coordinationCache: workbenchLaneCache))
         case .review:
             return AnyView(ReviewPaneView(model: model, paneHost: workPaneHost, previewInput: ClickWindowCapture.review,
                                           previewDiff: ClickWindowCapture.reviewDiff ?? .loading))

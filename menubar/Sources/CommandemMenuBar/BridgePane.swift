@@ -197,6 +197,8 @@ struct BridgePaneView: View {
     var previewStartWorkOpen = false
     var coordinationProject: String? = nil
     var coordinationCache: WorkbenchLaneCache? = nil
+    /// Pop the pane into its own window (nil hides the action, e.g. in the popped-out copy).
+    var popOut: (() -> Void)? = nil
 
     /// Snapshot seam: the Admiral tile. With a fixed input and no preview the
     /// tile is hidden, so existing fixtures render as before.
@@ -268,7 +270,7 @@ struct BridgePaneView: View {
         BridgeHeader(runnerLine: derived.plan.runnerLine, showStopAll: derived.plan.showStopAll,
                      showAllowAgain: derived.plan.showAllowAgain, busy: busy,
                      stopAll: { stopAll() }, allowAgain: { allowAgain() },
-                     runnerSettings: { paneHost?.handoff(.pane(.runner)) })
+                     runnerSettings: { paneHost?.handoff(.pane(.runner)) }, popOut: popOut)
         if hovering && held != nil {
             Text("Updates are held while the pointer is over the list.")
                 .font(.caption).foregroundStyle(.secondary).padding(.horizontal, Space.md).padding(.bottom, 4)
@@ -516,6 +518,8 @@ struct BridgeHeader: View, Equatable {
     var stopAll: () -> Void = {}
     var allowAgain: () -> Void = {}
     var runnerSettings: () -> Void = {}
+    /// Not part of equality: a closure that only forwards to the controller.
+    var popOut: (() -> Void)? = nil
 
     static func == (a: BridgeHeader, b: BridgeHeader) -> Bool {
         a.runnerLine == b.runnerLine && a.showStopAll == b.showStopAll && a.showAllowAgain == b.showAllowAgain && a.busy == b.busy
@@ -536,8 +540,10 @@ struct BridgeHeader: View, Equatable {
                     .help(RunBrake.allowAgainHelp)
             }
             Button(action: runnerSettings) { Label("Runner settings", systemImage: "gearshape") }
+            if let popOut { PopOutButton(kind: .allProjects, action: popOut) }
         }
         .controlSize(.small)
+        .contextMenu { if let popOut { Button("Pop out", action: popOut) } }
         .disabled(busy)
         .padding(.horizontal, Space.md)
         .padding(.vertical, 6)
