@@ -492,6 +492,13 @@ final class CommandemModel {
         }
     }
     private(set) var hasProjectFeedSnapshot = false
+
+    /// The first-run "Add a project" setup shows only when the project list has
+    /// actually loaded and is empty. Before the first snapshot `projects` is
+    /// empty too, so keying on emptiness alone flashed setup at every launch.
+    var showsFirstRunSetup: Bool {
+        hasProjectFeedSnapshot && projects.isEmpty && projectFeedIssue == nil
+    }
     private(set) var projectFeedUnavailableSince: Date?
     private(set) var projectFeedIssue: ProjectFeedIssue?
     private(set) var projectSourceAvailability: ProjectSourceAvailability = .notReported
