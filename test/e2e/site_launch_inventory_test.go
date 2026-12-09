@@ -111,7 +111,7 @@ func validateSiteLaunchHTMLInventory(names []string) error {
 
 // Reviewed root-dist snapshot including Terms, compared with the authored
 // publication inputs. TestSiteLaunchBrowser checks the current built inventory.
-const siteLaunchObserved44HTML = `404.html
+const siteLaunchObserved45HTML = `404.html
 capabilities.html
 contribute.html
 docs.html
@@ -159,9 +159,9 @@ troubleshooting.html`
 
 func TestSiteLaunchHTMLInventoryValidation(t *testing.T) {
 	t.Parallel()
-	actual := strings.Fields(siteLaunchObserved44HTML)
-	if len(actual) != 44 {
-		t.Fatal("INVALID: recorded actual dist fixture lost a filename")
+	actual := strings.Fields(siteLaunchObserved45HTML)
+	if len(actual) != 45 {
+		t.Fatal("INVALID: recorded actual dist fixture is not 45 filenames")
 	}
 	target := -1
 	for i, name := range actual {
@@ -179,7 +179,7 @@ func TestSiteLaunchHTMLInventoryValidation(t *testing.T) {
 	substitution := append([]string(nil), actual...)
 	substitution[target] = "unrelated.html"
 	if len(substitution) != len(actual) {
-		t.Fatal("INVALID: substitution must preserve the actual44 count")
+		t.Fatal("INVALID: substitution must preserve the actual 45 count")
 	}
 	cases := []struct {
 		name      string
@@ -188,7 +188,7 @@ func TestSiteLaunchHTMLInventoryValidation(t *testing.T) {
 		extra     string
 		duplicate string
 	}{
-		{name: "actual44", input: actual},
+		{name: "actual45", input: actual},
 		{name: "missing-conversation-guide", input: missing, missing: "guide-conversations.html"},
 		{name: "extra-page", input: extra, extra: "unrelated.html"},
 		{name: "duplicate-page", input: duplicate, duplicate: "guide-conversations.html"},
@@ -199,7 +199,7 @@ func TestSiteLaunchHTMLInventoryValidation(t *testing.T) {
 			err := validateSiteLaunchHTMLInventory(tc.input)
 			if tc.missing == "" && tc.extra == "" && tc.duplicate == "" {
 				if err != nil {
-					t.Fatalf("actual reviewed44 must pass: %v", err)
+					t.Fatalf("actual reviewed 45 must pass: %v", err)
 				}
 				return
 			}
