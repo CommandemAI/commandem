@@ -79,10 +79,16 @@ final class AccountLastSessionTests: XCTestCase {
         XCTAssertNotEqual(CommandemChat.resumeID(agent: "codex", pick: .auto, project: project, preferenceKey: c), "sa")
     }
 
-    func testLiveSessionCarriesAcrossAccountsOnlyWithoutAnOwnRecord() {
+    /// 2026-12-09 (chat_events.log PANE-RESTART 13:15:15Z): the Admiral tab
+    /// switched accounts and resumed the target's older record, dropping the
+    /// live conversation. A live switch carries the live session even when the
+    /// target account has a record of its own.
+    func testLiveSessionCarriesAcrossAccountsEvenWithAnOwnRecord() {
         XCTAssertTrue(CommandemChat.liveSessionCarriesAcrossAccounts(
             startedAgent: "claude", agent: "claude", startedProject: "P", project: "P", ownRecord: nil))
-        XCTAssertFalse(CommandemChat.liveSessionCarriesAcrossAccounts(
+        XCTAssertTrue(CommandemChat.liveSessionCarriesAcrossAccounts(
+            startedAgent: "claude", agent: "claude", startedProject: "P", project: "Q", ownRecord: "mine") == false)
+        XCTAssertTrue(CommandemChat.liveSessionCarriesAcrossAccounts(
             startedAgent: "claude", agent: "claude", startedProject: "P", project: "P", ownRecord: "mine"))
         XCTAssertFalse(CommandemChat.liveSessionCarriesAcrossAccounts(
             startedAgent: "codex", agent: "codex", startedProject: "P", project: "P", ownRecord: nil))
