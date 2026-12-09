@@ -73,6 +73,7 @@ type Mute struct {
 // Sources injects every read so the gather is testable without a machine.
 // A nil func is reported as an unavailable source, never as an empty one.
 type Sources struct {
+	CLIBehind       func(time.Time) ([]rules.AdmCLIBehind, error)
 	Now             func() time.Time
 	SupportDir      string
 	LaneLiveMinutes int
@@ -196,6 +197,12 @@ func Gather(src Sources) Status {
 		note("ops_metrics", err)
 	} else {
 		missing("ops_metrics")
+	}
+
+	if src.CLIBehind != nil {
+		v, err := src.CLIBehind(now)
+		snap.CLIBehind = v
+		note("agent_cli_release_lag", err)
 	}
 
 	st := Status{GeneratedAt: now.UTC(), Escalations: rules.EvaluateAdmiral(snap), Sources: rows}

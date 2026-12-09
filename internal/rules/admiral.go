@@ -172,9 +172,17 @@ type AdmEmptyStep struct {
 	LastReturnAt           time.Time
 }
 
+const TriggerCLIBehind = "agent_cli_behind"
+
+type AdmCLIBehind struct {
+	Name, Evidence string
+	Since          time.Time
+}
+
 // AdmiralSnapshot is everything the triggers read. A field a source could
 // not supply stays empty, so its triggers stay quiet rather than guess.
 type AdmiralSnapshot struct {
+	CLIBehind       []AdmCLIBehind
 	Now             time.Time
 	LaneLiveMinutes int
 	Squadrons       []AdmSquadron
@@ -216,6 +224,9 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 			ID: trig + ":" + ref, Trigger: trig, Level: level, Project: project,
 			Subject: subject, Evidence: evidence, Since: since, SourceRef: ref,
 		})
+	}
+	for _, cli := range s.CLIBehind {
+		add(TriggerCLIBehind, 3, "", cli.Name, cli.Evidence, cli.Since, cli.Name)
 	}
 	limited := map[string]bool{}
 	limitedAcct := map[string]AdmAccount{}

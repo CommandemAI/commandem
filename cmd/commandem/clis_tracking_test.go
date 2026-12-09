@@ -137,3 +137,16 @@ func TestCLITrackingAccountEvidenceIndependentOfVersion(t *testing.T) {
 		})
 	}
 }
+
+func TestCLITrackingMuseHasNoVerifiedReleaseChannel(t *testing.T) {
+	deps := trackingFakeDependencies()
+	deps.Latest = func(context.Context, clitracking.Target) (clitracking.Latest, error) {
+		return clitracking.Latest{}, clitracking.ErrNoLatestSource
+	}
+	got, err := collectCLITrackingReports(context.Background(), []string{"muse"}, deps)
+	if err != nil || len(got) != 1 || got[0].InstalledStatus != "known" ||
+		got[0].LatestStatus != "unknown" || got[0].Behind ||
+		got[0].LatestReason != "No verified public release channel is configured for this CLI." {
+		t.Fatalf("Muse release status: %+v, %v", got, err)
+	}
+}
