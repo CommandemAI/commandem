@@ -129,7 +129,7 @@ enum StuckTurnProbe {
         default: return .unknown
         }
     }
-    private static func claudeConfig(account: String?, home: URL, support: URL,
+    static func claudeConfig(account: String?, home: URL, support: URL,
                                      environment: [String: String]) -> URL? {
         let account = (account ?? "").trimmingCharacters(in: .whitespaces)
         if account.isEmpty || account.caseInsensitiveCompare("default") == .orderedSame {
