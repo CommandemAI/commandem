@@ -5,5 +5,6 @@ package agents
 // builder and the disclosure, so what is passed is exactly what is shown.
 func claudeSessionExtras(opts ChatOpts) (args, notices []string) {
 	args, notices = claudeFallbackExtras(opts)
-	return args, notices
+	dirArgs, dirNotices := claudeAddDirExtras(opts)
+	return append(args, dirArgs...), append(notices, dirNotices...)
 }

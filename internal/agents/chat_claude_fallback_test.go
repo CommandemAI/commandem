@@ -59,6 +59,11 @@ func spawnedClaudeArgv(t *testing.T, opts ChatOpts) []string {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	return spawnedClaudeArgvIn(t, home, opts)
+}
+
+func spawnedClaudeArgvIn(t *testing.T, home string, opts ChatOpts) []string {
+	t.Helper()
 	root := filepath.Join(home, "proj")
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		t.Fatal(err)
