@@ -113,6 +113,7 @@ func newRootCmd() *cobra.Command {
 		}
 		if c.Name() == "chat" {
 			c.AddCommand(chatSwitchAccountCommand())
+			c.AddCommand(chatOpenCommand())
 		}
 		root.AddCommand(c)
 	}
