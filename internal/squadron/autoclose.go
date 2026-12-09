@@ -28,6 +28,9 @@ func (s *Squadron) MayAutoClose() bool {
 		return false
 	}
 	for _, m := range s.Members {
+		if m.InProcess {
+			continue // see deriveAutoClose: sub-agents never hold it open
+		}
 		if m.Live() && m.Status != StatusDone {
 			return false
 		}
@@ -41,6 +44,13 @@ func deriveAutoClose(s *Squadron, observe func(Member) string) (bool, []AutoClos
 	}
 	var blockers []AutoCloseBlocker
 	for _, m := range s.Members {
+		if m.InProcess {
+			// An in-process sub-agent (enrolled so parallel work shows on the
+			// Bridge) never holds auto-close open: it has no workbench of its
+			// own, and sq-772945f9 stayed open behind 12 unrelated, silent
+			// sub-agents (m-d881024a task 20, Admiral option 2).
+			continue
+		}
 		reason := "member is still active"
 		if !m.Live() || m.Status == StatusDone {
 			reason = observe(m)
