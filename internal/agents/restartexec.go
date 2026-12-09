@@ -1,16 +1,22 @@
 package agents
 
 import (
+	"context"
+	"encoding/json"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/contract"
 	"github.com/CommandemAI/commandem/internal/handoffnote"
 	"github.com/CommandemAI/commandem/internal/restartbrief"
+	"github.com/CommandemAI/commandem/internal/squadron"
 	"github.com/CommandemAI/commandem/internal/support"
 )
 
@@ -20,16 +26,20 @@ import (
 var restartBriefBuilder = restartbrief.Build
 
 // RestartOpenSteps reads the open owner steps (and any recorded answers) for the
-// brief. It is set by cmd/commandem, because the package that computes owner
-// steps imports this one; nil means no steps.
+// brief, already deduped across workbench copies of a project. It is set by
+// cmd/commandem, because the package that computes owner steps imports this
+// one; nil means no steps.
 var RestartOpenSteps func() []restartbrief.Step
 
 // restartSources reads the brief inputs. Each is best effort and bounded; the
 // real ones run off the pump thread, never in a render path.
 type restartSources struct {
-	Steps func() []restartbrief.Step
-	Lanes func() []restartbrief.Lane
-	Rules func() []restartbrief.Rule
+	Steps    func() []restartbrief.Step
+	Lanes    func() []restartbrief.Lane
+	Rules    func() []restartbrief.Rule // unused by the brief; kept so old callers compile
+	InFlight func() []restartbrief.Flight
+	Squadron func() []restartbrief.Member
+	Landings func() []string
 }
 
 var (
@@ -40,8 +50,9 @@ var (
 // ParseStandingRules reads the standing directives from a CLAUDE.md: the
 // `## ` sections after the "### Standing directives" heading. Each rule's
 // text is its heading; its date is the first YYYY-MM-DD in the section
-// ("undated" when there is none). Memory files are per-account and private and
-// are never read.
+// ("undated" when there is none). The restart brief no longer carries them
+// (CLAUDE.md is already loaded in every chat); the parser stays for callers
+// that audit the directives.
 func ParseStandingRules(md string) []restartbrief.Rule {
 	i := strings.Index(md, "### Standing directives")
 	if i < 0 {
@@ -65,31 +76,166 @@ func ParseStandingRules(md string) []restartbrief.Rule {
 	return out
 }
 
-// gatherRestartInput assembles the brief input for a lane. Owner messages are
-// the lane's own "user" turns in order; Build keeps the last five.
+// gatherRestartInput assembles the brief input for a lane. Turns are the
+// lane's own user and assistant messages in order; Build keeps the last few.
 func gatherRestartInput(opts ChatOpts, tail []tailMsg, src restartSources) restartbrief.Input {
 	home, _ := os.UserHomeDir()
-	in := restartbrief.Input{HandoffPath: handoffnote.Path(opts.Project), Home: home}
+	in := restartbrief.Input{HandoffPath: handoffnote.Path(opts.Project), Home: home, Project: opts.Project}
 	if src.Steps != nil {
 		in.OpenSteps = src.Steps()
 	}
 	if src.Lanes != nil {
 		in.Lanes = src.Lanes()
 	}
-	if src.Rules != nil {
-		in.Rules = src.Rules()
+	if src.InFlight != nil {
+		in.InFlight = src.InFlight()
+	}
+	if src.Squadron != nil {
+		in.Squadron = src.Squadron()
+	}
+	if src.Landings != nil {
+		in.Landings = src.Landings()
 	}
 	if opts.Incognito {
-		// A private lane restarts with an empty-state brief: no owner text, no path.
-		in.OwnerMessages, in.HandoffPath = nil, ""
+		// A private lane restarts with an empty-state brief: no turn text, no path.
+		in.Turns, in.HandoffPath, in.InFlight, in.Landings = nil, "", nil, nil
 		return in
 	}
 	for _, m := range tail {
-		if m.role == "user" {
-			in.OwnerMessages = append(in.OwnerMessages, m.text)
+		if m.role == "user" || m.role == "assistant" {
+			in.Turns = append(in.Turns, restartbrief.Turn{Role: m.role, Text: m.text})
 		}
 	}
 	return in
+}
+
+type claudeLine struct {
+	Message struct {
+		Content json.RawMessage `json:"content"`
+	} `json:"message"`
+}
+
+var taskNotifyID = regexp.MustCompile(`<tool-use-id>([A-Za-z0-9_\-]+)</tool-use-id>`)
+
+// ParseInFlight scans a Claude transcript (JSONL) for background tool calls
+// (run_in_background true) that the session launched and that never produced a
+// completion notification. Deterministic, in launch order, the last 8 kept. A
+// malformed line is skipped.
+func ParseInFlight(jsonl []byte) []restartbrief.Flight {
+	type launch struct{ id, kind, label string }
+	var launches []launch
+	done := map[string]bool{}
+	for _, line := range strings.Split(string(jsonl), "\n") {
+		if line == "" {
+			continue
+		}
+		if strings.Contains(line, "task-notification") {
+			for _, m := range taskNotifyID.FindAllStringSubmatch(line, -1) {
+				done[m[1]] = true
+			}
+		}
+		if !strings.Contains(line, "run_in_background") {
+			continue
+		}
+		var cl claudeLine
+		if json.Unmarshal([]byte(line), &cl) != nil {
+			continue
+		}
+		var blocks []struct {
+			Type  string `json:"type"`
+			ID    string `json:"id"`
+			Name  string `json:"name"`
+			Input struct {
+				Background  bool   `json:"run_in_background"`
+				Description string `json:"description"`
+				Command     string `json:"command"`
+				Prompt      string `json:"prompt"`
+			} `json:"input"`
+		}
+		if json.Unmarshal(cl.Message.Content, &blocks) != nil {
+			continue
+		}
+		for _, b := range blocks {
+			if b.Type != "tool_use" || !b.Input.Background {
+				continue
+			}
+			label := b.Input.Description
+			if label == "" {
+				label = b.Input.Command
+			}
+			if label == "" {
+				label = b.Input.Prompt
+			}
+			kind := "background task"
+			if b.Name == "Agent" || b.Name == "Task" {
+				kind = "background agent"
+			}
+			launches = append(launches, launch{b.ID, kind, label})
+		}
+	}
+	var out []restartbrief.Flight
+	for _, l := range launches {
+		if !done[l.id] {
+			out = append(out, restartbrief.Flight{Kind: l.kind, Label: strings.Join(strings.Fields(l.label), " ")})
+		}
+	}
+	if len(out) > 8 {
+		out = out[len(out)-8:]
+	}
+	return out
+}
+
+var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)
+
+// transcriptPath is where Claude keeps a session's transcript for a working dir.
+func transcriptPath(agentHome, workingDir, session string) string {
+	if session == "" || workingDir == "" || strings.ContainsAny(session, `/\`) {
+		return ""
+	}
+	if agentHome == "" {
+		h, err := os.UserHomeDir()
+		if err != nil {
+			return ""
+		}
+		agentHome = filepath.Join(h, ".claude")
+	}
+	return filepath.Join(agentHome, "projects", nonAlnum.ReplaceAllString(workingDir, "-"), session+".jsonl")
+}
+
+// openSquadronMembers lists the live members of this project's open squadrons.
+func openSquadronMembers(sqs []*squadron.Squadron, project string) []restartbrief.Member {
+	var out []restartbrief.Member
+	for _, sq := range sqs {
+		if sq == nil || sq.ClosedAt != nil || sq.Project != project {
+			continue
+		}
+		for _, m := range sq.Members {
+			if m.Status == squadron.StatusDone || m.Status == squadron.StatusStopped {
+				continue
+			}
+			name := m.ID
+			if m.Role != "" {
+				name = m.Role
+			}
+			if m.Agent != "" {
+				name += " (" + m.Agent + ")"
+			}
+			out = append(out, restartbrief.Member{Name: name, Task: m.Task})
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+// recentLandings turns `git log --format=%h %s` output into at most n lines.
+func recentLandings(out string, n int) []string {
+	var l []string
+	for _, line := range strings.Split(out, "\n") {
+		if line = strings.TrimSpace(line); line != "" && len(l) < n {
+			l = append(l, line)
+		}
+	}
+	return l
 }
 
 // restartReasonText is the plain reason shown in the chat disclosure.
@@ -124,18 +270,54 @@ func restartAction(d compactDecision, pending int32, session string, brief func(
 	}
 }
 
-// defaultRestartSources reads the real sources, each bounded and best effort:
-// a missing or unreadable source yields nothing, never an error or a block.
+// defaultRestartSources reads the real sources for a lane resumed from
+// opts.ResumeID.
 func defaultRestartSources(opts ChatOpts) restartSources {
+	return defaultRestartSourcesFor(opts, opts.ResumeID)
+}
+
+// defaultRestartSourcesFor reads the real sources, each bounded and best
+// effort, for a lane whose prior session is session ("" when unknown): a
+// missing or unreadable source yields nothing, never an error or a block.
+func defaultRestartSourcesFor(opts ChatOpts, session string) restartSources {
 	return restartSources{
-		Rules: func() []restartbrief.Rule {
-			b, err := os.ReadFile(filepath.Join(opts.WorkingDir, "CLAUDE.md"))
-			if err != nil || len(b) > 1<<20 {
+		Steps: RestartOpenSteps,
+		InFlight: func() []restartbrief.Flight {
+			p := transcriptPath(opts.AgentHome, opts.WorkingDir, session)
+			if p == "" {
 				return nil
 			}
-			return ParseStandingRules(string(b))
+			f, err := os.Open(p)
+			if err != nil {
+				return nil
+			}
+			defer f.Close()
+			const tailBytes = 8 << 20
+			if st, err := f.Stat(); err == nil && st.Size() > tailBytes {
+				_, _ = f.Seek(st.Size()-tailBytes, io.SeekStart)
+			}
+			b, _ := io.ReadAll(io.LimitReader(f, tailBytes))
+			return ParseInFlight(b)
 		},
-		Steps: RestartOpenSteps,
+		Squadron: func() []restartbrief.Member {
+			sqs, err := squadron.Open().List()
+			if err != nil {
+				return nil
+			}
+			return openSquadronMembers(sqs, opts.Project)
+		},
+		Landings: func() []string {
+			if opts.WorkingDir == "" {
+				return nil
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			out, err := exec.CommandContext(ctx, "git", "-C", opts.WorkingDir, "log", "main", "-5", "--format=%h %s").Output()
+			if err != nil {
+				return nil
+			}
+			return recentLandings(string(out), 5)
+		},
 		Lanes: func() []restartbrief.Lane {
 			snap, err := chatlanes.Read(support.Path("chat_processes.json"))
 			if err != nil {
