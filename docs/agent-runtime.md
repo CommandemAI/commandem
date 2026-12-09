@@ -540,11 +540,15 @@ mode = "off"
 ```
 
 **Writes.** Provider state, a private scratch directory, the workspace (not in
-Plan), the evidence directory, the roadmap lock, the shared lane stores
+Plan), the orchestration evidence directory, one roadmap lock file per worktree
+of the chat repository, and the shared lane stores
 (`lane_store_grants.go`: announce, acks, named, squadrons, slots,
-workbench-reservations, workbenches, board, receipts), Go caches (a cache outside
-`~/Library/Caches` falls back to a private per-chat directory), and in a
-workbench its own git directory, shared objects and its branch ref. In an
+workbench-reservations, workbenches, board, missions, receipts). Plan mode
+grants none of those lane paths. The missions directory is the Mission evidence
+store, so a lane can publish or replace any Mission's evidence. An unrelated
+repository's roadmap lock stays refused. Go caches stay writable (a cache
+outside `~/Library/Caches` falls back to a private per-chat directory). In a
+workbench the chat also gets its own git directory, shared objects and its branch ref. In an
 ordinary repository `.git` is writable except `hooks`, `config` and
 `packed-refs`. Provider `settings.json`, `settings.local.json`, `hooks/`, `scripts/`,
 `CLAUDE.md`, `agents/` and `.claude.json` are protected, and so are the files
