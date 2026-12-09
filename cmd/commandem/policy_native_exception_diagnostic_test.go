@@ -49,7 +49,7 @@ func captureNativeExceptionPolicyTest(t *testing.T, command string, jsonOut bool
 	}
 	done := make(chan readResult, 1)
 	go func() { raw, err := io.ReadAll(io.LimitReader(reader, 64*1024)); done <- readResult{raw, err} }()
-	code := policyTest(command, "", "", jsonOut)
+	code := policyTest(command, "", "", jsonOut, "", true)
 	_ = writer.Close()
 	os.Stdout = previous
 	select {

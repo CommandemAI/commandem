@@ -1,6 +1,7 @@
 package agentpolicy
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -144,6 +145,19 @@ func UnliftedHits(eff policy.Effective, hits []Hit) []Hit {
 func NamedVerdict(eff policy.Effective, q ProtectedQuery) (string, *Hit) {
 	v, h, _ := NamedVerdictMode(eff, q, true)
 	return v, h
+}
+
+// AskModeFor reports whether a permission mode name is Ask mode (the owner
+// sees every protected call): "", ask, default and plan. The auto-style modes
+// are not. Any other name is an error, so a typo never reads as Ask or auto.
+func AskModeFor(mode string) (bool, error) {
+	switch mode {
+	case "", "ask", "default", "plan":
+		return true, nil
+	case "auto", "custom-auto", "yolo", "acceptEdits", "bypassPermissions", "full":
+		return false, nil
+	}
+	return false, fmt.Errorf("unknown mode %q (ask, default, plan, auto, acceptEdits, bypassPermissions)", mode)
 }
 
 // NamedVerdictMode is NamedVerdict for a chat mode. Outside Ask mode a
