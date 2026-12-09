@@ -182,7 +182,7 @@ final class ChatTabBarContainerView: NSView {
     static let barHeight: CGFloat = ChatTabBarView.chipHeight
     private static let addButtonWidth: CGFloat = 28
     static var addButtonReservedWidth: CGFloat { addButtonWidth }
-    private static let overflowButtonWidth: CGFloat = 28
+    static let overflowButtonWidth: CGFloat = 28
     static let edgeFadeWidth: CGFloat = 18
     private static let trailingGap: CGFloat = 2
     /// Clear space between the tab strip's rounded end and the search chip, so the chip never
@@ -365,9 +365,10 @@ final class ChatTabBarContainerView: NSView {
         let viewportWidth = searchVisible ? beforeAdd - searchWidth - Self.trailingGap - Self.searchLeadGap : beforeAdd
         overflowButton.isHidden = !searchVisible
         let chipH = min(ChatTabBarView.chipHeight, height)
-        overflowButton.frame = searchVisible
+        searchSlot = searchVisible
             ? NSRect(x: viewportWidth + Self.searchLeadGap, y: ((height - chipH) / 2).rounded(), width: searchWidth, height: chipH)
             : .zero
+        placeSearchChip()
         overflowButton.layer?.cornerRadius = ToolbarChromeChip.cornerRadius(style: chromeStyle, height: chipH)
         scrollView.frame = NSRect(x: 0, y: 0, width: viewportWidth, height: height)
 
@@ -432,7 +433,22 @@ final class ChatTabBarContainerView: NSView {
         let count = hiddenChips.count
         overflowButton.title = count == 0 ? "" : (count > 999 ? "999+" : String(count))
         overflowButton.setAccessibilityLabel(count == 0 ? "Search tabs" : "Search tabs, \(count) hidden")
+        placeSearchChip()
         updateFades()
+    }
+
+    /// The reserved search slot (fixed, so the strip never jumps when tabs start
+    /// to overflow) is wider than the chip needs without a count. The chip hugs
+    /// its chevron and any count at the slot's trailing edge, beside "+"; a full
+    /// width empty capsule read as a blank tab (owner screenshot 2026-12-09).
+    private var searchSlot: NSRect = .zero
+    private func placeSearchChip() {
+        guard searchSlot.width > 0 else { overflowButton.frame = .zero; return }
+        let title = overflowButton.title
+        let font = overflowButton.font ?? .systemFont(ofSize: 11)
+        let countWidth = title.isEmpty ? 0 : ceil((title as NSString).size(withAttributes: [.font: font]).width) + 4
+        let width = min(searchSlot.width, Self.overflowButtonWidth + countWidth)
+        overflowButton.frame = NSRect(x: searchSlot.maxX - width, y: searchSlot.minY, width: width, height: searchSlot.height)
     }
 
     @objc private func scrollPositionChanged() { updateOverflowChrome() }
