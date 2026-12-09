@@ -949,8 +949,12 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 		refreshAttempt = beginMatrixRefresh("project", "graph_project")
 	}
 	var sessions []claude.Session
+	var hiddenAccounts []string
 	if allAccounts {
 		for _, profile := range sessionProfiles("claude") {
+			if claude.SessionDirHidden(profile.Home, cfg.WorkingDir) {
+				hiddenAccounts = append(hiddenAccounts, profile.Name)
+			}
 			more, readErr := claude.SessionsAt(profile.Home, cfg.WorkingDir)
 			if readErr != nil {
 				err = readErr
@@ -964,6 +968,13 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 		sort.Slice(sessions, func(i, j int) bool { return sessions[i].LastActivity.After(sessions[j].LastActivity) })
 	} else {
 		sessions, err = claude.SessionsAt(agentHome, cfg.WorkingDir)
+		if claude.SessionDirHidden(agentHome, cfg.WorkingDir) {
+			name := resolvedAccount
+			if name == "" {
+				name = "default"
+			}
+			hiddenAccounts = append(hiddenAccounts, name)
+		}
 		for i := range sessions {
 			sessions[i].Account = resolvedAccount
 		}
@@ -1013,6 +1024,19 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 		return 0
 	}
 
+	// A hidden account is said, not read as empty: the note goes to stdout in
+	// place of "No Claude sessions" in text mode, and to stderr otherwise so
+	// the frozen --json shapes stay unchanged.
+	hiddenNotes := hiddenAccountNotes(hiddenAccounts)
+	if len(sessions) == 0 && len(hiddenNotes) > 0 && !jsonOut {
+		for _, note := range hiddenNotes {
+			fmt.Println(note)
+		}
+		return 0
+	}
+	for _, note := range hiddenNotes {
+		fmt.Fprintln(os.Stderr, "commandem: "+note)
+	}
 	if len(sessions) == 0 {
 		if jsonOut && !view && !ledger {
 			return emitJSON(map[string]any{"provider": "claude", "sessions": []claude.Session{}})
@@ -1564,3 +1588,14 @@ func shortID(id string) string {
 }
 
 // ----- init / add (project manifest contract) -----------------------
+
+// hiddenAccountNotes says why an account's sessions are missing: its folder
+// exists but this process may not read it (a lane's sandbox isolates other
+// accounts' credentials, or the folder's permissions forbid it).
+func hiddenAccountNotes(accounts []string) []string {
+	notes := make([]string, 0, len(accounts))
+	for _, account := range accounts {
+		notes = append(notes, fmt.Sprintf("account %s hidden by this lane's sandbox (credentials isolation) or its folder permissions; run from outside a chat to see it", account))
+	}
+	return notes
+}

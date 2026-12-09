@@ -96,6 +96,23 @@ func sessionDirAt(configDir, workingDir string) (string, bool) {
 	return dir, true
 }
 
+// SessionDirHidden reports whether the project's session folder under
+// configDir exists but cannot be read because of a permission error (a lane's
+// sandbox denying another account's home, or a chmod). sessionDirAt treats
+// that the same as a missing folder, which made a hidden account read as
+// "no sessions".
+func SessionDirHidden(configDir, workingDir string) bool {
+	root, err := projectsRootAt(configDir)
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(filepath.Join(root, EncodePath(workingDir)))
+	if err == nil {
+		_, err = os.ReadDir(filepath.Join(root, EncodePath(workingDir)))
+	}
+	return errors.Is(err, fs.ErrPermission)
+}
+
 func MatrixProjectsRoot(configDir string) (string, error) { return projectsRootAt(configDir) }
 
 // MatrixWorkingDir reads the provider-recorded cwd from the transcript. The
