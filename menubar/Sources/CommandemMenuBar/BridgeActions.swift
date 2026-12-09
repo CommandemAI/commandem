@@ -232,7 +232,7 @@ struct BridgeActionHost: ViewModifier {
         case .handoff(let h):
             if let paneHost { paneHost.handoff(h) }
         case .revealSquadronWorkbench(let path):
-            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path, isDirectory: true)])
+            FileReveal.reveal(path: path, isDirectory: true)
         case .openSquadronChat(let project, let member):
             openSquadronChat(project: project, member: member)
         case .flash(let message):

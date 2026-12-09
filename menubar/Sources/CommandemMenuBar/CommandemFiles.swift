@@ -1249,8 +1249,7 @@ struct FilesPaneView: View {
 
     private func revealInFinder(_ node: FileNode) {
         let path = "\(workingDir)/\(node.relativePath)"
-        NSWorkspace.shared.activateFileViewerSelecting(
-            [URL(fileURLWithPath: path)])
+        FileReveal.reveal(path: path)
     }
 
     private func languageForFile(_ name: String) -> String? {

@@ -465,7 +465,10 @@ enum LinkOpen {
                 guard panel.runModal() == .OK, let url = panel.url else { return nil }
                 return url.standardizedFileURL
             },
-            reveal: { url in NSWorkspace.shared.activateFileViewerSelecting([url]) },
+            reveal: { url in
+                if Thread.isMainThread { MainActor.assumeIsolated { FileReveal.reveal(url) } }
+                else { DispatchQueue.main.async { FileReveal.reveal(url) } }
+            },
             copy: { text in
                 let pasteboard = NSPasteboard.general
                 pasteboard.clearContents()

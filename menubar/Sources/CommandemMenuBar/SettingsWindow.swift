@@ -1515,7 +1515,7 @@ struct SettingsFileEditor: View {
                 Spacer()
                 if let fileURL = state.session?.fileURL {
                     Button {
-                        NSWorkspace.shared.activateFileViewerSelecting([fileURL])
+                        FileReveal.reveal(fileURL)
                     } label: { Label("Reveal", systemImage: "folder") }
                         .help("Reveal settings.toml in Finder")
                 }

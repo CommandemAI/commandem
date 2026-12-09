@@ -27,7 +27,8 @@ enum PathemAvailability {
     static var isInstalled: Bool { applicationURL != nil }
 
     enum HandoffVerb: String {
-        case reveal
+        case open      // navigate into a directory
+        case reveal    // show a file in its folder, selected
         case preview
     }
 

@@ -221,8 +221,7 @@ struct SidebarFileBrowser: View {
             case .openInVSCode:
                 openFileInVSCode("\(workingDir)/\(node.relativePath)")
             case .revealInFinder:
-                NSWorkspace.shared.activateFileViewerSelecting(
-                    [URL(fileURLWithPath: "\(workingDir)/\(node.relativePath)")])
+                FileReveal.reveal(path: "\(workingDir)/\(node.relativePath)")
             case .copyPath:
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString("\(workingDir)/\(node.relativePath)", forType: .string)
@@ -459,7 +458,7 @@ struct FilePaneView: View {
             }
             .buttonStyle(.borderless).help("Open in VS Code").accessibilityLabel("Open in VS Code")
             Button {
-                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: fullPath)])
+                FileReveal.reveal(path: fullPath)
             } label: {
                 Image(systemName: "folder")
             }
