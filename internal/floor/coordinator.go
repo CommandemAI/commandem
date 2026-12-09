@@ -1,4 +1,4 @@
-package launcher
+package floor
 
 import "github.com/CommandemAI/commandem/internal/sandbox"
 
