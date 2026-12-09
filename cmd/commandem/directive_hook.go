@@ -36,6 +36,7 @@ func emitDirectiveDigest(payload []byte) {
 		Event     string `json:"hook_event_name"`
 		SessionID string `json:"session_id"`
 		AgentID   string `json:"agent_id"`
+		AgentType string `json:"agent_type"`
 	}
 	if json.Unmarshal(payload, &in) != nil {
 		return
@@ -46,8 +47,9 @@ func emitDirectiveDigest(payload []byte) {
 		_ = squadron.HookSubagent(nil, squadron.SubagentHookStop, in.SessionID, in.AgentID, time.Now())
 		return
 	case "SubagentStart":
-		// The stream enroller owns enrollment; a known member is left as is.
-		_ = squadron.HookSubagent(nil, squadron.SubagentHookStart, in.SessionID, in.AgentID, time.Now())
+		// A chat's stream enroller owns its sub-agents; a raw lane's parent is
+		// verified by session id (no match, no write).
+		_ = squadron.HookSubagentStart(nil, in.SessionID, in.AgentID, in.AgentType, time.Now())
 	case "UserPromptSubmit":
 		if in.SessionID == "" || !claimDirectiveSession(in.SessionID) {
 			return
