@@ -172,3 +172,14 @@ func TestBriefStillAcceptsLegacyOwnerMessages(t *testing.T) {
 		t.Fatal("OwnerMessages callers keep working")
 	}
 }
+
+func TestBriefLeadsWithInFlightWorkBeforeConversation(t *testing.T) {
+	in := sample()
+	in.InFlight = []Flight{{Kind: "build", Label: "Verify the pending beta gate"}}
+	out := Build(in)
+	work := strings.Index(out, "In flight:\n- build: Verify the pending beta gate")
+	conversation := strings.Index(out, "Last conversation turns")
+	if work < 0 || conversation < 0 || work >= conversation {
+		t.Fatalf("expected in-flight work before prior turns, got:\n%s", out)
+	}
+}

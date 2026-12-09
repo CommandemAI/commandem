@@ -193,8 +193,6 @@ func Build(in Input) string {
 		}
 		fmt.Fprintf(&conv, "\n%s:\n%s\n", role, clipTurn(secrets.Apply(t.Text), max))
 	}
-	sections = append(sections, conv.String())
-
 	if len(in.InFlight) > 0 || len(in.Squadron) > 0 || len(in.Lanes) > 0 {
 		var b strings.Builder
 		b.WriteString("In flight:\n")
@@ -225,6 +223,8 @@ func Build(in Input) string {
 		}
 		sections = append(sections, b.String())
 	}
+
+	sections = append(sections, conv.String())
 
 	if len(in.Landings) > 0 {
 		var b strings.Builder
