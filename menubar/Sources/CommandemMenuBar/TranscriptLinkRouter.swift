@@ -39,6 +39,8 @@ enum TranscriptLinkRouter {
         var noteAction: ((String, UUID) -> Bool)?
         var openFileRef: ((String) -> Void)?
         var openTable: ((UUID, Int) -> Void)?
+        /// An `owner-run` block's Run in Terminal: prefill (never run) the command at a terminal prompt.
+        var runInTerminal: ((String) -> Void)?
         var copyToComposer: ((String) -> Void)?
         var optionsSelectionChanged: (([String]) -> Void)?
         /// Redraw the host's text (a copy checkmark, a ticked option).
@@ -162,6 +164,13 @@ enum TranscriptLinkRouter {
                         TranscriptDoc.clearCopyResult()
                         rebuild?()
                     }
+                }
+            case "runterminal":
+                // Run in Terminal on an owner-run card. The pane sanitizes again at the pty boundary.
+                // Only a token minted for the card's own chip resolves; anything else is refused.
+                if let token = parts.first, let payload = TranscriptDoc.runPayload(token: token) {
+                    if let run = sinks.runInTerminal { run(payload) }
+                    else { (sinks.flash ?? LinkOpen.system.notice)("This view cannot open a terminal.") }
                 }
             case "optiontoggle":
                 // MULTI-SELECT: toggle the checkbox, live-merge the block's selection into the composer
