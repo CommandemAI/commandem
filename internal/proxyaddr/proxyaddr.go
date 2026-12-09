@@ -97,12 +97,13 @@ func ParseTrusted(entries []string) ([]netip.Prefix, error) {
 			addr = addr.Unmap()
 			network = netip.PrefixFrom(addr, addr.BitLen())
 		}
-		if network.Bits() == 0 {
-			return nil, fmt.Errorf("trusted proxy %q covers every address; name your proxy's own network", raw)
-		}
-		if network.Addr().Is4In6() {
+		if network.Addr().Is4In6() && network.Bits() >= 96 {
 			// Only a prefix of /96 or longer keeps the whole mapped marker.
 			network = netip.PrefixFrom(network.Addr().Unmap(), network.Bits()-96)
+		}
+		// Checked after unmapping: ::ffff:0.0.0.0/96 is 0.0.0.0/0.
+		if network.Bits() == 0 {
+			return nil, fmt.Errorf("trusted proxy %q covers every address; name your proxy's own network", raw)
 		}
 		out = append(out, network)
 	}

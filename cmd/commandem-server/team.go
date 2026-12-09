@@ -34,7 +34,7 @@ const (
 	envClientSecret = envPrefix + "OIDC_CLIENT_SECRET"
 )
 
-var teamOnlyFlags = []string{"data-dir", "public-url", "tls-cert", "tls-key", "behind-proxy", "proxy-ip-header", "trusted-proxies",
+var teamOnlyFlags = []string{"data-dir", "allow-insecure-network", "public-url", "tls-cert", "tls-key", "behind-proxy", "proxy-ip-header", "trusted-proxies",
 	"oidc-issuer", "oidc-client-id", "oidc-client-secret-file", "oidc-scopes", "session-key-file", "session-ttl",
 	"allowed-email-domains", "allowed-emails", "allowed-groups", "groups-claim", "required-claim", "admins", "user-rate-limit", "ip-rate-limit"}
 
@@ -45,6 +45,7 @@ type teamOptions struct {
 	dataDir, publicURL       string
 	tlsCert, tlsKey          string
 	behindProxy              bool
+	allowInsecureNetwork     bool
 	proxyIPHeader            string
 	trustedProxies           string
 	issuer, clientID         string
@@ -67,6 +68,7 @@ func teamFlags(fs *flag.FlagSet) *teamOptions {
 	fs.StringVar(&o.tlsCert, "tls-cert", "", "team mode: TLS certificate chain file (PEM)")
 	fs.StringVar(&o.tlsKey, "tls-key", "", "team mode: private TLS key file (PEM)")
 	fs.BoolVar(&o.behindProxy, "behind-proxy", false, "team mode: TLS ends at one reverse proxy in front; requests it did not mark https are refused")
+	fs.BoolVar(&o.allowInsecureNetwork, "allow-insecure-network", false, "team mode: with --behind-proxy, serve plain HTTP on a non-loopback --listen address without --trusted-proxies (prints a warning; for finding your proxy's address)")
 	fs.StringVar(&o.proxyIPHeader, "proxy-ip-header", "", "team mode: the one header your proxy sets with the client address (with --behind-proxy)")
 	fs.StringVar(&o.trustedProxies, "trusted-proxies", "", "team mode: comma-separated proxy addresses or networks, besides loopback, whose --proxy-ip-header is believed (with --behind-proxy), for example 10.0.0.0/8")
 	fs.StringVar(&o.issuer, "oidc-issuer", "", "team mode: OIDC issuer URL")
@@ -200,6 +202,17 @@ func buildTeam(o teamOptions) (*serverteam.Server, *tls.Config, error) {
 	case !o.behindProxy:
 		return nil, nil, errors.New("team mode refuses plain HTTP: give --tls-cert and --tls-key, or --behind-proxy with --proxy-ip-header when one reverse proxy ends TLS in front of this server")
 	}
+	insecureWarning := ""
+	if o.behindProxy && !serverteam.LoopbackListen(o.listen) && len(splitList(o.trustedProxies)) == 0 {
+		if !o.allowInsecureNetwork {
+			return nil, nil, fmt.Errorf("refusing plain HTTP on %q: with --behind-proxy a non-loopback --listen address needs --trusted-proxies naming your proxy's address or network "+
+				"(often 172.17.0.1 under Docker), or listen on 127.0.0.1 with the proxy on this host. "+
+				"To start anyway and read the refused proxy address from the log, add --allow-insecure-network", o.listen)
+		}
+		insecureWarning = "commandem-server: WARNING: INSECURE NETWORK LISTEN: plain HTTP on " + o.listen +
+			" with no --trusted-proxies (--allow-insecure-network). Anyone who can reach this port sees traffic in clear text. " +
+			"Requests from any peer but loopback are refused until you set --trusted-proxies."
+	}
 	if o.dataDir == "" {
 		return nil, nil, errors.New("team mode requires --data-dir")
 	}
@@ -227,7 +240,10 @@ func buildTeam(o teamOptions) (*serverteam.Server, *tls.Config, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if warning := serverteam.LoopbackListenWarning(o.listen, o.behindProxy); warning != "" {
+	for _, warning := range []string{insecureWarning, serverteam.LoopbackListenWarning(o.listen, o.behindProxy)} {
+		if warning == "" {
+			continue
+		}
 		w := o.stderr
 		if w == nil {
 			w = os.Stderr
