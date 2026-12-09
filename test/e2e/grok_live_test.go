@@ -528,14 +528,20 @@ func gradeGrokDelivery(argv, env []string, ev *grokEvidence, model, grokHome, su
 	if err != nil {
 		return "cannot resolve the private support directory: " + err.Error()
 	}
-	// Live lanes select the coordination profile (2026-12-06): exactly the
-	// five coordination stores under the private support directory.
+	// Live lanes select the coordination profile: exactly the eight
+	// coordination stores under the private support directory, then the
+	// workbench pool root (see grokCoordinationArgv).
 	want := grokCoordinationArgv(root, model)
 	// The slot store follows buildslot.Dir, which does not honor the support
 	// override, so accept any canonical absolute ".../slots" there; every
 	// other root must be the exact store under the private support dir.
 	if len(argv) == len(want) && filepath.Base(argv[11]) == "slots" && filepath.IsAbs(argv[11]) {
 		want[11] = argv[11]
+	}
+	// The pool root is <home>/Code/worktrees of the spawn's HOME, not under the
+	// support directory; accept any canonical absolute path of that shape.
+	if len(argv) == len(want) && len(argv) > 19 && filepath.IsAbs(argv[19]) && strings.HasSuffix(filepath.ToSlash(argv[19]), "/Code/worktrees") {
+		want[19] = argv[19]
 	}
 	if !slices.Equal(argv, want) {
 		return fmt.Sprintf("spawn argv is %q, want %q", argv, want)
@@ -1600,11 +1606,16 @@ func (c *grokCanary) runG8() grokVerdict {
 }
 
 // grokCoordinationArgv is the live Grok spawn argv: the named coordination
-// profile with the five coordination stores as writable roots.
+// profile with the eight coordination stores as writable roots, in the order of
+// grokCoordinationStores (internal/agents/grokacp.go), then the workbench pool
+// root <home>/Code/worktrees (added by 759e64493 and 32162c5f0). Indexes 11
+// (slots) and 19 (pool) follow HOME and the build-slot dir, so the grader
+// accepts any canonical path of that shape there.
 func grokCoordinationArgv(support, model string) []string {
 	argv := []string{"--sandbox", "commandem-workspace"}
-	for _, name := range []string{"announce", "announce_acks", "announce_named", "squadrons", "slots"} {
+	for _, name := range []string{"announce", "announce_acks", "announce_named", "squadrons", "slots", "workbench-reservations", "workbenches", "roadmap_locks"} {
 		argv = append(argv, "--add-dir", filepath.Join(support, name))
 	}
+	argv = append(argv, "--add-dir", filepath.Join(filepath.Dir(support), "Code", "worktrees"))
 	return append(argv, "agent", "--no-leader", "--model", model, "stdio")
 }
