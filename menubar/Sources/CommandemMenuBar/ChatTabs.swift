@@ -619,6 +619,12 @@ enum ChatTabStore {
         }
         return !openElsewhere && unchanged
     }
+    /// When the newest still-restorable closure in `pane` happened, else nil.
+    static func lastClosureDate(in pane: String, now: Date = Date()) -> Date? {
+        pruneClosures(now: now)
+        guard let entry = closedTabs.last(where: { $0.pane == pane }), restorable(entry) else { return nil }
+        return entry.closedAt
+    }
     static func canUndoClose(in pane: String, now: Date = Date()) -> Bool {
         pruneClosures(now: now)
         guard let entry = closedTabs.last(where: { $0.pane == pane }) else { return false }

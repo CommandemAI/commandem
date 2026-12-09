@@ -123,7 +123,12 @@ final class AdmiralPanelState: ObservableObject {
         shortcutFocus &+= 1
     }
 
-    func close() { set(open: false) }
+    func close() {
+        // The Admiral lives in this panel, not in a tab strip, so its close is
+        // remembered here for "Reopen Closed Tab" (ReopenClosedTab).
+        if isOpen { ReopenClosedTab.noteAdmiralPanelClosed() }
+        set(open: false)
+    }
     func toggle() { set(open: !isOpen) }
 
     func setPinned(_ on: Bool) {
@@ -150,6 +155,7 @@ final class AdmiralPanelState: ObservableObject {
     private func set(open on: Bool) {
         guard isOpen != on else { return }
         isOpen = on
+        if on { ReopenClosedTab.consumeAdmiralPanel() }
         if let k = key("open") { defaults.set(on, forKey: k) }
     }
 }

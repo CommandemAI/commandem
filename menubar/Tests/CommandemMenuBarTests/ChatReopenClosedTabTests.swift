@@ -115,3 +115,28 @@ extension ChatReopenClosedTabTests {
         XCTAssertEqual(KBCommandAction.all.first { $0.id == "undoClosedTab" }?.title, ReopenClosedTab.keyBindingTitle)
     }
 }
+
+extension ChatReopenClosedTabTests {
+    /// The Admiral is a side panel, not a tab: closing it must be reopenable.
+    func testClosingAdmiralPanelCanBeReopened() {
+        ChatTabStore.resetForTesting()
+        ReopenClosedTab.resetAdmiralForTesting()
+        let p = "reopen-admiral-" + UUID().uuidString
+        let panel = AdmiralPanelState(defaults: UserDefaults(suiteName: "reopen-admiral-" + UUID().uuidString)!)
+        panel.open()
+        XCTAssertNil(ReopenClosedTab.target(pane: p))
+        XCTAssertNotNil(ReopenClosedTab.disabledReason(pane: p))
+        panel.close()
+        XCTAssertEqual(ReopenClosedTab.target(pane: p), .admiralPanel)
+        XCTAssertNil(ReopenClosedTab.disabledReason(pane: p))
+        panel.open()
+        XCTAssertNil(ReopenClosedTab.target(pane: p), "reopened: nothing left to reopen")
+        // A tab closed after the panel wins; the panel is next.
+        panel.close()
+        let tab = seededTab(p, account: "a", session: "s")
+        _ = ChatTabStore.addTab(to: p)
+        _ = ChatTabStore.closeTab(tab.id, in: p)
+        XCTAssertEqual(ReopenClosedTab.target(pane: p), .chatTab)
+        ReopenClosedTab.resetAdmiralForTesting()
+    }
+}
