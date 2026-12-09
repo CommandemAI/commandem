@@ -219,7 +219,7 @@ var verbGroupID = map[string]string{
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "onboard": "registry", "identity": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "smartgroup": "registry", "workspace": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
-	"archive": "registry", "notes": "registry", "bisect": "registry", "window": "registry", "land": "registry", "workbench": "registry", "slot": "registry", "vm": "registry", "refusals": "registry", "diag": "registry", "terminal": "dispatch", "instructions": "registry", "attention-feedback": "status",
+	"archive": "registry", "notes": "registry", "bisect": "registry", "window": "registry", "land": "registry", "workbench": "registry", "lane": "agent", "slot": "registry", "vm": "registry", "refusals": "registry", "diag": "registry", "terminal": "dispatch", "instructions": "registry", "attention-feedback": "status",
 	"vscode": "registry", "roadmap": "registry", "merge-driver": "registry", "manifest": "registry",
 	"redact": "registry", "store": "registry", "support": "registry",
 	// Channels & servers
@@ -572,6 +572,15 @@ func subcommands() []*cobra.Command {
 				fs.String("parent-session", "", "With take: record the sub-agent's parent session ID in the owner lease.")
 				fs.String("older-than", "48h", "With prune: minimum idle duration (Go syntax, e.g. 48h) before a workbench is eligible.")
 			}, cmdWorkbench)),
+		leafCobra("lane ls|start|resume|fresh|stop <project> [<tab>]", "Lane control: list, start, resume, restart fresh or stop a project's chat tabs in the background (owner or Admiral only; the app acts, a receipt is kept).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit JSON with the top-level key lane.")
+				fs.Bool("dry-run", false, "Validate and print the request without staging it.")
+				fs.String("agent", "", "With start: the agent (claude, codex, ...).")
+				fs.String("account", "", "With start: the provider account.")
+				fs.String("model", "", "With start: the model.")
+				fs.String("note", "", "With stop: a WIP note the tab writes before it closes.")
+			}, cmdLane),
 		terminalCobra(),
 		leafCobra("org [status|ls|enroll|create|join|admit|remove|rotate|rewrap|recover|share|unshare|spend|push|pull|board] [<name>|<project>] [<org>|<email>]", "PREVIEW. Shared board for an organization on a team server: create or join one, admit and remove members, and publish this Mac's project boards encrypted. Confirm this Mac once in the browser; after that every request is signed by its device key, and no token or cookie is kept on disk. `share`, `unshare` and `spend` preview the exact plaintext and send nothing until --apply; `remove` and `rotate` prompt; `push` and `pull` act and take --dry-run where they send. Only status, ls, board, push and pull run inside an unattended agent run or plugin.",
 			func(fs *pflag.FlagSet) {

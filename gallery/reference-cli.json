@@ -548,6 +548,13 @@
       "takes_project": false
     },
     {
+      "name": "lane",
+      "short": "Lane control: list, start, resume, restart fresh or stop a project's chat tabs in the background (owner or Admiral only; the app acts, a receipt is kept).",
+      "group": "agent",
+      "group_title": "Agent runtime",
+      "takes_project": true
+    },
+    {
       "name": "lane-park",
       "short": "Park an idle lane until a time or a condition, with a reason, so Lookout skips its idle wake.",
       "group": "agent",
