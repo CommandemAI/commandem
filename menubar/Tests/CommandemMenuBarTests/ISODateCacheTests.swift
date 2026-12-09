@@ -54,13 +54,15 @@ final class ISODateCacheTests: XCTestCase {
     // date) -- that is exactly the bug (activityDate rendered "739897d
     // ago"). These pin the NEW guard that treats it as unknown instead.
 
-    func testParseStillReturnsADateForGoZeroTime() {
-        // Documents the OLD behavior `parseGoTime` guards against: `parse`
-        // itself is deliberately unchanged (many existing call sites --
-        // MonitorDialog's freshUntil, focusMarker -- rely on it staying a
-        // literal, un-opinionated RFC3339 parser).
-        XCTAssertNotNil(ISODateCache.parse("0001-01-01T00:00:00Z"),
-                        "the zero stamp IS a parseable date -- that's the trap")
+    func testParseTreatsGoZeroTimeAsAbsent() {
+        // Central guard (2026-12-09): `parse` itself refuses Go's zero
+        // time.Time, so every per-view call site (receipts, squadrons,
+        // swarm lists, bridge) renders "absent" instead of "739897d ago".
+        for zero in ["0001-01-01T00:00:00Z", "0001-01-01T00:00:00.000000000Z",
+                     "0001-01-01T00:00:00+00:00", "0001-01-01"] {
+            XCTAssertNil(ISODateCache.parse(zero), "zero stamp \(zero) must read as absent")
+        }
+        XCTAssertNotNil(ISODateCache.parse("2026-07-21T17:29:20Z"))
     }
 
     func testHasRealYearRejectsGoZeroTimeAndPlaceholderDates() {

@@ -57,7 +57,10 @@ enum ISODateCache {
     /// Safe to call from any thread; safe to call in a view body (that is the
     /// entire point).
     static func parse(_ iso: String) -> Date? {
-        if iso.isEmpty { return nil }
+        // Central zero-time guard: Go's zero time.Time ("0001-01-01T00:00:00Z")
+        // is a parseable date but never a real event, so it reads as absent
+        // for every caller (receipts, squadrons, bridge, activity).
+        if iso.isEmpty || !GoTime.hasRealYear(iso) { return nil }
         lock.lock()
         if let hit = cache[iso] { lock.unlock(); return hit }
         lock.unlock()
