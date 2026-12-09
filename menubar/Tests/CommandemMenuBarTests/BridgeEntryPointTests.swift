@@ -205,8 +205,10 @@ final class BridgeEntryPointTests: XCTestCase {
         XCTAssertTrue(firstFrame.contains("FirstRunSetupWizard("), "show both choices before dashboard loading completes")
         XCTAssertTrue(firstFrame.contains("fixedInput == nil"), "leave synthetic dashboard fixtures unchanged")
         XCTAssertTrue(firstFrame.contains("scope == .all"), "keep project-scoped Bridge unchanged")
-        XCTAssertTrue(firstFrame.contains("model.projects.isEmpty"), "keep the populated Bridge unchanged")
-        XCTAssertTrue(firstFrame.contains("model.projectFeedIssue == nil"), "do not treat a failed registry read as first run")
+        // The gate (loaded, empty, no feed issue) is behavior-tested in FirstRunSetupGateTests.
+        XCTAssertTrue(firstFrame.contains("model.showsFirstRunSetup"), "setup only after the project list loaded empty")
+        let model = try source("CommandemModel.swift")
+        XCTAssertTrue(model.contains("hasProjectFeedSnapshot && projects.isEmpty && projectFeedIssue == nil"))
         XCTAssertTrue(firstFrame.contains(#"model.queueWindowCommand("add""#), "use the existing Add Project sheet")
 
         let card = try source("FirstRunAgentSetupCard.swift")
