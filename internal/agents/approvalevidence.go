@@ -30,9 +30,28 @@ func recordApprovalWhy(evidence *interactionevents.ApprovalLifecycle, stage, out
 	_ = evidence.RecordReason(stage, outcome, approvalDecisionSource(source), approvalScope(scope), surface, cause)
 }
 
+// recordEnginePresented journals the "presented" stage for an engine card
+// (Codex, Grok, Gemini, custom ACP) like the Claude gate does: the safe
+// command head (binary plus first subcommand, no arguments) and the
+// categorical cause that made the card appear, so `approvals --history`
+// covers every engine.
+func recordEnginePresented(evidence *interactionevents.ApprovalLifecycle, card ChatEvent) {
+	if card.Tool == "Bash" {
+		setApprovalCommand(evidence, card.approvalAuditInput)
+	}
+	cause := CauseUnknown
+	switch {
+	case card.Floor:
+		cause = CauseHardFloor
+	case card.approvalPolicyCause != "":
+		cause = card.approvalPolicyCause
+	}
+	recordApprovalWhy(evidence, "presented", "", "provider", "", "chat", cause)
+}
+
 func approvalProvider(provider string) string {
 	switch strings.ToLower(strings.TrimSpace(provider)) {
-	case "claude", "codex", "gemini", "local", "apple", "antigravity":
+	case "claude", "codex", "gemini", "grok", "local", "apple", "antigravity":
 		return strings.ToLower(strings.TrimSpace(provider))
 	}
 	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(provider)), "api:") {
