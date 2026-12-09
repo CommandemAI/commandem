@@ -2,9 +2,8 @@ import Foundation
 import XCTest
 @testable import CommandemMenuBar
 
-/// Owner 2026-12-06: the usage meter follows the account chosen in the Profile
-/// default-account picker and refreshes at once; open chats keep their own
-/// account for work and show it as a secondary line.
+/// The composer follows the running tab while profile defaults retain their
+/// existing behavior for future chats and the Profile footer.
 @MainActor
 final class ComposerMeterFollowsAccountTests: XCTestCase {
     private func row(_ account: String, _ pct: Double) -> FleetUsageRow {
@@ -12,7 +11,7 @@ final class ComposerMeterFollowsAccountTests: XCTestCase {
                       used_pct: pct, source: "test")
     }
 
-    func testTwoTabsOnAccountAMeterResolvesToBAfterApply() throws {
+    func testDefaultTabMeterIgnoresSharePreferenceAndFollowsAccountSwitch() throws {
         let project = "meter-follows-" + UUID().uuidString
         let suite = "meter-follows-defaults-" + UUID().uuidString
         let defaults = ScratchDefaults(suiteName: suite)!
@@ -24,62 +23,61 @@ final class ComposerMeterFollowsAccountTests: XCTestCase {
             TestPrefsOverride.active = previous
             defaults.removePersistentDomain(forName: suite)
         }
-        AgentAccountPrefs.setGlobal("A", agent: "claude")
+        AgentAccountPrefs.setGlobal("default", agent: "claude")
         let tabs = (0..<2).map { OpenChatTabMount(project: project, preferenceKey: project + "\u{1}tab:\($0)",
             agent: "claude", chatStarted: false, ephemeral: false, fileTab: false) }
         OpenChatTabMounts.shared.update(lease, tabs: tabs)
-        let rows = [row("A", 40), row("B", 7)]
+        let rows = [row("default", 24), row("share", 79)]
         let before = AccountUsageStore.shared.switchRefreshRequests
 
-        XCTAssertNotNil(ProfileDefaultAccountSwitch.apply(provider: "claude", account: "B"))
+        XCTAssertNotNil(ProfileDefaultAccountSwitch.apply(provider: "claude", account: "share"))
 
-        // Both open tabs stay on A for work.
+        // Changing the profile default does not restart the running tab.
         let tabAccount = ProfileDefaultAccountSwitch.account(agent: "claude", for: project,
                                                             preferenceKey: tabs[0].preferenceKey)
-        XCTAssertEqual(tabAccount, "A")
-        let shown = ComposerMeterAccount.displayed(agent: "claude", tabAccount: tabAccount)
-        XCTAssertEqual(shown, "B", "the meter follows the selected default, not the tab")
-        XCTAssertEqual(ComposerMeterAccount.weeklyRow(rows: rows, provider: "claude", account: shown)?.used_pct, 7)
-        XCTAssertNotNil(ComposerMeterAccount.tabNote(agent: "claude", tabAccount: tabAccount),
-                        "a tab on a different account names it")
+        XCTAssertEqual(tabAccount, "default")
+        let shown = ComposerMeterAccount.displayed(tabAccount: tabAccount)
+        XCTAssertEqual(shown, "default")
+        XCTAssertEqual(ComposerMeterAccount.weeklyRow(rows: rows, provider: "claude", account: shown)?.used_pct, 24)
+        let switched = ComposerMeterAccount.displayed(tabAccount: "share")
+        XCTAssertEqual(ComposerMeterAccount.weeklyRow(rows: rows, provider: "claude", account: switched)?.used_pct, 79)
         XCTAssertGreaterThan(AccountUsageStore.shared.switchRefreshRequests, before,
                              "the switch asks the usage store to refresh now")
     }
 
-    func testNoNoteWhenTabMatchesSelected() {
-        let defaults = ScratchDefaults(suiteName: "meter-note-" + UUID().uuidString)!
-        let previous = TestPrefsOverride.active
-        TestPrefsOverride.active = defaults
-        defer { TestPrefsOverride.active = previous }
-        AgentAccountPrefs.setGlobal("B", agent: "claude")
-        XCTAssertNil(ComposerMeterAccount.tabNote(agent: "claude", tabAccount: "B"))
+    func testProcessIdentityPrefersLedgerAndDefaultsWhenFlagIsMissing() {
+        XCTAssertEqual(ComposerMeterAccount.processAccount(arguments: ["chat", "p"]), "default")
+        XCTAssertEqual(ComposerMeterAccount.processAccount(arguments: ["chat", "--account", "share", "p"]), "share")
+        XCTAssertEqual(ComposerMeterAccount.processAccount(arguments: ["chat", "--account=share", "p"]), "share")
+        XCTAssertEqual(ComposerMeterAccount.processAccount(
+            ledgerAccount: "default", arguments: ["chat", "--account=share", "p"]), "default")
     }
+
+    func testOldReadingCannotPaintUnderNewAccount() {
+        XCTAssertEqual(ComposerMeterAccount.scopedReading(24, fetchedFor: "default", displaying: "default"), 24)
+        XCTAssertNil(ComposerMeterAccount.scopedReading(24, fetchedFor: "default", displaying: "share"))
+    }
+
 }
 
-/// The pane re-fetches usage when the account-changed notification posts.
+/// The pane re-fetches usage when the tab starts on a different account.
 @MainActor
 final class ComposerMeterRefetchTests: XCTestCase {
-    func testFetchKeyChangesWhenTheSelectedDefaultChanges() {
+    func testFetchKeyChangesOnlyWhenTheRunningTabSwitches() {
         let defaults = ScratchDefaults(suiteName: "meter-refetch-" + UUID().uuidString)!
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = previous }
-        func key() -> String {
+        func key(_ account: String) -> String {
             ComposerMeterAccount.fetchKey(
                 kind: "usage", project: "p", agent: "claude",
-                tabAccount: ComposerMeterAccount.displayed(agent: "claude", tabAccount: "A"))
+                tabAccount: ComposerMeterAccount.displayed(tabAccount: account))
         }
-        AgentAccountPrefs.setGlobal("A", agent: "claude")
-        let before = key()
-        AgentAccountPrefs.setGlobal("B", agent: "claude")
-        XCTAssertNotEqual(key(), before, "a new selected default must re-run the usage fetch task")
-        XCTAssertTrue(key().hasSuffix("|B"))
-    }
-
-    func testPaneReResolvesOnItsOwnAgentsAccountChangeOnly() {
-        XCTAssertTrue(ComposerMeterAccount.refetchesOnAccountChange(changedAgent: "claude", paneAgent: "claude"))
-        XCTAssertTrue(ComposerMeterAccount.refetchesOnAccountChange(changedAgent: nil, paneAgent: "claude"),
-                      "an unnamed change is treated as relevant")
-        XCTAssertFalse(ComposerMeterAccount.refetchesOnAccountChange(changedAgent: "codex", paneAgent: "claude"))
+        AgentAccountPrefs.setGlobal("default", agent: "claude")
+        let before = key("default")
+        AgentAccountPrefs.setGlobal("share", agent: "claude")
+        XCTAssertEqual(key("default"), before)
+        XCTAssertNotEqual(key("share"), before)
+        XCTAssertTrue(key("share").hasSuffix("|share"))
     }
 }

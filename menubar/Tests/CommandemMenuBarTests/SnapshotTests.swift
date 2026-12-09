@@ -106,6 +106,8 @@ final class SnapshotTests: XCTestCase {
             "composer-usage-clarity-360.png",
             "composer-usage-weekly-extremes.png",
             "composer-usage-weekly-accounts.png",
+            "composer-meter-live-account-switch.png",
+            "composer-meter-live-account-switch-light.png",
             "00e-planning-sync.png",
             "00m-planning-preview.png",
             "00n-planning-preview-blocked.png",
