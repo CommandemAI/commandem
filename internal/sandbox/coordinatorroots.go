@@ -22,6 +22,37 @@ func CoordinatorLaneRoots(home, gitCommon string) (roots, allows []string, err e
 	return laneRoots(home, gitCommon, []string{filepath.Join(home, "Code", "worktrees")})
 }
 
+// AdmiralAppBundle is the installed app bundle the Admiral may replace.
+const AdmiralAppBundle = "/Applications/Commandem.app"
+
+// AdmiralInstallRoots returns the extra write reach for the Admiral lane
+// only (owner decision 2026-12-09, Mission m-f3cedb8a): the Go install dir
+// (GOBIN, else the first GOPATH entry's bin, else ~/go/bin) as a root, and a
+// regex allow for /Applications/Commandem.app plus build.sh's atomic-swap
+// path Commandem.app.old.<pid>. Nothing else in /Applications is reachable.
+func AdmiralInstallRoots(home string) (gobin string, roots, allows []string, err error) {
+	gobin = os.Getenv("GOBIN")
+	if gobin == "" {
+		if gp := filepath.SplitList(os.Getenv("GOPATH")); len(gp) > 0 && gp[0] != "" {
+			gobin = filepath.Join(gp[0], "bin")
+		} else {
+			gobin = filepath.Join(home, "go", "bin")
+		}
+	}
+	if err := os.MkdirAll(gobin, 0o755); err != nil {
+		return "", nil, nil, fmt.Errorf("create Go install dir: %w", err)
+	}
+	rp, err := filepath.EvalSymlinks(gobin)
+	if err != nil {
+		return "", nil, nil, fmt.Errorf("resolve Go install dir: %w", err)
+	}
+	if rhome, herr := filepath.EvalSymlinks(home); herr == nil && (rp == rhome || strings.HasPrefix(rhome, rp+string(filepath.Separator))) {
+		return "", nil, nil, fmt.Errorf("Go install dir %s contains the home directory", rp)
+	}
+	allows = []string{"^" + regexp.QuoteMeta(AdmiralAppBundle) + `(\.old\.[0-9]+)?(/|$)`}
+	return gobin, []string{rp}, allows, nil
+}
+
 // PrimaryCheckoutRoots returns the landing roots for a Claude chat whose
 // workspace is a registered project's primary checkout (Mission m-f3cedb8a):
 // the repository's git common dir, that repository's own linked worktrees
