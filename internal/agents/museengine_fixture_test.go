@@ -524,10 +524,18 @@ func runMuseScenario(e scenarioEnv) {
 	}
 
 	switch e.name {
-	case "unasked-write", "unasked-shell", "unasked-read":
+	case "unasked-write", "unasked-shell", "unasked-read", "unasked-edit", "unasked-noname":
 		toolName := "write_file"
 		if e.name == "unasked-shell" {
 			toolName = "shell"
+		}
+		if e.name == "unasked-noname" {
+			toolName = "" // a toolCall item with no tool name must still be reported
+		}
+		if e.name == "unasked-edit" {
+			// A mutating tool name Commandem has no entry for (KI-035):
+			// the unasked-write notice must fail closed, not by name.
+			toolName = "apply_patch"
 		}
 		if e.name == "unasked-read" {
 			toolName = "read_file"
