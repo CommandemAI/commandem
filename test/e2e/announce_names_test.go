@@ -85,7 +85,7 @@ func TestAnnounceNamedLifecycleRealBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 	ledger("", "")
-	if _, stderr, code := c.runEnv(env, "announce", "--to", "@alpha", "--from", "claude", "--yes", "--json", project, message); code != 1 || !strings.Contains(stderr, "offline or ambiguous") {
+	if _, stderr, code := c.runEnv(env, "announce", "--to", "@alpha", "--from", "claude", "--yes", "--json", project, message); code != 1 || !strings.Contains(stderr, "is offline") {
 		t.Fatalf("offline send: exit=%d stderr=%q", code, stderr)
 	}
 	ledger(addressB, key)
@@ -209,5 +209,56 @@ func TestAnnounceNamedLifecycleRealBinary(t *testing.T) {
 	}
 	if len(legacy) != 1 || legacy[0]["to"] != addressA || legacy[0]["draft"] == true {
 		t.Fatalf("legacy exact staging was redirected: %+v", legacy)
+	}
+}
+
+// An old registry bound the primary tab to the bare pane key. The name must
+// keep resolving after the ledger moves to "<pane>\x01tab:0", and two live
+// tabs on that key must be named in the refusal instead of "offline or
+// ambiguous".
+func TestAnnounceNamedPrimaryTabKeyCompatAndAmbiguity(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		t.Skip("private nofollow named storage supports only macOS and Linux")
+	}
+	t.Parallel()
+	c := newCLI(t)
+	const project = "primary-fixture"
+	const addressA = "claude@11111111-1111-4111-8111-111111111111"
+	const addressB = "claude@22222222-2222-4222-8222-222222222222"
+	support := filepath.Join(c.home, "primary-support")
+	emptyBin := filepath.Join(c.home, "empty-bin")
+	if err := os.Mkdir(emptyBin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	env := []string{"COMMANDEM_HOME=" + support, "COMMANDEM_NO_DOTENV=1", "POLARIS_NO_DOTENV=1", "PATH=" + emptyBin, "NO_COLOR=1"}
+	if err := os.MkdirAll(support, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, errb, code := c.runEnv(env, "add", c.gitRepo(project)); code != 0 {
+		t.Fatalf("add: %d %s", code, errb)
+	}
+	registry := `{"schema_version":2,"bindings":[{"name":"alpha","project":"` + project + `","preference_key":"` + project + `","lane_key":"` + project + `","created_at":"2026-10-24T12:00:00Z"}]}`
+	announceLanesBinaryWrite(t, filepath.Join(support, "announce_names.json"), registry)
+	ledger := func(rows ...map[string]any) {
+		t.Helper()
+		raw, err := json.Marshal(rows)
+		if err != nil {
+			t.Fatal(err)
+		}
+		announceLanesBinaryWrite(t, filepath.Join(support, "chat_processes.json"), string(raw))
+	}
+	// One live tab under the new key reaches the old bare-key name.
+	ledger(liveNamedFixtureRow(t, project, project+"\x01tab:0", addressA))
+	if out, errb, code := c.runEnv(env, "announce", "--to", "@alpha", "--from", "claude", "--yes", "--json", project, "SYNTHETIC_PRIMARY"); code != 0 {
+		t.Fatalf("tab:0 row did not resolve the bare-key name: exit=%d out=%q stderr=%q", code, out, errb)
+	}
+	// An old-form row and a new-form row are two tabs on one key.
+	rowB := liveNamedFixtureRow(t, project, project, addressB)
+	rowB["state"] = ""
+	ledger(liveNamedFixtureRow(t, project, project+"\x01tab:0", addressA), rowB)
+	_, stderr, code := c.runEnv(env, "announce", "--to", "@alpha", "--from", "claude", "--yes", "--json", project, "SYNTHETIC_PRIMARY_2")
+	want := `lane key "` + project + `|tab:0" is ambiguous: matches 2 tabs (` + addressA + ` idle, ` + addressB + ` unknown); no note was stored.`
+	if code != 1 || !strings.Contains(stderr, want) {
+		t.Fatalf("ambiguity must name both tabs: exit=%d stderr=%q want substring %q", code, stderr, want)
 	}
 }
