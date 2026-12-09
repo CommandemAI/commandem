@@ -116,10 +116,27 @@ type compactTracker struct {
 	prevCompacts int  // the count before the latest decision, restored by Unsent
 	postKnown    bool // a compaction note set the post-compaction size
 	handoff      bool // a role or account handoff is waiting for the next turn end
+
+	// bg holds background tasks (Agent or Bash with run_in_background) that
+	// were launched and have not reported a terminal task-notification. A
+	// decision never fires while any is outstanding: the turn's result arrives
+	// before the sub-agents' own work does.
+	bg      map[string]time.Time // tool-use id -> launch time
+	bgAlias map[string]string    // task id -> tool-use id
+	now     func() time.Time
+
+	lastCall int                // context size of the latest API call this turn (0 = unseen)
+	measured func(old, new int) // instrument: summed turn usage vs last-call size
 }
 
+// bgMaxAge bounds how long an outstanding background task can hold a decision
+// back. A completion notification that was lost (a dropped line, a restart of
+// the chat process) would otherwise block auto-compaction and restart forever;
+// past this age the task is assumed finished or abandoned and is ignored.
+const bgMaxAge = 3 * time.Hour
+
 func newCompactTracker(pol compactPolicy) *compactTracker {
-	return &compactTracker{pol: pol, calls: map[string]bool{}}
+	return &compactTracker{pol: pol, calls: map[string]bool{}, now: time.Now}
 }
 
 // Observe feeds one stream event. It only ever returns Send at a turn end
@@ -159,15 +176,33 @@ func (t *compactTracker) Observe(e ChatEvent) compactDecision {
 				t.tokens = 0
 			}
 			t.postKnown = false
+			t.lastCall = 0
 			t.awaiting = false
 			t.boundary = false
 			t.calls = map[string]bool{}
 			return compactDecision{}
 		}
+		// The result's usage sums every API call in the turn, so a turn of
+		// three 300k calls reads as 900k. The context size is the LAST call's
+		// request; use it when the raw stream showed one.
 		t.tokens = e.PromptTokens
+		if t.lastCall > 0 {
+			if t.measured != nil && t.lastCall != e.PromptTokens {
+				t.measured(e.PromptTokens, t.lastCall)
+			}
+			t.tokens = t.lastCall
+		}
+		t.lastCall = 0
+		t.calls = map[string]bool{}
+		if t.bgOutstandingLocked() > 0 {
+			// Work is still running in the background. Keep the boundary and
+			// handoff signals (remembered, not dropped) and decide at the next
+			// turn end or idle with none outstanding. A ceiling is re-derived
+			// from the size, so it needs no memory.
+			return compactDecision{}
+		}
 		atBoundary := t.boundary
 		t.boundary = false
-		t.calls = map[string]bool{}
 		handoff := t.handoff
 		t.handoff = false
 		switch {
@@ -190,7 +225,21 @@ func (t *compactTracker) IdleDue() (epoch int, after time.Duration, ok bool) {
 	if t.awaiting || t.tokens < t.pol.Boundary {
 		return 0, 0, false
 	}
-	return t.epoch, t.pol.Idle, true
+	after = t.pol.Idle
+	if t.bgOutstandingLocked() > 0 {
+		// Check again once the oldest outstanding task would be ignored, so a
+		// lost completion cannot leave the chat without a pending idle check.
+		oldest := t.now()
+		for _, at := range t.bg {
+			if at.Before(oldest) {
+				oldest = at
+			}
+		}
+		if wait := oldest.Add(bgMaxAge).Sub(t.now()) + time.Second; wait > after {
+			after = wait
+		}
+	}
+	return t.epoch, after, true
 }
 
 // IdleFired is called when an idle timer started at `epoch` expires with the
@@ -198,7 +247,7 @@ func (t *compactTracker) IdleDue() (epoch int, after time.Duration, ok bool) {
 func (t *compactTracker) IdleFired(epoch int) compactDecision {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if epoch != t.epoch || t.awaiting || t.tokens < t.pol.Boundary {
+	if epoch != t.epoch || t.awaiting || t.tokens < t.pol.Boundary || t.bgOutstandingLocked() > 0 {
 		return compactDecision{}
 	}
 	t.epoch++

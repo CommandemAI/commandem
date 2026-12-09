@@ -2680,6 +2680,12 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 	// when its context passes the owner's thresholds (prefs compact_*). The
 	// tracker only decides at a turn end or after idle, never mid tool chain.
 	compactTrk := newCompactTracker(compactPolicyFromPrefs(prefsForGate))
+	compactTrk.measured = func(summed, last int) {
+		// Instrument: the result's summed usage vs the last call's context size.
+		line := fmt.Sprintf("%s  COMPACT-MEASURE project=%q summed=%d last_call=%d\n",
+			time.Now().UTC().Format(time.RFC3339), opts.Project, summed, last)
+		_ = store.AppendLine(support.Path("chat_events.log"), []byte(line), 0600)
+	}
 	// A role or account handoff of a session that already has context restarts
 	// with the brief at the first turn end past the boundary size.
 	if why, ok := noteStartHandoff(compactTrk, opts, carry); ok {
@@ -2782,7 +2788,11 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 				}
 			}
 		}
-		liveSessionID, scanErr = pumpOutputObserved(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, ChatPrivacy(opts), finalOwnerEmit, &pending, agentStore, tail, rs, rec, handoff, roadmap, subagentEnroll.Observe, switcher)
+		observeRaw := func(raw []byte) {
+			compactTrk.ObserveRaw(raw)
+			subagentEnroll.Observe(raw)
+		}
+		liveSessionID, scanErr = pumpOutputObserved(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, ChatPrivacy(opts), finalOwnerEmit, &pending, agentStore, tail, rs, rec, handoff, roadmap, observeRaw, switcher)
 		// Freeze the accepted-work state at this disconnect. Input accepted
 		// later during backoff must not manufacture a recovery continuation.
 		hadPendingAtDisconnect := pending.Load() > 0
