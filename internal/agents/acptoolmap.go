@@ -236,6 +236,9 @@ var (
 // classifier does not follow an assigned variable into a write target.
 func classifierBlind(cmd string) bool {
 	cmd = unwrapExecuteTitle(cmd)
+	if strings.Contains(cmd, "<(") || strings.Contains(cmd, ">(") {
+		return true
+	}
 	if strings.Contains(cmd, "`") || strings.Contains(cmd, "--config-env") || strings.Contains(cmd, "GIT_CONFIG_") ||
 		blindSpecialVar.MatchString(cmd) {
 		return true
@@ -321,6 +324,25 @@ func wordsHaveOutputFlag(words []string) bool {
 	return false
 }
 
+// readerHasBadFlag reports a flag that makes a read-only program write or run
+// another program: an output flag, git --ext-diff or --textconv (they run a
+// configured program), and file -C (compiles and writes a magic database).
+func readerHasBadFlag(prog string, words []string) bool {
+	if wordsHaveOutputFlag(words) {
+		return true
+	}
+	for _, w := range words {
+		w = strings.Trim(w, "\"'")
+		switch {
+		case prog == "git" && (w == "--ext-diff" || w == "--textconv"):
+			return true
+		case prog == "file" && (strings.HasPrefix(w, "--compile") || strings.HasPrefix(w, "-") && !strings.HasPrefix(w, "--") && strings.Contains(w, "C")):
+			return true
+		}
+	}
+	return false
+}
+
 // readerWritesOutput reports a read-only program in the line given an output
 // flag, which the protected-path classifier does not judge.
 func readerWritesOutput(line string) bool {
@@ -329,7 +351,7 @@ func readerWritesOutput(line string) bool {
 		for len(words) > 0 && blindAssign.MatchString(" "+words[0]) {
 			words = words[1:]
 		}
-		if len(words) > 0 && blindReadWords[filepath.Base(words[0])] && wordsHaveOutputFlag(words[1:]) {
+		if len(words) > 0 && blindReadWords[filepath.Base(words[0])] && readerHasBadFlag(filepath.Base(words[0]), words[1:]) {
 			return true
 		}
 	}
@@ -367,7 +389,9 @@ func provablyReadOnlyNamed(cmd string) bool {
 // no output redirect.
 func readOnlyLine(line string) bool {
 	line = blindStripOK.Replace(line)
-	if strings.Contains(line, ">") {
+	// Process substitution runs its body as a command, which no segment split
+	// here sees: refuse it outright (<( and >( anywhere in the line).
+	if strings.Contains(line, ">") || strings.Contains(line, "<(") {
 		return false
 	}
 	for _, seg := range strings.FieldsFunc(line, func(r rune) bool { return strings.ContainsRune(";&|\n", r) }) {
@@ -382,7 +406,7 @@ func readOnlyLine(line string) bool {
 		if !blindReadWords[prog] {
 			return false
 		}
-		if wordsHaveOutputFlag(words[1:]) {
+		if readerHasBadFlag(prog, words[1:]) {
 			return false
 		}
 		if prog != "git" {
