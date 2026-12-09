@@ -57,10 +57,12 @@ def source_provenance_errors(root):
         "desktop copy is separate and leaves incompatible overrides blank":
             'Button("Make editable copy")' in native
             and 'suggestedName: agent.isReadOnly ? agent.name : agent.name + "-copy"' in native
-            and 'let fromVSCode = source.isReadOnly && template != nil' in native
+            and 'var isVSCode: Bool { isReadOnly && !isShared }' in native
+            and 'let fromVSCode = source.isVSCode && template != nil' in native
             and 'modelText = fromVSCode ? "" : (source.model ?? "")' in native
             and 'toolsText = fromVSCode ? "" : source.toolsText' in native
-            and 'await loadBody(source.name)' in native,
+            and 'await loadBody(source)' in native
+            and 'await loadBody(source.name)' not in native,
     }
     return ["Agents provenance source changed: " + label for label, valid in checks.items() if not valid]
 
@@ -80,7 +82,7 @@ def agents_provenance_errors(root):
         "reference-settings.html#agent-personas": (
             ".claude/agents/*.md", ".github/agents/*.agent.md", "read-only", "Make editable copy",
             "original", "same-name", "model and tools", "left blank", "does not launch an agent",
-            "Guardrail profile", "61d89aeb", "83579f9a", "11249a60", "installed"),
+            "Guardrails", "61d89aeb", "83579f9a", "11249a60", "installed"),
         TARGET: (
             ".claude/agents/*.md", ".github/agents/*.agent.md", "read-only", "--show", "same-name",
             "edit", "delete", "rename", "original", "does not launch an agent", "61d89aeb", "11249a60", "installed"),
