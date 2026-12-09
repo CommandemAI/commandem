@@ -45,7 +45,7 @@
     },
     {
       "name": "admiral",
-      "short": "The master orchestrator and its Lookout watch: status shows escalations firing now (T1 to T13), watch state and sources read; pause and resume stop and restart wakes; wakes lists them; ack \u003cseq\u003e records a wake as delivered to the Admiral chat; deliver [on|off] shows or sets whether the app delivers wakes automatically; mute silences one trigger for a while; tick --once runs one watch tick; steps lists the owner steps the Admiral asks you, one at a time; asked \u003cstep\u003e records that it asked one; relay sends answered steps back to the lane that raised them; register binds @admiral to the Admiral chat.",
+      "short": "The master orchestrator and its Lookout watch: status shows escalations firing now (T1 to T13), watch state and sources read; pause and resume stop and restart wakes; wakes lists them; ack \u003cseq\u003e records a wake as delivered to the Admiral chat; resolve \u003cseq\u003e acted|dismissed records how a wake was handled, so the Lookout false-positive rate is measured; deliver [on|off] shows or sets whether the app delivers wakes automatically; mute silences one trigger for a while; tick --once runs one watch tick; steps lists the owner steps the Admiral asks you, one at a time; asked \u003cstep\u003e records that it asked one; relay sends answered steps back to the lane that raised them; register binds @admiral to the Admiral chat.",
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": false
