@@ -777,8 +777,11 @@ file's stem matched either class, so the old 3-class set never caught them.
 An empty selection never means zero tests: the smoke set runs alone and the
 hook says so explicitly. `COMMANDEM_FULL_SWIFT_TEST=1` is the named escape
 hatch back to the complete native batch at commit time. Complete qualification
-lives at the MERGE BATCH: run `make swift-test-batch` once before landing, not on
-every commit. It runs ordinary `swift-test-full` and mandatory `snapshot-test`
+lives at the MERGE BATCH: run `make swift-test-batch-vm` once before landing,
+not on every commit. Since the 2026-11-30 owner decision the full suite runs in
+the Tart VM only: `make swift-test-batch` refuses on the host unless
+`COMMANDEM_IN_VM=1` or the owner's `COMMANDEM_ALLOW_HOST_SWIFT_BATCH=1` is set
+(docs/testing.md). Inside the VM it runs ordinary `swift-test-full` and mandatory `snapshot-test`
 sequentially, retains both outcomes and fails on either. Ordinary full excludes
 only the exact SnapshotTests class; similarly named/helper tests remain. The
 existing `swift-full` tested-tree memo is recorded only after BOTH cohorts pass.
