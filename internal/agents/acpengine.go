@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/agentaccount"
+	"github.com/CommandemAI/commandem/internal/agentpolicy"
 	"github.com/CommandemAI/commandem/internal/childenv"
 	"github.com/CommandemAI/commandem/internal/interactionevents"
 	"github.com/CommandemAI/commandem/internal/policy"
@@ -1060,14 +1061,24 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 				// with a reason, no hit is allowed and disclosed. Never a card
 				// (owner rule 2026-12-09).
 				nameResolved := false
+				var nameHits []agentpolicy.Hit
 				screen := ""
 				if card.Tool == "Bash" {
 					screen = fullAutoScreen(eff, cmdText)
 				}
 				if card.Tool == "Bash" && !unliftedFloor && screen != "floor" && (namesProtectedPath(cmdText) || screen == "protected") && !floorSuspect(cmdText) {
 					note, disclosedHits := namedStopFor(eff, opts.WorkingDir, "Bash", "", cmdText, false, false)
+					if note == "" && classifierBlind(cmdText) {
+						// The classifier found nothing, but it cannot judge this
+						// command (unknown variable, ln, --config-env ...): keep
+						// the stop, as a deny in Full.
+						note = "cannot resolve the target near a protected path"
+					}
 					if note != "" {
 						reason := "command targets a protected path: " + note
+						if note == "cannot resolve the target near a protected path" {
+							reason = note
+						}
 						optionID := acpOption(permission, "reject_once", "reject_always")
 						p := acpPending{request: msg, options: permission}
 						if err := replyPermission(p, optionID, optionID == ""); err != nil {
@@ -1075,16 +1086,14 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 						}
 						recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 						writeApprovalJournal(journalRow{ID: approvalID, Agent: cfg.provider, Mode: opts.Mode, Project: opts.Project,
-							Tool: card.Tool, Preview: preview, Decision: "deny", Reason: reason, Cause: CauseHardFloor,
+							Tool: card.Tool, Preview: preview, Decision: "deny", Reason: reason, Cause: CauseBuiltinCheck,
 							Resolution: ResolutionAuto, Incognito: opts.Incognito})
 						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: cfg.display + " request denied: " + reason + "."})
 						emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: call.ToolCallID, Text: "Permission denied: " + reason, ToolError: true, FailureKind: classifyToolFailure("Permission denied: "+reason, nil)})
 						continue
 					}
 					nameResolved = true
-					for _, h := range disclosedHits {
-						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Ran without a card (not in Ask mode): " + h.Why + " (" + h.Entry + ")"})
-					}
+					nameHits = disclosedHits
 				}
 				// Watched peers keep workspace confinement and explicit policy.
 				sourceErr := eff.ApprovalSourceError()
@@ -1147,6 +1156,15 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 						return sid, err
 					}
 					recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
+					// Per-hit disclosures: audited and shown only now that the
+					// call is allowed.
+					for _, h := range nameHits {
+						writeApprovalJournal(journalRow{ID: approvalID, Agent: cfg.provider, Mode: opts.Mode, Project: opts.Project,
+							Tool: card.Tool, Preview: preview, Decision: "allow", Cause: CauseBuiltinCheck, Causes: []string{CauseBuiltinCheck, CauseModeFull},
+							Reason:     "built-in " + h.Entry + " check, no card outside Ask mode: " + h.Why,
+							Resolution: ResolutionAuto, Incognito: opts.Incognito})
+						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Ran without a card (not in Ask mode): " + h.Why + " (" + h.Entry + ")"})
+					}
 					if nameResolved && uncertainCause == "" {
 						writeApprovalJournal(journalRow{ID: approvalID, Agent: cfg.provider, Mode: opts.Mode, Project: opts.Project,
 							Tool: card.Tool, Preview: preview, Decision: "allow", Cause: CauseModeFull, Causes: []string{CauseModeFull},
