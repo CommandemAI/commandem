@@ -61,3 +61,43 @@ func TestDecideUnderClaudeAuto(t *testing.T) {
 		})
 	}
 }
+
+// Owner rule 2026-12-09: Claude Auto is not Ask mode, so a built-in Disclose
+// hit (approval:wipe on an overwrite in the owner's other work) defers and is
+// disclosed, while a write into ~/.ssh and an owner Ask still ask. Decide used
+// plain NamedVerdict and asked for the built-in hit (red before the fix).
+func TestDecideBuiltinHitDoesNotAskUnderClaudeAuto(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(home, "Code", "proj")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(home, "Code", "OtherProject", "x")
+	q := func(eff policy.Effective, command string) Decision {
+		return Decide(eff, agentpolicy.ProtectedQuery{
+			PostureQuery: agentpolicy.PostureQuery{Home: home, Cwd: root, Tool: "Bash", Command: command},
+			ProjectRoot:  root,
+		})
+	}
+	plain := policy.EffectiveMerge(policy.Policy{}, policy.Policy{})
+	d := q(plain, "printf x > "+other)
+	if d.Answer != Defer {
+		t.Fatalf("built-in overwrite: got %s (%s, %s), want defer", d.Answer, d.Rule, d.Source)
+	}
+	if len(d.Disclosed) == 0 || d.Disclosed[0].Entry != policy.EntryApprovalWipe {
+		t.Fatalf("built-in overwrite must be disclosed as %s: %+v", policy.EntryApprovalWipe, d.Disclosed)
+	}
+	if d := q(plain, "printf x > "+filepath.Join(home, ".ssh", "authorized_keys")); d.Answer != Ask {
+		t.Fatalf("~/.ssh write: got %s (%s), want ask", d.Answer, d.Rule)
+	}
+	if d := q(plain, "printf x > "+other+" && npm publish"); d.Answer != Deny || len(d.Disclosed) != 0 {
+		t.Fatalf("refused call must not disclose a run: got %s, disclosed %+v", d.Answer, d.Disclosed)
+	}
+	owner := policy.EffectiveMerge(policy.Policy{Ask: []string{"Bash(printf:*)"}}, policy.Policy{})
+	if d := q(owner, "printf x > "+other); d.Answer != Ask || d.Source != "global" {
+		t.Fatalf("owner ask rule: got %s (%s, %s), want ask from global", d.Answer, d.Rule, d.Source)
+	}
+}

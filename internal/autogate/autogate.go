@@ -25,6 +25,9 @@ type Decision struct {
 	Answer Answer
 	Rule   string // the deciding entry; empty for Defer
 	Source string // floor, global, project, named, publishing; empty for Defer
+	// Disclosed are built-in hits that did not card because Claude Auto is
+	// not Ask mode; the gate logs and shows each one.
+	Disclosed []agentpolicy.Hit
 }
 
 // Decide answers one call, in this order: an unlifted floor-tier named entry,
@@ -37,7 +40,17 @@ type Decision struct {
 // commandem agent) and an unreadable policy. The liftable floor entries Full
 // allows (git push, gh, curl, wget, WebFetch) defer instead.
 func Decide(eff policy.Effective, q agentpolicy.ProtectedQuery) Decision {
-	named, hit := agentpolicy.NamedVerdict(eff, q)
+	d := decide(eff, q)
+	if d.Answer != Deny {
+		// A refused call did not run, so nothing ran without a card.
+		_, _, d.Disclosed = agentpolicy.NamedVerdictMode(eff, q, false)
+	}
+	return d
+}
+
+func decide(eff policy.Effective, q agentpolicy.ProtectedQuery) Decision {
+	// Claude Auto is never Ask mode: a built-in Disclose hit does not ask.
+	named, hit, _ := agentpolicy.NamedVerdictMode(eff, q, false)
 	if named == "deny" {
 		return Decision{Answer: Deny, Rule: hit.Entry, Source: "named"}
 	}

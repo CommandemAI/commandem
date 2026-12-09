@@ -502,6 +502,10 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 					Tool: p.ToolName, Command: bashCommand(p.ToolName, p.ToolInput), FilePath: toolFilePath(p.ToolName, p.ToolInput)},
 				ProjectRoot: g.workingDir,
 			})
+			if d.Answer != autogate.Ask {
+				// An Ask falls through to the gate below, which discloses itself.
+				g.discloseBuiltin(p.ToolName, firstNonEmpty(bashCommand(p.ToolName, p.ToolInput), toolFilePath(p.ToolName, p.ToolInput)), d.Disclosed)
+			}
 			switch d.Answer {
 			case autogate.Deny:
 				reason := "commandem: blocked by " + d.Source + " rule " + d.Rule
@@ -624,13 +628,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		var disclosed []agentpolicy.Hit
 		namedNote, disclosed = namedStopFor(currentPolicy, g.workingDir, p.ToolName, toolFilePath(p.ToolName, p.ToolInput),
 			bashCommand(p.ToolName, p.ToolInput), len(postureFiles) > 0, g.askMode())
-		for _, h := range disclosed {
-			g.audit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339), Project: g.project, Tool: p.ToolName,
-				Preview: policyQuery, Kind: "disclose", Decision: "allow",
-				Reason: "built-in " + h.Entry + " check, no card outside Ask mode: " + h.Why})
-			g.emit(ChatEvent{Event: "notice", Ts: nowRFC(),
-				Text: "Ran without a card (not in Ask mode): " + h.Why + " (" + h.Entry + ")"})
-		}
+		g.discloseBuiltin(p.ToolName, policyQuery, disclosed)
 	}
 	namedStop := namedNote != ""
 	// The ordinary Full path does not need a saved grant. Respect every
@@ -735,8 +733,9 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		askNote, isPolicyAsk = "this call changes "+strings.Join(postureFiles, ", ")+
 			", which controls what agents may do", true
 	}
+	builtinAsk := false
 	if namedStop && !isPolicyAsk {
-		askNote, isPolicyAsk = namedNote, true
+		askNote, isPolicyAsk, builtinAsk = namedNote, true, true
 	}
 	if namedStop && (g.approvalPosture.unattended || os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "") {
 		// No owner can answer here: refuse, and name the entry.
@@ -979,6 +978,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		PolicyAskNote: askNote,
 		Pattern:       allowPattern,
 	}
+	card.approvalBuiltin = builtinAsk && askNote == namedNote
 	card, cause := claudeApprovalProvenance(g, card, sourceErr != nil, inactiveGrantReason != "", repairReason != "")
 	if len(postureFiles) > 0 && !card.Floor && !g.fullAccess() {
 		card = approvalCard(card, approvalSourceGate, "This call changes "+strings.Join(postureFiles, ", ")+
@@ -1977,6 +1977,18 @@ func namedStopFor(eff policy.Effective, workingDir, tool, filePath, command stri
 		return "going public: " + hits[0].Name, disclosed
 	}
 	return "", disclosed
+}
+
+// discloseBuiltin logs and shows each built-in hit that ran without a card
+// because the chat is not in Ask mode.
+func (g *permGate) discloseBuiltin(tool, preview string, hits []agentpolicy.Hit) {
+	for _, h := range hits {
+		g.audit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339), Project: g.project, Tool: tool,
+			Preview: preview, Kind: "disclose", Decision: "allow",
+			Reason: "built-in " + h.Entry + " check, no card outside Ask mode: " + h.Why})
+		g.emit(ChatEvent{Event: "notice", Ts: nowRFC(),
+			Text: "Ran without a card (not in Ask mode): " + h.Why + " (" + h.Entry + ")"})
+	}
 }
 
 // askMode reports the chat's Ask mode (Claude default or plan): no auto flag

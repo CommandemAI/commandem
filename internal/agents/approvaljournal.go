@@ -49,6 +49,9 @@ const (
 	CauseYOLO           = "yolo"            // allowed under the YOLO toggle
 	CauseYOLOPublishing = "yolo_publishing" // allowed under the publishing opt-in
 	CausePublishing     = "publishing"      // publishing or going public, refused or asked
+	// A shipped protected entry (approval:*, a floor class), not a rule the
+	// owner wrote; it cards only in Ask mode or for ~/.ssh (2026-12-09).
+	CauseBuiltinCheck = "builtin_check"
 
 	ResolutionAuto            = "auto"
 	ResolutionOwnerDecision   = "owner_decision"
@@ -76,7 +79,7 @@ func AllApprovalCauses() []string {
 		CauseWorkspaceMismatch, CauseOwnerGone, CauseUnknown,
 		CauseOutwardTool, CauseFloorLift, CauseApproveAll, CauseCrossWorktree,
 		CauseWriteWindow, CausePolicyReset, CauseApprovalList,
-		CauseYOLO, CauseYOLOPublishing, CausePublishing,
+		CauseYOLO, CauseYOLOPublishing, CausePublishing, CauseBuiltinCheck,
 	}
 }
 

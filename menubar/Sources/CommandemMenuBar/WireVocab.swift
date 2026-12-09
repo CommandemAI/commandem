@@ -714,6 +714,8 @@ enum ApprovalCauseVocab: String, CaseIterable {
     case yolo
     case yoloPublishing = "yolo_publishing"
     case publishing
+    // A shipped protected entry carded (Ask mode or ~/.ssh), not an owner rule.
+    case builtinCheck = "builtin_check"
 }
 
 /// The YOLO toggle's closed vocabularies (package YO-1), mirrored from
