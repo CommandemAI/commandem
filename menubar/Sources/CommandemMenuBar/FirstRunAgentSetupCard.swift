@@ -293,7 +293,9 @@ struct FirstRunAgentSetupCard: View {
         let ids = wizard.rows.map(\.id).filter { selected.contains($0) && !skipped.contains($0) }
         for id in ids {
             guard let row = agent(id), !row.installed else { continue }
-            guard row.installMethod == "npm" else {
+            // npm, or a script installer whose hash the catalog has reviewed;
+            // anything else is the official link handoff, then recheck.
+            guard row.installMethod == "npm" || (row.installMethod == "script" && row.scriptReviewed == true) else {
                 phase = .vendor(id)
                 return
             }

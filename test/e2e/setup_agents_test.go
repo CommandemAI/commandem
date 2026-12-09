@@ -504,3 +504,61 @@ func TestSetupAgentsAntigravityPlanDisclosesShellProfileEdit(t *testing.T) {
 		t.Fatalf("unknown shell: exit %d out=%s", code, out)
 	}
 }
+
+// Proves: a script install into a destination the user cannot write is
+// refused before the script is downloaded or run, with the official link in
+// the error text, and an unreviewed route does not report script_reviewed.
+func TestSetupAgentsScriptRefusesUnwritableDestination(t *testing.T) {
+	f := newSetupAgentsFixture(t)
+	local := filepath.Join(f.c.home, ".local")
+	if err := os.MkdirAll(local, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(local, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(local, 0o755) })
+	f.body = "#!/bin/sh\necho ran >> \"$HOME/script-ran\"\n"
+	tmp := filepath.Join(f.c.home, "tmp")
+	if err := os.MkdirAll(tmp, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env := []string{"COMMANDEM_AGENT_INSTALL_SCRIPT_URL_ANTIGRAVITY=" + f.srv.URL + "/install.sh", "TMPDIR=" + tmp}
+	out, errOut, code := f.run("", env, "setup", "agents", "--agent", "antigravity", "--install", "--yes", "--json")
+	r := parseSetupAgents(t, out)
+	if code == 0 || r.Install == nil || r.Install.Result != "refused" ||
+		!strings.Contains(r.Install.FailureDetail, "https://antigravity.google/docs/install/") ||
+		!strings.Contains(r.Install.FailureDetail, "Nothing was run") {
+		t.Fatalf("exit %d out=%s err=%s", code, out, errOut)
+	}
+	if _, err := os.Stat(filepath.Join(f.c.home, "script-ran")); err == nil {
+		t.Fatal("installer ran despite an unwritable destination")
+	}
+	out, _, _ = f.run("", nil, "setup", "agents", "--json")
+	if strings.Contains(out, "script_reviewed") {
+		t.Fatalf("an unreviewed route reports script_reviewed: %s", out)
+	}
+}
+
+// Proves: an installer that calls sudo gets a refusal, not a prompt, and the
+// failure carries the official link.
+func TestSetupAgentsScriptCannotUseSudo(t *testing.T) {
+	f := newSetupAgentsFixture(t)
+	f.body = "#!/bin/sh\nsudo true || { echo denied >> \"$HOME/sudo-result\"; exit 7; }\necho allowed >> \"$HOME/sudo-result\"\n"
+	tmp := filepath.Join(f.c.home, "tmp")
+	if err := os.MkdirAll(tmp, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env := []string{"COMMANDEM_AGENT_INSTALL_SCRIPT_URL_ANTIGRAVITY=" + f.srv.URL + "/install.sh", "TMPDIR=" + tmp}
+	out, errOut, code := f.run("", env, "setup", "agents", "--agent", "antigravity", "--install", "--yes", "--json")
+	r := parseSetupAgents(t, out)
+	if code == 0 || r.Install == nil || r.Install.Result != "failed" ||
+		!strings.Contains(r.Install.FailureDetail, "exit_7") ||
+		!strings.Contains(r.Install.FailureDetail, "https://antigravity.google/docs/install/") {
+		t.Fatalf("exit %d out=%s err=%s", code, out, errOut)
+	}
+	got, _ := os.ReadFile(filepath.Join(f.c.home, "sudo-result"))
+	if strings.TrimSpace(string(got)) != "denied" || !strings.Contains(errOut, "sudo is not allowed") {
+		t.Fatalf("sudo result %q err=%s", got, errOut)
+	}
+}
