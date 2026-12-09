@@ -56,6 +56,8 @@ final class WireVocabTests: XCTestCase {
         let approval_causes: [String]
         let approval_resolutions: [String]
         let default_floor_rules: [String]
+        let launcher_disclosure_segments: [String]
+        let launcher_network_modes: [String]
         let yolo_scopes: [String]
         let yolo_expiries: [String]
         let yolo_end_reasons: [String]
@@ -298,6 +300,8 @@ extension WireVocabTests {
         assertSetForExtension("approval_causes", ApprovalCauseVocab.allCases.map(\.rawValue), v.approval_causes)
         assertSetForExtension("approval_resolutions", ApprovalResolutionVocab.allCases.map(\.rawValue), v.approval_resolutions)
         assertSetForExtension("default_floor_rules", DefaultFloorRuleVocab.allCases.map(\.rawValue), v.default_floor_rules)
+        XCTAssertEqual(v.launcher_disclosure_segments, ["sandbox", "mode", "writes", "network", "denied_reads", "protected"])
+        XCTAssertEqual(v.launcher_network_modes, ["off", "allowlist", "open"])
         assertSetForExtension("yolo_scopes", YOLOScopeVocab.allCases.map(\.rawValue), v.yolo_scopes)
         assertSetForExtension("yolo_expiries", YOLOExpiryVocab.allCases.map(\.rawValue), v.yolo_expiries)
         assertSetForExtension("yolo_end_reasons", YOLOEndReasonVocab.allCases.map(\.rawValue), v.yolo_end_reasons)
