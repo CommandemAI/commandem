@@ -45,6 +45,8 @@ func cmdSetup(cmd *cobra.Command, args []string) int {
 		report = collectSetupNotionInventory(cmd.Context())
 	case "linear":
 		report = collectSetupLinearInventory(cmd.Context())
+	case "signing":
+		report = collectSetupSigningInventory(cmd.Context())
 	default:
 		report, err = collectSetupAgentInventory(cmd.Context(), only)
 	}
@@ -63,7 +65,7 @@ func cmdSetup(cmd *cobra.Command, args []string) int {
 		switch only {
 		case "gh":
 			fmt.Print(setupGHInventoryText(report))
-		case "wrangler", "notion", "linear":
+		case "wrangler", "notion", "linear", "signing":
 			fmt.Print(setupVendorInventoryText(only, report))
 		default:
 			fmt.Print(report.Text())
