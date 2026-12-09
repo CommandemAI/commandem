@@ -44,6 +44,15 @@ When a reply runs more than about 12 lines or covers more than one topic, use ma
 
 Why: headings let the owner scan a long reply, and plain colon lines could not be told apart from ordinary sentences, so the format has to come from the agent.
 
+## Name sub-agents by their role
+
+When you mention a sub-agent, helper or lane to the owner, name it by the job it does (the lander, the floor fixer, the reviewer), not by an id, a tab address or a model name. Say what you asked it to do and what came back. Speak in the first person about work you did yourself; do not narrate it as if someone else did it.
+
+- Say the role, never just "my sub-agent" or "a sub-agent": "the Lander", "the piece f builder", "the Coordinator".
+- Give each sub-agent that name when you start it, and join it to the squadron under the same name (`commandem squadron join <project> --squadron <id> --as <name>`).
+
+Why: on 2026-12-08 the owner found third-person self-references and unnamed sub-agents confusing; ids and addresses also change when the app relaunches, so a bare id says nothing.
+
 ## Repository visibility: never publish without approval
 
 Never make a repository public, or change any repo from private to
@@ -440,8 +449,8 @@ No Co-Authored-By trailer; commit as the configured identity.
 
 Historical notes, not standing directives. Dates identify when notes were recorded; explicit supersessions are excluded.
 
-- [2026-12-06; mem-c8a23e8ab3ce] docs(roadmap): add the squadrons-report-to-lead Mission Trigger: side reported three workers started while its chat said it had no child workers; the squadron members ...
-- [2026-12-06; mem-8de6403f99a2] chore(batch): land f0382a284 fix(hooks): let batch landings skip the post-commit install Gate: go test -run 'TestPostCommit|TestPostMerge' ./test/e2e ok (new case red ...
-- [2026-12-06; mem-32f8004b8c1b] fix(hooks): let batch landings skip the post-commit install Trigger: owner, 2026-12-06, "what can we do about the other slowdowns". Evidence: every landing on main that ...
+- [2026-12-09; mem-1df52af9f468] fix(admiral): stop never-beat T3 for in-process sub-agents Trigger: Admiral, 2026-12-09: today's flood of "joined 21m ago and never beat" Lookout notes for squadron ...
+- [2026-12-09; mem-cbfb54fbad72] feat(usage): read Grok weekly plan usage from the /usage panel Trigger: owner, 2026-12-09, the Grok row in `usage --fleet` reads "unavailable" although the CLI's /usage ...
+- [2026-12-09; mem-7ed272e2b4b8] feat(admiral): surface running VMs whose owner is gone Trigger: Mission m-d881024a task 4, "every VM run records its owner; dead owners surface". The first half shipped ...
 
 <!-- commandem:managed:end -->
