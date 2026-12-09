@@ -75,7 +75,7 @@ func squadronFanout(cmd *cobra.Command, args []string) int {
 	if err != nil {
 		return squadronErr(err)
 	}
-	pool := min(workbenchPoolSize(), squadfanout.MaxPerProvider)
+	pool := workbenchPoolPreference()
 	if err := plan.Validate(pool); err != nil {
 		return squadronErr(err)
 	}

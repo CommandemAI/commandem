@@ -22,13 +22,14 @@ import (
 	"github.com/CommandemAI/commandem/internal/usagefleet"
 	"github.com/CommandemAI/commandem/internal/wblease"
 	"github.com/CommandemAI/commandem/internal/workbench"
+	"github.com/CommandemAI/commandem/internal/workbenchlane"
 )
 
 var providers = []string{"claude", "codex", "antigravity", "copilot", "gemini", "grok", "local"}
 
 // Read observes the current machine and registered pools. It creates no slot,
 // reservation or squadron record. Callers supply passive account observations.
-func Read(ctx context.Context, root, diskPath string, pref int, accounts []usagefleet.Row, now time.Time) Report {
+func Read(ctx context.Context, root, diskPath string, pref, workbenchPref int, accounts []usagefleet.Row, now time.Time) Report {
 	r := Report{}
 	fail := func(source string, err error) {
 		if err != nil {
@@ -104,14 +105,16 @@ func Read(ctx context.Context, root, diskPath string, pref int, accounts []usage
 		benches := observation.benches
 		counts := map[string]*Pool{}
 		for _, provider := range providers {
-			counts[provider] = &Pool{Project: cfg.Name, Provider: provider}
+			counts[provider] = &Pool{Project: cfg.Name, Provider: provider, Cap: workbenchlane.PoolSize(provider, workbenchPref)}
 		}
 		reserved, resErr := readReservations(filepath.Join(root, "workbench-reservations", workbench.Slugify(cfg.Name)+".json"))
 		fail("reservations for "+cfg.Name, resErr)
 		for _, b := range benches {
-			provider := strings.SplitN(b.Agent, "-", 2)[0]
+			provider, suffix, _ := strings.Cut(b.Agent, "-")
+			slot, slotErr := strconv.Atoi(suffix)
 			pool, ok := counts[provider]
-			if !ok {
+			// Take scans canonical numbered slots inside the effective pool.
+			if !ok || slotErr != nil || slot < 1 || slot > pool.Cap || suffix != strconv.Itoa(slot) {
 				continue
 			}
 			pool.Existing++

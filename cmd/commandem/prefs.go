@@ -143,7 +143,7 @@ var knownPrefs = []struct {
 	{Key: "squadron_stop_without_asking", Desc: "`squadron stop <id> --all` stops every member without its one confirmation (default off)", Valid: []string{"true", "false"}},
 	{
 		Key:  "workbench_pool_size",
-		Desc: "workbenches per provider for `commandem workbench take` (1-16; unset means 4)",
+		Desc: "optional workbench pool size below the provider cap (Codex 8, others 4)",
 	},
 	{
 		Key:  "max_fanout",
