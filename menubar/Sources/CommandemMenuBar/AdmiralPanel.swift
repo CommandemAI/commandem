@@ -326,21 +326,32 @@ struct AdmiralPanelSurface<Chat: View>: View {
             .buttonStyle(.borderless)
             .foregroundStyle(isPinned ? Color.accentColor : .secondary)
             .accessibilityIdentifier("admiral.panel.pin")
+            .probeLayoutFrame("admiral.panel.pin")
             .help(isPinned ? "Unpin: Escape steps the panel down again" : "Pin: keep the panel open while you work")
             if let reload {
                 Button(action: reload) { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(.borderless).foregroundStyle(.secondary)
                     .accessibilityIdentifier("admiral.panel.reload")
+                    .probeLayoutFrame("admiral.panel.reload")
                     .help(AdmiralHotkeyHelp.reload)
             }
             Button(action: close) { Image(systemName: side.hideSystemImage) }
                 .buttonStyle(.borderless).foregroundStyle(.secondary)
                 .accessibilityLabel(AdmiralHotkeyHelp.close)
                 .accessibilityIdentifier("admiral.panel.close")
+                .probeLayoutFrame("admiral.panel.close")
                 .help(AdmiralHotkeyHelp.close)
         }
-        .padding(.horizontal, Space.md).padding(.top, Space.sm)
+        // A fixed band with the row centered in it. The row used to carry top
+        // padding only, so its buttons sat on the band's bottom edge.
+        .padding(.horizontal, Space.md)
+        .frame(height: AdmiralPanelHeader.controlsBandHeight)
     }
+}
+
+/// Geometry of the Admiral panel's control row.
+enum AdmiralPanelHeader {
+    static let controlsBandHeight: CGFloat = 28
 }
 
 /// Wraps the detail column: draws the drawer over its right edge.
