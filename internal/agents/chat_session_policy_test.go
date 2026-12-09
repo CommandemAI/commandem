@@ -123,7 +123,7 @@ func TestChatSessionPolicyLocalApprovals(t *testing.T) {
 func TestChatSessionPolicyCodexApprovals(t *testing.T) {
 	codexApprovalFixture(t)
 	t.Setenv("COMMANDEM_TEST_EXPECT_UNTRUSTED", "1")
-	t.Setenv("COMMANDEM_TEST_EXPECT_FULL_ACCESS", "1")
+	t.Setenv("COMMANDEM_TEST_EXPECT_UNTRUSTED", "1")
 	root := t.TempDir()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()

@@ -149,6 +149,13 @@ func TestCodexAppServerFixture(t *testing.T) {
 				// empty-actions/out-of-project question "out-of-project" covers.
 				params["command"] = "ssh user@example.com"
 			}
+			if p.Input[0].Text == "network-expansion" {
+				// A benign command whose request asks Codex's sandbox for
+				// network access (a native expansion, audit 2026-12-09).
+				params["command"] = "ls"
+				params["cwd"] = os.Getenv("COMMANDEM_TEST_FIXTURE_CWD")
+				params["networkApprovalContext"] = map[string]any{"host": "example.com", "protocol": "https"}
+			}
 			if p.Input[0].Text == "wrapped-deny" {
 				// Codex reports commands as its executor runs them: wrapped
 				// in a login shell. An explicit deny for the inner command
@@ -168,6 +175,26 @@ func TestCodexAppServerFixture(t *testing.T) {
 				// audit's second finding: codexapproval.go used to decline
 				// this outright for every tier, Full included.
 				params["grantRoot"] = "/fixture"
+			}
+			if p.Input[0].Text == "child-unannounced-file" {
+				// A sub-agent file change whose item was never announced:
+				// no diff, so no path can be checked.
+				method = "item/fileChange/requestApproval"
+				delete(params, "command")
+				params["threadId"], params["turnId"], params["itemId"] = "child-thread", "child-turn", "never-announced"
+			}
+			if p.Input[0].Text == "child-ssh" {
+				// A sub-agent overwriting ~/.ssh (parity gap 8 for children).
+				params["threadId"], params["turnId"], params["itemId"] = "child-thread", "child-turn", "child-item"
+				params["command"] = "printf x > " + filepath.Join(os.Getenv("HOME"), ".ssh", "authorized_keys")
+				params["cwd"] = os.Getenv("COMMANDEM_TEST_FIXTURE_CWD")
+			}
+			if p.Input[0].Text == "child-network" {
+				// A sub-agent's request that widens the sandbox.
+				params["threadId"], params["turnId"], params["itemId"] = "child-thread", "child-turn", "child-item"
+				params["command"] = "ls"
+				params["cwd"] = os.Getenv("COMMANDEM_TEST_FIXTURE_CWD")
+				params["networkApprovalContext"] = map[string]any{"host": "example.com", "protocol": "https"}
 			}
 			if p.Input[0].Text == "child-read" || p.Input[0].Text == "child-deny" {
 				// A spawned sub-agent's request: its own thread and turn ids.
@@ -615,8 +642,20 @@ func TestCodexGuardedAllowsFullAutoApprovesWithoutPrompting(t *testing.T) {
 	if !codexGuardedAllows(opts, "Bash", "rm -rf /tmp/whatever", actions, false) {
 		t.Fatal("full auto did not auto-approve a hard-floor-shaped command")
 	}
-	if !codexGuardedAllows(opts, "Bash", "curl https://example.com", actions, true /* expanded: native network amendment */) {
-		t.Fatal("full auto did not auto-approve a native sandbox/network expansion")
+	// Since 2026-12-09 a native expansion is auto-approved only with the
+	// owner's explicit lift; the watched handler declines it for a sandboxed Full thread, no card.
+	if codexGuardedAllows(opts, "Bash", "curl https://example.com", actions, true /* expanded: native network amendment */) {
+		t.Fatal("full auto without the lift auto-approved a native sandbox/network expansion")
+	}
+	writeCodexSandboxLift(t)
+	if !codexGuardedAllows(opts, "Bash", "curl https://example.com", actions, true) {
+		t.Fatal("full auto with the explicit lift did not auto-approve a native expansion")
+	}
+	if unattended := opts; true {
+		unattended.Unattended = true
+		if codexGuardedAllows(unattended, "Bash", "curl https://example.com", actions, true) {
+			t.Fatal("an unattended Full turn honored the lift for a native expansion")
+		}
 	}
 	// Guarded (not Full) must still deny the same expansion -- proves the
 	// fullAuto branch didn't accidentally loosen the existing tier.
@@ -687,7 +726,7 @@ func TestCodexGuardedAllowsFullAutoApprovesEmptyActionsOutOfProject(t *testing.T
 // which is never inside a t.TempDir() WorkingDir.
 func TestCodexApprovalFullAutoAcceptsOutOfProjectCommandWithoutACard(t *testing.T) {
 	codexApprovalFixture(t)
-	t.Setenv("COMMANDEM_TEST_EXPECT_FULL_ACCESS", "1")
+	t.Setenv("COMMANDEM_TEST_EXPECT_UNTRUSTED", "1")
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	opts := ChatOpts{WorkingDir: t.TempDir(), Mode: "bypassPermissions", Autonomy: AutonomyFull, InteractiveApproval: true}
@@ -728,56 +767,75 @@ func TestCodexApprovalFullAutoAcceptsOutOfProjectCommandWithoutACard(t *testing.
 	}
 }
 
-// TestCodexApprovalFullAutoAcceptsGrantRootFileChangeWithoutACard is the
-// end-to-end half of finding 1's GrantRoot sibling: before the fix, a file
-// change requesting a lasting root grant was declined outright at
-// codexapproval.go:527 (now the p.GrantRoot != "" && !fullAuto branch),
-// before codexGuardedAllows was ever consulted -- so Full users had lost
-// out-of-workspace edits that worked on the pre-16f77165 unsandboxed
-// transport. Guarded must still refuse it (unchanged behavior).
-func TestCodexApprovalFullAutoAcceptsGrantRootFileChangeWithoutACard(t *testing.T) {
+// TestCodexApprovalFullAutoWideningNeedsTheLift: a sandboxed Full thread
+// must not widen its own sandbox (Opus review 2026-12-09,
+// blocking 1). A lasting root grant (GrantRoot) and a network expansion
+// (networkApprovalContext) are auto-accepted only while the owner's explicit
+// lift is on; without it both are declined with a one-line reason and no
+// card (owner 2026-12-09: no built-in cards outside Ask mode). Guarded
+// refuses the root grant as before.
+func TestCodexApprovalFullAutoWideningNeedsTheLift(t *testing.T) {
 	codexApprovalFixture(t)
 	for _, tc := range []struct {
 		name       string
 		autonomy   AutonomyTier
-		wantAccept bool
+		lift       bool
+		prompt     string
+		want       string // "accept", "decline" or "widen-declined" (no card either way)
+		approveAll bool
 	}{
-		{"full", AutonomyFull, true},
-		{"guarded", AutonomyGuarded, false},
+		{"full-grantroot", AutonomyFull, false, "file-grantroot", "decline", false},
+		{"full-lifted-grantroot", AutonomyFull, true, "file-grantroot", "accept", false},
+		{"guarded-grantroot", AutonomyGuarded, false, "file-grantroot", "decline", false},
+		{"full-network", AutonomyFull, false, "network-expansion", "widen-declined", false},
+		{"full-lifted-network", AutonomyFull, true, "network-expansion", "accept", false},
+		// Approve-all must not accept a widening before the decline runs
+		// (second review, 2026-12-09).
+		{"full-approveall-network", AutonomyFull, false, "network-expansion", "widen-declined", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.autonomy == AutonomyFull {
+			pol := filepath.Join(os.Getenv("COMMANDEM_HOME"), "policy.toml")
+			_ = os.Remove(pol)
+			if tc.lift {
+				writeCodexSandboxLift(t)
+				defer os.Remove(pol)
 				t.Setenv("COMMANDEM_TEST_EXPECT_FULL_ACCESS", "1")
+			} else if tc.autonomy == AutonomyFull {
+				t.Setenv("COMMANDEM_TEST_EXPECT_FULL_ACCESS", "")
+				t.Setenv("COMMANDEM_TEST_EXPECT_UNTRUSTED", "1")
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
-			opts := ChatOpts{WorkingDir: t.TempDir(), Mode: "bypassPermissions", Autonomy: tc.autonomy, InteractiveApproval: true}
-			var events []ChatEvent
-			sid, err := runCodexApprovalTurn(ctx, opts, "owned-thread", "file-grantroot", func(e ChatEvent) {
-				events = append(events, e)
+			root := t.TempDir()
+			t.Setenv("COMMANDEM_TEST_FIXTURE_CWD", root)
+			decisions := make(chan decisionLine, 2)
+			opts := ChatOpts{WorkingDir: root, Mode: "bypassPermissions", Autonomy: tc.autonomy, InteractiveApproval: true, approvalDecisions: decisions, ApproveAll: tc.approveAll}
+			var joined string
+			sid, err := runCodexApprovalTurn(ctx, opts, "owned-thread", tc.prompt, func(e ChatEvent) {
+				joined += e.Event + " " + e.Text + "\n"
+				if e.Event == "confirm" {
+					decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: "deny"}
+				}
 			})
 			if err != nil || sid != "owned-thread" {
-				t.Fatalf("sid=%q err=%v events=%+v", sid, err, events)
+				t.Fatalf("sid=%q err=%v\n%s", sid, err, joined)
 			}
-			joined := ""
-			for _, e := range events {
-				joined += e.Text + " " + e.Event + "\n"
-			}
-			if tc.wantAccept {
-				if strings.Contains(joined, "confirm ") {
-					t.Fatalf("Full autonomy showed an approval card for a GrantRoot file change: %s", joined)
+			carded := strings.Contains(joined, "confirm ")
+			switch tc.want {
+			case "accept":
+				if carded || !strings.Contains(joined, "decision=accept") {
+					t.Fatalf("lifted Full did not auto-accept the widening request:\n%s", joined)
 				}
-				if !strings.Contains(joined, "decision=accept") {
-					t.Fatalf("Full autonomy did not auto-accept the GrantRoot file change: %s", joined)
+				if strings.Contains(joined, "Full autonomy auto-approved") || strings.Contains(joined, "Allowed this request by Full autonomy") {
+					t.Fatalf("lifted Full showed a per-request allow notice:\n%s", joined)
 				}
-				for _, e := range events {
-					if e.Event == "notice" && (strings.Contains(e.Text, "Full autonomy auto-approved") || strings.Contains(e.Text, "Allowed this request by Full autonomy")) {
-						t.Fatalf("Full autonomy emitted a count or per-request allow notice for a GrantRoot file change: %s", joined)
-					}
+			case "decline":
+				if carded || !strings.Contains(joined, "decision=decline") || !(strings.Contains(joined, "lasting root grant") || strings.Contains(joined, "asked to widen its sandbox")) {
+					t.Fatalf("a lasting root grant was not declined:\n%s", joined)
 				}
-			} else {
-				if !strings.Contains(joined, "decision=decline") || !strings.Contains(joined, "lasting root grant") {
-					t.Fatalf("guarded did not refuse the GrantRoot file change as before: %s", joined)
+			case "widen-declined":
+				if carded || !strings.Contains(joined, "decision=decline") || !strings.Contains(joined, "asked to widen its sandbox") {
+					t.Fatalf("a sandboxed Full thread's widening request was not declined without a card:\n%s", joined)
 				}
 			}
 		})
@@ -804,17 +862,13 @@ func TestCodexApprovalTimeoutDenies(t *testing.T) {
 	}
 }
 
-// TestCodexApprovalFullAutoRunsUnsandboxedWithUntrustedApprovals pins the
-// 2026-10-13 "still getting bash failures" fix: under Full, the watched
-// app-server turn must start codex with sandbox danger-full-access (thread)
-// and sandboxPolicy dangerFullAccess (turn), so commands that never ask for
-// approval (ps, network, writes outside the project) are not killed by
-// codex's own seatbelt, and with approvalPolicy untrusted, so commands still
-// route through the request handler where the owner's deny rules apply. The
-// fixture exits non-zero on any other combination. Every other tier must keep
-// on-request + workspace-write (the guarded case runs with the default
-// expectation).
-func TestCodexApprovalFullAutoRunsUnsandboxedWithUntrustedApprovals(t *testing.T) {
+// TestCodexApprovalFullAutoUsesUntrustedApprovals: under Full the watched
+// app-server turn asks "untrusted", so commands route through the request
+// handler where the owner's deny rules apply. Since the 2026-12-05 sandbox
+// decision Full keeps workspace-write unless the owner lifted the sandbox
+// explicitly (TestCodexFullAutoKeepsSandboxWithoutExplicitLift). Every other
+// tier keeps on-request + workspace-write.
+func TestCodexApprovalFullAutoUsesUntrustedApprovals(t *testing.T) {
 	codexApprovalFixture(t)
 	for _, tc := range []struct {
 		name     string
@@ -826,7 +880,7 @@ func TestCodexApprovalFullAutoRunsUnsandboxedWithUntrustedApprovals(t *testing.T
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.full {
-				t.Setenv("COMMANDEM_TEST_EXPECT_FULL_ACCESS", "1")
+				t.Setenv("COMMANDEM_TEST_EXPECT_UNTRUSTED", "1")
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
@@ -862,7 +916,7 @@ func TestCodexApprovalDeniesShellWrappedCommandUnderFull(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.autonomy == AutonomyFull {
-				t.Setenv("COMMANDEM_TEST_EXPECT_FULL_ACCESS", "1")
+				t.Setenv("COMMANDEM_TEST_EXPECT_UNTRUSTED", "1")
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
@@ -937,7 +991,7 @@ func TestCodexApprovalSubAgentRequestsUnderFull(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.autonomy == AutonomyFull {
-				t.Setenv("COMMANDEM_TEST_EXPECT_FULL_ACCESS", "1")
+				t.Setenv("COMMANDEM_TEST_EXPECT_UNTRUSTED", "1")
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
@@ -964,7 +1018,7 @@ func TestCodexApprovalSubAgentRequestsUnderFull(t *testing.T) {
 // remains the history source; the accepted action is not changed.
 func TestCodexFullAutoOmitsCountAndPerRequestNotices(t *testing.T) {
 	codexApprovalFixture(t)
-	t.Setenv("COMMANDEM_TEST_EXPECT_FULL_ACCESS", "1")
+	t.Setenv("COMMANDEM_TEST_EXPECT_UNTRUSTED", "1")
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	opts := ChatOpts{WorkingDir: t.TempDir(), Mode: "bypassPermissions", Autonomy: AutonomyFull, InteractiveApproval: true}

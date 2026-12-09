@@ -348,7 +348,7 @@ func personaRouteFor(engine string, opts ChatOpts, resumeID string) PersonaRoute
 			}
 		}
 	case "codex":
-		r.Watched = CodexApprovalEnabled(opts)
+		r.Watched = codexWatchedTransport(opts) // the transport, not the cards gate (unattended Full is watched)
 		r.Resuming = resumeID != "" && resumeID != ResumeLatest
 		if r.Resuming {
 			if rec, ok := LookupPersonaRecord("codex", resumeID); ok {

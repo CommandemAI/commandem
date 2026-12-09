@@ -90,8 +90,8 @@ func TestUnattendedTurn_NeverHandsTheAgentFullAccess(t *testing.T) {
 	if f.gotMode == "bypassPermissions" {
 		t.Fatal("an unattended turn handed the adapter bypassPermissions; the native sandbox would be off")
 	}
-	if codexSandbox(f.gotMode) != "workspace-write" {
-		t.Errorf("mode %q maps codex to %q, want workspace-write", f.gotMode, codexSandbox(f.gotMode))
+	if codexSandbox(f.gotMode, "/repo") != "workspace-write" {
+		t.Errorf("mode %q maps codex to %q, want workspace-write", f.gotMode, codexSandbox(f.gotMode, "/repo"))
 	}
 }
 

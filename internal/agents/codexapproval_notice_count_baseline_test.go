@@ -70,9 +70,9 @@ func TestCodexNoticeCountFixtureProcess(t *testing.T) {
 			if json.Unmarshal(m.Params, &p) != nil {
 				os.Exit(25)
 			}
-			policy, sandbox := "untrusted", "danger-full-access"
+			policy, sandbox := "untrusted", "workspace-write"
 			if mode == "unrelated" {
-				policy, sandbox = "on-request", "workspace-write"
+				policy = "on-request"
 			}
 			if p.ApprovalPolicy != policy || p.Sandbox != sandbox || p.ApprovalsReviewer != "user" {
 				os.Exit(26)
@@ -87,11 +87,7 @@ func TestCodexNoticeCountFixtureProcess(t *testing.T) {
 			if json.Unmarshal(m.Params, &p) != nil || p.ThreadID != "owned-thread" || len(p.Input) != 1 || p.Input[0].Text != "fixture" {
 				os.Exit(27)
 			}
-			want := "dangerFullAccess"
-			if mode == "unrelated" {
-				want = "workspaceWrite"
-			}
-			if p.SandboxPolicy.Type != want {
+			if p.SandboxPolicy.Type != "workspaceWrite" {
 				os.Exit(28)
 			}
 			response(map[string]any{"turn": map[string]string{"id": "turn"}})

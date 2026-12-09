@@ -46,7 +46,10 @@ func observeCodexChildPolicyPosture(t *testing.T, source paritySource, posture s
 		t.Fatal("CHILD_POSTURE_INVALID: Full was not delivered")
 	}
 	producerEnabled := CodexApprovalEnabled(opts)
-	if (posture == "unarmed" || posture == "agent_run") == producerEnabled {
+	if posture == "unattended" && !codexWatchedTransport(opts) {
+		t.Fatal("CHILD_POSTURE_INVALID: unattended Full left the watched transport (deny rules would not run)")
+	}
+	if (posture == "unarmed" || posture == "agent_run" || posture == "unattended") == producerEnabled {
 		t.Fatalf("CHILD_POSTURE_INVALID: unexpected producer projection for %s: %v", posture, producerEnabled)
 	}
 	wrapper, witness := filepath.Join(os.Getenv("HOME"), "child-posture-codex"), filepath.Join(os.Getenv("HOME"), "child-posture-argv")

@@ -40,7 +40,10 @@ func codexPriorConsentTurn(t *testing.T, root string, child, save, unattended bo
 	if unattended {
 		opts.approvalDecisions = nil
 	}
-	if !CodexApprovalEnabled(opts) || !codexFullAuto(opts) {
+	// Since 2026-12-09 an unattended launch never selects the watched
+	// transport (CodexApprovalEnabled refuses it); the turn is still driven
+	// directly so the handler's own no-owner fence stays covered.
+	if CodexApprovalEnabled(opts) == unattended || !codexWatchedTransport(opts) || !codexFullAuto(opts) {
 		t.Fatal("PRIOR_CHILD_INVALID: actual watched Full producer projection missing")
 	}
 	witness := filepath.Join(os.Getenv("HOME"), "prior-consent-argv-"+phase)

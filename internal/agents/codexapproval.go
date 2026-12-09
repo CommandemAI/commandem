@@ -56,9 +56,32 @@ import (
 // see TestCodexApprovalFullAutoAcceptsOutOfProjectCommandWithoutACard /
 // ...GrantRootFileChangeWithoutACard for the closing evidence. The claim
 // above is accurate again as of that fix, not before it.
+//
+// 2026-12-09: CodexApprovalEnabled is the CARDS AND STEERING capability and
+// refuses an Unattended launch (as MuseApprovalEnabled does). Transport
+// routing is codexWatchedTransport, which still sends an unattended Full
+// turn through the watched app-server: that is where the owner's deny rules
+// are enforced (the exec transport enforces none). With no owner attached,
+// a request that would need a card has no one to answer it and is refused
+// (no decision channel; the turn's approval timeout declines it).
 func CodexApprovalEnabled(opts ChatOpts) bool {
+	return codexWatchedTransport(opts) && !opts.Unattended
+}
+
+// codexWatchedTransport reports whether a Codex turn runs on the watched
+// app-server transport (deny rules enforced in the request handler).
+func codexWatchedTransport(opts ChatOpts) bool {
 	return opts.InteractiveApproval && os.Getenv("COMMANDEM_AGENT_RUN") != "1" && opts.Mode != "plan" &&
 		(opts.Mode != "bypassPermissions" || opts.Autonomy.isBypassTier() || opts.Autonomy == AutonomyFull)
+}
+
+// codexSandboxLift is the ONE place both Codex transports read the owner's
+// explicit unsandboxed setting ([claude_sandbox] mode = "off" in the global
+// policy.toml, the engine-wide lift floor.Prepare honors). An unattended
+// launch never honors it: nothing lifts silently in an unattended run.
+func codexSandboxLift(workingDir string, unattended bool) (policy.ClaudeSandbox, bool) {
+	s := policy.SnapshotClaudeSandbox(workingDir)
+	return s, !unattended && s.Lifted()
 }
 
 // Codex's untrusted policy routes more commands through the watched gate.
@@ -297,8 +320,21 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	// through the request handler, which under fullAuto accepts with no card
 	// and still declines a deny-rule match.
 	approvalPolicy, threadSandbox, turnSandbox := "on-request", "workspace-write", map[string]any{"type": "workspaceWrite", "writableRoots": []string{opts.WorkingDir}, "networkAccess": false, "excludeSlashTmp": true, "excludeTmpdirEnvVar": true}
+	//
+	// SUPERSEDED 2026-12-05 (owner decision: sandbox in every mode, Full
+	// included; unsandboxed only through an explicit setting, disclosed).
+	// Full now keeps workspace-write and still asks "untrusted"; only the
+	// explicit lift ([claude_sandbox] mode = "off" in the global policy.toml,
+	// the same engine-wide setting floor.Prepare honors) starts Codex with
+	// danger-full-access. Either way Full discloses its sandbox at spawn.
+	var fullLift policy.ClaudeSandbox
+	fullLifted := false
 	if codexFullAuto(opts) {
-		approvalPolicy, threadSandbox, turnSandbox = "untrusted", "danger-full-access", map[string]any{"type": "dangerFullAccess"}
+		approvalPolicy = "untrusted"
+		fullLift, fullLifted = codexSandboxLift(opts.WorkingDir, opts.Unattended)
+	}
+	if fullLifted {
+		threadSandbox, turnSandbox = "danger-full-access", map[string]any{"type": "dangerFullAccess"}
 	} else {
 		confineCodexThread(opts)
 	}
@@ -354,6 +390,9 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	actualModel := thread.Model
 	tlog(method + " ack") // thread/start or thread/resume -- the resume-latency analog
 	emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: sid})
+	if codexFullAuto(opts) && codexSandboxDisclosed(opts.WorkingDir, sid, fullLifted) {
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: codexSandboxNotice(fullLifted, fullLift)})
+	}
 	if len(persona.InjectItems) > 0 {
 		// A persona CHANGE on an existing thread: thread/resume ignores the
 		// instruction field, so the new persona is appended as a developer
@@ -780,6 +819,24 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex requested unsupported interaction: " + msg.Method + ". No permission was granted."})
 				continue
 			}
+			// A request that widens Codex's sandbox (network, environment, a
+			// lasting root) is classified ONCE, here, before any path that
+			// can accept: sub-agent threads, saved grants, legacy allows,
+			// approve-all. A sandboxed Full thread's widening is declined with
+			// a one-line reason and no card (owner 2026-12-05 sandbox in every
+			// mode; owner 2026-12-09 no built-in cards outside Ask mode).
+			// Other tiers skip every early accept and reach the normal gate.
+			// TestCodexHandlerChecksWideningBeforeAnyAccept pins the order.
+			nativeExpansion := p.GrantRoot != "" || p.EnvironmentID != "" ||
+				(len(p.NetworkApprovalContext) > 0 && string(p.NetworkApprovalContext) != "null") ||
+				(len(p.ProposedNetworkPolicyAmendments) > 0 && string(p.ProposedNetworkPolicyAmendments) != "null" && string(p.ProposedNetworkPolicyAmendments) != "[]")
+			if fullAuto && !fullLifted && nativeExpansion {
+				if err := reply(msg.ID, "decline"); err != nil {
+					return sid, err
+				}
+				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: codexWidenDeclined})
+				continue
+			}
 			childAskNote := ""
 			if p.ThreadID != sid || p.TurnID != turnID || p.ItemID == "" {
 				// Full still auto-approves unruled sub-agent requests, but an
@@ -799,10 +856,31 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 						if p.Command == "" || sharedPolicyDenied(eff, childDeny) {
 							decision = "decline"
 							text = "Denied a sub-agent command by your policy"
+						} else if note := codexNamedStop(eff, opts, "Bash", p.Command, nil); note != "" {
+							// Parity gap 8 also binds sub-agents: a protected
+							// target (~/.ssh, posture files, going public) stops.
+							decision = "decline"
+							text = "Denied a sub-agent command: " + note
 						} else if askNote, isAsk := policyAskMatch(eff, "Bash", p.Command); isAsk {
 							childAskNote = askNote
 						}
-					} else if msg.Method != "item/fileChange/requestApproval" {
+					} else if msg.Method == "item/fileChange/requestApproval" {
+						// Fail closed like the parent path: a change whose item
+						// was never announced has no diff, so no path to check.
+						item, ok := items[p.ItemID]
+						var childPaths []string
+						for _, change := range item.Changes {
+							childPaths = append(childPaths, change.Path)
+						}
+						eff := effectiveChatSessionPolicy(ctx, opts.WorkingDir)
+						if !ok || len(item.Changes) == 0 {
+							decision = "decline"
+							text = "Sub-agent file change lacked a concrete diff; denied"
+						} else if note := codexNamedStop(eff, opts, "Edit", "", childPaths); note != "" {
+							decision = "decline"
+							text = "Denied a sub-agent file change: " + note
+						}
+					} else {
 						decision = "decline"
 						text = "Sub-agent requested an unsupported interaction; denied"
 					}
@@ -858,11 +936,17 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				// 2026-10-13 audit finding: Full users had silently lost
 				// out-of-workspace edits that worked before the watched
 				// transport (16f77165) replaced the unsandboxed exec path.
-				if p.GrantRoot != "" && !fullAuto {
+				// 2026-12-09: only while the owner's explicit lift is on; a
+				// sandboxed Full thread must not widen itself with no card.
+				if p.GrantRoot != "" && !(fullAuto && fullLifted) {
 					if err := reply(msg.ID, "decline"); err != nil {
 						return sid, err
 					}
-					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex file approval requested a lasting root grant; denied."})
+					text := "Codex file approval requested a lasting root grant; denied."
+					if fullAuto {
+						text = codexWidenDeclined
+					}
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: text})
 					continue
 				}
 				card.Tool = "Edit"
@@ -881,10 +965,10 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				continue
 			}
 			var actions []policy.GrantAction
+			var paths []string
 			if msg.Method == "item/commandExecution/requestApproval" {
 				actions, _ = policy.GrantCommand(opts.WorkingDir, p.Cwd, p.Command)
 			} else {
-				var paths []string
 				for _, change := range items[p.ItemID].Changes {
 					paths = append(paths, change.Path)
 				}
@@ -917,7 +1001,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			if grantErr != nil {
 				return sid, fmt.Errorf("shared permissions: %w", grantErr)
 			}
-			if grantMatch.allowed || (grantMatch.inactiveReason == "" && legacyCommandAllowedByPolicy(eff, actions)) {
+			if !nativeExpansion && (grantMatch.allowed || (grantMatch.inactiveReason == "" && legacyCommandAllowedByPolicy(eff, actions))) {
 				if err := reply(msg.ID, "accept"); err != nil {
 					return sid, err
 				}
@@ -955,7 +1039,9 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			// request is protected (floor, posture files, going public, hooks,
 			// destructive, a lasting root grant, or a saved-grant integrity
 			// problem). Same rules as the Claude gate.
-			if approveAllAdmitted(opts) && grantMatch.inactiveReason == "" && p.GrantRoot == "" {
+			// nativeExpansion is computed once at the top of the handler; a
+			// widening never takes an early accept (see there).
+			if approveAllAdmitted(opts) && grantMatch.inactiveReason == "" && p.GrantRoot == "" && !nativeExpansion {
 				var paths []string
 				command := ""
 				if msg.Method == "item/fileChange/requestApproval" {
@@ -975,10 +1061,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				}
 			}
 			card.Pattern = sharedPattern(actions)
-			nativeExpansion := p.GrantRoot != "" || p.EnvironmentID != "" ||
-				(len(p.NetworkApprovalContext) > 0 && string(p.NetworkApprovalContext) != "null") ||
-				(len(p.ProposedNetworkPolicyAmendments) > 0 && string(p.ProposedNetworkPolicyAmendments) != "null" && string(p.ProposedNetworkPolicyAmendments) != "[]")
-			if grantMatch.inactiveReason == "" && childAskNote == "" && codexGuardedAllowsWithPolicy(eff, opts, card.Tool, p.Command, actions, nativeExpansion) {
+			if grantMatch.inactiveReason == "" && childAskNote == "" && codexGuardedAllowsWithPolicy(eff, opts, card.Tool, p.Command, actions, nativeExpansion, paths...) {
 				if err := reply(msg.ID, "accept"); err != nil {
 					return sid, err
 				}
@@ -998,6 +1081,10 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				}
 				if fullAuto {
 					recordApproval(evidence, "resolved", "allow", "policy", "", "full_autonomy")
+					for _, h := range codexBuiltinDisclosed(eff, opts, card.Tool, p.Command, paths) {
+						log.Warnf("codex full: built-in %s check ran without a card outside Ask mode: %s", h.Entry, h.Why)
+						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Ran without a card (not in Ask mode): " + h.Why + " (" + h.Entry + ")"})
+					}
 				} else {
 					recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
 					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Allowed this request by Custom auto: " + described})
@@ -1167,3 +1254,35 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 // confineCodexThread marks the tree of a codex app-server turn that runs under
 // workspaceWrite, so the capture git is confined too.
 func confineCodexThread(opts ChatOpts) { worktree.MarkConfined(opts.WorkingDir) }
+
+// codexDisclosedThreads records which Codex threads already carried the
+// sandbox disclosure in this process, keyed by project, thread and lift
+// state, so a changed lift is disclosed again. Each watched turn starts its
+// own app-server, so without it the notice would repeat on every turn.
+var codexDisclosedThreads sync.Map
+
+func codexSandboxDisclosed(dir, sid string, lifted bool) bool {
+	key := dir + "\x00" + sid + "\x00" + fmt.Sprint(lifted)
+	_, seen := codexDisclosedThreads.LoadOrStore(key, true)
+	return !seen
+}
+
+// codexSandboxNotice is the spawn disclosure shared by both Codex transports
+// for Full and bypass turns (owner decision 2026-12-05: uniform disclosure
+// whether or not the sandbox is lifted).
+func codexSandboxNotice(lifted bool, s policy.ClaudeSandbox) string {
+	if lifted {
+		text := "Codex sandbox lifted by the owner (" + s.Source + "): Codex runs with danger-full-access; file writes and network are NOT confined. Your Deny rules still apply on the watched transport."
+		if s.Note != "" {
+			text += " " + s.Note + "."
+		}
+		return text
+	}
+	text := "Codex runs in its workspace-write sandbox: writes outside the project and network are blocked, and a request to widen it is declined. To run it unsandboxed, set [claude_sandbox] mode = \"off\" in Commandem's global policy.toml."
+	if s.Note != "" {
+		text += " " + s.Note + "."
+	}
+	return text
+}
+
+const codexWidenDeclined = "Codex asked to widen its sandbox (network or a folder outside the project); declined because Full keeps the sandbox. To allow it, set [claude_sandbox] mode = \"off\" in Commandem's global policy.toml."

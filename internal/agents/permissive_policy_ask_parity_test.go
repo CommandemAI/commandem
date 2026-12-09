@@ -151,14 +151,14 @@ func TestPermissivePolicyParityProviderChild(t *testing.T) {
 			case "thread/start", "thread/resume":
 				var p struct{ ApprovalPolicy, Sandbox, ApprovalsReviewer string }
 				_ = json.Unmarshal(m.Params, &p)
-				if p.ApprovalPolicy != "untrusted" || p.Sandbox != "danger-full-access" || p.ApprovalsReviewer != "user" {
+				if p.ApprovalPolicy != "untrusted" || p.Sandbox != "workspace-write" || p.ApprovalsReviewer != "user" {
 					os.Exit(23)
 				}
 				response(map[string]any{"thread": map[string]string{"id": "parity-thread"}})
 			case "turn/start":
 				var p struct{ SandboxPolicy struct{ Type string } }
 				_ = json.Unmarshal(m.Params, &p)
-				if p.SandboxPolicy.Type != "dangerFullAccess" {
+				if p.SandboxPolicy.Type != "workspaceWrite" {
 					os.Exit(24)
 				}
 				response(map[string]any{"turn": map[string]string{"id": "turn"}})
@@ -722,14 +722,14 @@ func TestPermissiveFamilyPolicyProviderChild(t *testing.T) {
 			case "thread/start", "thread/resume":
 				var p struct{ ApprovalPolicy, Sandbox, ApprovalsReviewer string }
 				_ = json.Unmarshal(m.Params, &p)
-				if p.ApprovalPolicy != "untrusted" || p.Sandbox != "danger-full-access" || p.ApprovalsReviewer != "user" {
+				if p.ApprovalPolicy != "untrusted" || p.Sandbox != "workspace-write" || p.ApprovalsReviewer != "user" {
 					os.Exit(23)
 				}
 				response(map[string]any{"thread": map[string]string{"id": "parity-thread"}})
 			case "turn/start":
 				var p struct{ SandboxPolicy struct{ Type string } }
 				_ = json.Unmarshal(m.Params, &p)
-				if p.SandboxPolicy.Type != "dangerFullAccess" {
+				if p.SandboxPolicy.Type != "workspaceWrite" {
 					os.Exit(24)
 				}
 				response(map[string]any{"turn": map[string]string{"id": "turn"}})

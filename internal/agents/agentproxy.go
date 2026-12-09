@@ -1144,7 +1144,7 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 			return resumeID, nil
 		}
 	}
-	if agent.Name() == "codex" && CodexApprovalEnabled(opts) {
+	if agent.Name() == "codex" && codexWatchedTransport(opts) {
 		return runCodexApprovalTurn(ctx, opts, resumeID, text, emit, codexImages...)
 	}
 	if agent.Name() == "gemini" && GeminiApprovalEnabled(opts) {
@@ -1199,6 +1199,21 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 		codexPersona = PersonaDeliveryFor("codex", personaRouteFor("codex", opts, resumeID), opts.Persona)
 		if codexPersona.Refusal != "" {
 			return "", errors.New(codexPersona.Refusal)
+		}
+	}
+	if agent.Name() == "codex" && mode == "bypassPermissions" {
+		lift, lifted := codexSandboxLift(opts.WorkingDir, opts.Unattended)
+		// Keyed on the conversation (once per chat), not resumeID: a first
+		// turn has no thread id yet, and an empty key shared by every chat
+		// would silence each later new thread.
+		key := opts.approvalConversation
+		if key == "" {
+			key = resumeID
+		}
+		// No key at all (a headless first turn): always disclose rather
+		// than let one empty key silence every later thread.
+		if key == "" || codexSandboxDisclosed(opts.WorkingDir, "exec\x00"+key, lifted) {
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: codexSandboxNotice(lifted, lift)})
 		}
 	}
 	var cmd *exec.Cmd
@@ -1740,12 +1755,19 @@ func codexExtraWritableRoots() []string {
 	return out
 }
 
-func codexSandbox(mode string) string {
+// codexSandbox maps a mode to the exec transport's sandbox. Bypass reaches
+// danger-full-access only with the owner's explicit lift (owner decision
+// 2026-12-05); without it bypass keeps workspace-write. The caller has
+// already capped an unattended bypass (capUnattendedMode).
+func codexSandbox(mode, workingDir string) string {
 	switch mode {
 	case "plan":
 		return "read-only"
 	case "bypassPermissions":
-		return "danger-full-access"
+		if _, lifted := codexSandboxLift(workingDir, false); lifted {
+			return "danger-full-access"
+		}
+		return "workspace-write"
 	default:
 		return "workspace-write"
 	}
@@ -1768,9 +1790,9 @@ func (codexAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mod
 	var args []string
 	if resumeID == "" {
 		// First turns accept the dedicated sandbox option.
-		args = []string{"exec", "--json", "-s", codexSandbox(mode), "--skip-git-repo-check",
+		args = []string{"exec", "--json", "-s", codexSandbox(mode, workingDir), "--skip-git-repo-check",
 			"-c", "model_reasoning_summary=detailed"}
-		if codexSandbox(mode) == "workspace-write" {
+		if codexSandbox(mode, workingDir) == "workspace-write" {
 			worktree.MarkConfined(workingDir) // capture git runs in the same kind of profile
 			args = append(args, codexSandboxExclusionArgs()...)
 			args = append(args, codexWritableRootsArg(workingDir)...)
@@ -1788,9 +1810,9 @@ func (codexAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mod
 	} else {
 		// Resume has no -s flag. Carry the current policy through its supported
 		// config override, so reopening a thread cannot inherit an older mode.
-		args = []string{"exec", "resume", "--json", "-c", "sandbox_mode=" + codexSandbox(mode),
+		args = []string{"exec", "resume", "--json", "-c", "sandbox_mode=" + codexSandbox(mode, workingDir),
 			"-c", "model_reasoning_summary=detailed"}
-		if codexSandbox(mode) == "workspace-write" {
+		if codexSandbox(mode, workingDir) == "workspace-write" {
 			worktree.MarkConfined(workingDir) // capture git runs in the same kind of profile
 			args = append(args, codexSandboxExclusionArgs()...)
 			args = append(args, codexWritableRootsArg(workingDir)...)

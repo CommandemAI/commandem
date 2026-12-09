@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/CommandemAI/commandem/internal/agentpolicy"
 	"github.com/CommandemAI/commandem/internal/policy"
 )
 
@@ -18,11 +19,14 @@ import (
 // CodexApprovalEnabled now does (not done here; gemini has no ActiveSteering
 // capability on either transport, so this fix's trigger -- Mission 753/663's
 // codex steering gap -- does not apply to it; left as a known, recorded gap).
-func codexGuardedAllows(opts ChatOpts, tool, command string, actions []policy.GrantAction, expanded bool) bool {
-	return codexGuardedAllowsWithPolicy(policy.EffectiveFor(opts.WorkingDir), opts, tool, command, actions, expanded)
+func codexGuardedAllows(opts ChatOpts, tool, command string, actions []policy.GrantAction, expanded bool, paths ...string) bool {
+	return codexGuardedAllowsWithPolicy(policy.EffectiveFor(opts.WorkingDir), opts, tool, command, actions, expanded, paths...)
 }
 
-func codexGuardedAllowsWithPolicy(eff policy.Effective, opts ChatOpts, tool, command string, actions []policy.GrantAction, expanded bool) bool {
+// paths are a file-change request's target paths (absolute or relative to
+// the project), checked by the named protected classifier one by one: an
+// outside-project path yields no GrantAction, so actions alone cannot carry it.
+func codexGuardedAllowsWithPolicy(eff policy.Effective, opts ChatOpts, tool, command string, actions []policy.GrantAction, expanded bool, paths ...string) bool {
 	// fullAuto mirrors localtools.go's identical AutonomyFull fast path:
 	// "Everything auto-approves, including the hard floor... No gate is
 	// installed" (autonomy.go). Added 2026-10-13 alongside CodexApprovalEnabled
@@ -62,14 +66,25 @@ func codexGuardedAllowsWithPolicy(eff policy.Effective, opts ChatOpts, tool, com
 		if _, unlifted := sharedUnliftedFloorMatch(eff, tool, command); unlifted {
 			return false
 		}
-		// expanded (native sandbox root/env/network amendments) is included on
-		// purpose: Full's own promise is "everything", and the unwatched exec
-		// transport's danger-full-access sandbox already grants this class of
-		// access unconditionally, so gating it only here would be a NEW,
-		// narrower restriction Full never had before. An explicit policy
-		// "ask" rule or an explicit "deny" (checked above) still wins -- Full
-		// auto-approves the GATE's own decisions, it does not override the
-		// user's own standing rules.
+		// The named protected entries Claude Full consults (namedStopFor,
+		// 66a4569ae), for the command and for every file-change path. Outside
+		// Ask mode a Disclose hit runs and the caller shows it
+		// (codexBuiltinDisclosed); any other hit (~/.ssh, posture files,
+		// going public) still stops. Before this, Codex Full never ran the
+		// named classifier at all (Mission m-6b207f98, parity gap 8).
+		if note := codexNamedStop(eff, opts, tool, command, paths); note != "" {
+			return false
+		}
+		// expanded (native sandbox root/env/network amendments) is accepted
+		// only while the owner's explicit lift is on (owner decision
+		// 2026-12-05: Full keeps the sandbox). The watched handler declines a
+		// sandboxed Full widening before this is reached (no card, owner
+		// 2026-12-09); returning false here is the second fence. An explicit policy "ask" or
+		// "deny" rule (checked above) still wins either way.
+		if expanded {
+			_, lifted := codexSandboxLift(opts.WorkingDir, opts.Unattended)
+			return lifted
+		}
 		return true
 	}
 	if expanded {
@@ -123,4 +138,48 @@ func codexGuardedAllowsWithPolicy(eff policy.Effective, opts ChatOpts, tool, com
 // unreachable for those two request shapes).
 func codexFullAuto(opts ChatOpts) bool {
 	return opts.Mode == "bypassPermissions" && opts.Autonomy == AutonomyFull
+}
+
+// codexNamedTargets lists the (filePath, command) pairs the named protected
+// classifier checks for one Codex request: the command, and each file path.
+func codexNamedTargets(opts ChatOpts, command string, paths []string) [][2]string {
+	var out [][2]string
+	if command != "" {
+		out = append(out, [2]string{"", command})
+	}
+	for _, p := range paths {
+		if p == "" {
+			continue
+		}
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(opts.WorkingDir, p)
+		}
+		out = append(out, [2]string{filepath.Clean(p), ""})
+	}
+	return out
+}
+
+func codexNamedStop(eff policy.Effective, opts ChatOpts, tool, command string, paths []string) string {
+	for _, t := range codexNamedTargets(opts, command, paths) {
+		if note, _ := namedStopFor(eff, opts.WorkingDir, tool, t[0], t[1], false, false); note != "" {
+			return note
+		}
+	}
+	return ""
+}
+
+// codexBuiltinDisclosed returns the built-in Disclose hits a Codex Full accept
+// ran past without a card, so the caller can log and show them the way the
+// Claude gate's discloseBuiltin does (owner rule 2026-12-09: prompt only in
+// Ask mode or when a rule the user set trips).
+func codexBuiltinDisclosed(eff policy.Effective, opts ChatOpts, tool, command string, paths []string) []agentpolicy.Hit {
+	if !codexFullAuto(opts) {
+		return nil
+	}
+	var out []agentpolicy.Hit
+	for _, t := range codexNamedTargets(opts, command, paths) {
+		_, disclosed := namedStopFor(eff, opts.WorkingDir, tool, t[0], t[1], false, false)
+		out = append(out, disclosed...)
+	}
+	return out
 }

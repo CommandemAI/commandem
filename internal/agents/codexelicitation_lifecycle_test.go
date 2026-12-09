@@ -64,7 +64,7 @@ func TestCodexMCPElicitationUnsupportedRequestsStayVisible(t *testing.T) {
 						decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: "cancel"}
 					}
 				}
-				if e.Event == "notice" {
+				if e.Event == "notice" && !isCodexSandboxDisclosure(e.Text) {
 					notices++
 				}
 				if e.Event == "message" {
