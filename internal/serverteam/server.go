@@ -1011,14 +1011,24 @@ func (s *Server) readAudit(w http.ResponseWriter, r *http.Request) {
 // tunnel's loopback address, so per-address limits are shared by everyone.
 // It returns "" when there is nothing to warn about.
 func LoopbackListenWarning(listen string, behindProxy bool) string {
-	host, _, err := net.SplitHostPort(listen)
-	if behindProxy || err != nil {
-		return ""
-	}
-	addr, err := netip.ParseAddr(host)
-	if host != "localhost" && (err != nil || !addr.Unmap().IsLoopback()) {
+	if behindProxy || !LoopbackListen(listen) {
 		return ""
 	}
 	return "commandem-server: warning: listening only on loopback (" + listen + ") without --behind-proxy. " +
 		"Behind a local tunnel? Set --behind-proxy with --proxy-ip-header CF-Connecting-IP, or every per-address limit is shared by everyone."
+}
+
+// LoopbackListen reports whether a --listen address binds loopback only
+// ("localhost" or a loopback IP). An empty host (":8080"), a wildcard or a
+// host name other than localhost is not loopback.
+func LoopbackListen(listen string) bool {
+	host, _, err := net.SplitHostPort(listen)
+	if err != nil {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	addr, err := netip.ParseAddr(host)
+	return err == nil && addr.Unmap().IsLoopback()
 }
