@@ -922,6 +922,8 @@ func TestMuseDisclosesMutatingToolWithoutApproval(t *testing.T) {
 	}{
 		{"unasked-write", "write_file"},
 		{"unasked-shell", "shell"},
+		{"unasked-edit", "apply_patch"},
+		{"unasked-noname", "an unnamed tool"},
 	} {
 		t.Run(tc.tool, func(t *testing.T) {
 			r := runMuseFixture(t, museRunSpec{scenario: tc.scenario})
@@ -971,5 +973,20 @@ func TestMuseNotificationWithChoicesCardsTheWrite(t *testing.T) {
 	}
 	if strings.Contains(r.notices(), "without asking Commandem") {
 		t.Fatalf("a carded write must not be reported as unasked: %q", r.notices())
+	}
+}
+
+// KI-035: in Ask mode Muse can settle a write inside the workspace by its own
+// rules and never send approval/requested, so no card is possible. The spawn
+// must say so, once, and plan (writes disabled) must not.
+func TestMuseAskDisclosesUncardedWritesAtSpawn(t *testing.T) {
+	const want = "Meta Muse can approve file writes inside the project by its own rules in Ask mode"
+	ask := runMuseFixture(t, museRunSpec{scenario: "unasked-read"})
+	if ask.err != nil || strings.Count(ask.notices(), want) != 1 {
+		t.Fatalf("Ask spawn disclosure: err=%v want one %q in %q", ask.err, want, ask.notices())
+	}
+	plan := runMuseFixture(t, museRunSpec{scenario: "unasked-read", opts: func(o *ChatOpts) { o.Mode = "plan" }})
+	if plan.err != nil || strings.Contains(plan.notices(), want) {
+		t.Fatalf("plan must not carry the Ask disclosure: err=%v notices=%q", plan.err, plan.notices())
 	}
 }
