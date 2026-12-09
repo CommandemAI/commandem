@@ -3,8 +3,10 @@ package agents
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/CommandemAI/commandem/internal/restartbrief"
+	"github.com/CommandemAI/commandem/internal/squadron"
 )
 
 func TestRestartActionFirstCompactionStillCompacts(t *testing.T) {
@@ -71,7 +73,7 @@ func TestPlantedOwnerDecisionAppearsInTheRestartBrief(t *testing.T) {
 		t.Fatal("the planted owner decision must appear in the restart brief")
 	}
 	dropper := func(in restartbrief.Input) string {
-		in.OwnerMessages = nil
+		in.Turns = nil
 		return restartbrief.Build(in)
 	}
 	if plantedDecisionSurvives(dropper) {
@@ -79,20 +81,91 @@ func TestPlantedOwnerDecisionAppearsInTheRestartBrief(t *testing.T) {
 	}
 }
 
-func TestRestartBriefHasNoOwnerTextBeyondTheLastFive(t *testing.T) {
+func TestRestartBriefHasNoOwnerTextBeyondTheLastThree(t *testing.T) {
 	var tail []tailMsg
 	for _, s := range []string{"u1", "u2", "u3", "u4", "u5", "u6", "u7"} {
 		tail = append(tail, tailMsg{role: "user", text: s})
 	}
 	out := restartBriefBuilder(gatherRestartInput(ChatOpts{Project: "p"}, tail, restartSources{}))
-	if strings.Contains(out, `"u1"`) || strings.Contains(out, `"u2"`) || !strings.Contains(out, `"u7"`) || !strings.Contains(out, `"u3"`) {
-		t.Fatalf("only the last five owner messages:\n%s", out)
+	if strings.Contains(out, "\nu4\n") || strings.Contains(out, "\nu1\n") || !strings.Contains(out, "\nu7\n") || !strings.Contains(out, "\nu5\n") {
+		t.Fatalf("only the last three owner turns:\n%s", out)
 	}
 }
 
-func TestRestartInputForAPrivateLaneCarriesNoOwnerTextOrPath(t *testing.T) {
-	in := gatherRestartInput(ChatOpts{Project: "p", Incognito: true}, []tailMsg{{role: "user", text: "secret"}}, restartSources{})
-	if len(in.OwnerMessages) != 0 || in.HandoffPath != "" {
+func TestRestartInputCarriesAssistantTurnsAndTheProject(t *testing.T) {
+	tail := []tailMsg{{role: "user", text: "ask"}, {role: "assistant", text: "reply"}, {role: "system", text: "noise"}}
+	in := gatherRestartInput(ChatOpts{Project: "Commandem"}, tail, restartSources{})
+	if in.Project != "Commandem" || len(in.Turns) != 2 || in.Turns[1].Role != "assistant" {
+		t.Fatalf("turns and project: %+v", in)
+	}
+}
+
+func TestRestartInputUsesTheInFlightSquadronAndLandingSources(t *testing.T) {
+	src := restartSources{
+		InFlight: func() []restartbrief.Flight {
+			return []restartbrief.Flight{{Kind: "background task", Label: "SOAK RUN"}}
+		},
+		Squadron: func() []restartbrief.Member {
+			return []restartbrief.Member{{Name: "Brief Builder", Task: "SQUAD TASK"}}
+		},
+		Landings: func() []string { return []string{"abc1234 fix: LANDED"} },
+	}
+	out := restartBriefBuilder(gatherRestartInput(ChatOpts{Project: "p"}, nil, src))
+	for _, want := range []string{"SOAK RUN", "SQUAD TASK", "abc1234 fix: LANDED"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("brief missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestParseInFlightKeepsOnlyBackgroundWorkWithoutACompletionNotice(t *testing.T) {
+	jsonl := `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_A","name":"Bash","input":{"command":"make build","description":"build app","run_in_background":true}}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_B","name":"Bash","input":{"command":"make soak-vm","description":"soak","run_in_background":true}}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_C","name":"Bash","input":{"command":"ls"}}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_D","name":"Agent","input":{"prompt":"audit the lanes","description":"lane audit","run_in_background":true}}]}}
+{"type":"user","message":{"content":"<task-notification>\n<task-id>x</task-id>\n<tool-use-id>toolu_A</tool-use-id>\n<status>completed</status>\n</task-notification>"}}
+not json at all run_in_background
+`
+	got := ParseInFlight([]byte(jsonl))
+	if len(got) != 2 || got[0].Label != "soak" || got[1].Kind != "background agent" || got[1].Label != "lane audit" {
+		t.Fatalf("in flight: %+v", got)
+	}
+}
+
+func TestTranscriptPathEncodesTheWorkingDirAndRefusesTraversal(t *testing.T) {
+	if got := transcriptPath("/h/.claude", "/Users/a/Code/X", "s1"); got != "/h/.claude/projects/-Users-a-Code-X/s1.jsonl" {
+		t.Fatalf("path: %q", got)
+	}
+	if transcriptPath("/h", "/w", "../x") != "" || transcriptPath("/h", "/w", "") != "" {
+		t.Fatal("a bad session id yields no path")
+	}
+}
+
+func TestOpenSquadronMembersListsLiveMembersOfThisProjectOnly(t *testing.T) {
+	now := time.Now()
+	open := squadron.New("job", "P", now)
+	open.Members = []squadron.Member{{ID: "a", Role: "Brief Builder", Agent: "claude", Task: "dedupe", Status: squadron.StatusRunning}, {ID: "b", Status: squadron.StatusDone}}
+	closed := squadron.New("old", "P", now)
+	closed.ClosedAt = &now
+	closed.Members = []squadron.Member{{ID: "c", Status: squadron.StatusRunning}}
+	other := squadron.New("x", "Q", now)
+	other.Members = []squadron.Member{{ID: "d", Status: squadron.StatusRunning}}
+	got := openSquadronMembers([]*squadron.Squadron{open, closed, other}, "P")
+	if len(got) != 1 || got[0].Name != "Brief Builder (claude)" || got[0].Task != "dedupe" {
+		t.Fatalf("members: %+v", got)
+	}
+}
+
+func TestRecentLandingsKeepsTheFirstNNonEmptyLines(t *testing.T) {
+	got := recentLandings("a1 one\n\nb2 two\nc3 three\n", 2)
+	if len(got) != 2 || got[0] != "a1 one" || got[1] != "b2 two" {
+		t.Fatalf("landings: %v", got)
+	}
+}
+
+func TestRestartInputForAPrivateLaneCarriesNoTurnTextOrPath(t *testing.T) {
+	in := gatherRestartInput(ChatOpts{Project: "p", Incognito: true}, []tailMsg{{role: "user", text: "secret"}, {role: "assistant", text: "secret"}}, restartSources{})
+	if len(in.Turns) != 0 || in.HandoffPath != "" {
 		t.Fatalf("a private lane restarts empty: %+v", in)
 	}
 }

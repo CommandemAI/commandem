@@ -2697,7 +2697,7 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 		}
 		session, _ := handoffSession.Load().(string)
 		kind, restartEv := restartAction(d, pending.Load(), session, func() string {
-			return restartBriefBuilder(gatherRestartInput(opts, tail.snapshot(), defaultRestartSources(opts)))
+			return restartBriefBuilder(gatherRestartInput(opts, tail.snapshot(), defaultRestartSourcesFor(opts, session)))
 		})
 		switch kind {
 		case "restart":
