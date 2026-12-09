@@ -1797,6 +1797,10 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 		c.Env = append(claudebin.CleanEnvAt(opts.AgentHome), tierEnv...) // strip nested-session markers and select account
 		if launcherConfined {
 			c.Env = withEnvVar(c.Env, "TMPDIR", profile.temp)
+			// zsh writes here-document temp files under TMPPREFIX (default
+			// /tmp/zsh), ignoring TMPDIR, so heredocs failed with EPERM in a
+			// confined chat (Mission m-f3cedb8a).
+			c.Env = withEnvVar(c.Env, "TMPPREFIX", claudeChatTmpPrefix(profile.temp))
 			if profile.proxyAddr != "" {
 				px := "http://commandem:" + profile.proxyCred + "@" + profile.proxyAddr
 				for _, key := range []string{"HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "https_proxy", "http_proxy", "all_proxy"} {

@@ -19,6 +19,20 @@ var personalDirs = []string{".ssh", ".gnupg", ".aws", ".config/gh", ".netrc", "L
 // EvalSymlinks. A root that is, contains, or sits inside a personal directory
 // (~/.ssh and the like) or the home itself is refused.
 func CoordinatorLaneRoots(home, gitCommon string) (roots, allows []string, err error) {
+	return laneRoots(home, gitCommon, []string{filepath.Join(home, "Code", "worktrees")})
+}
+
+// PrimaryCheckoutRoots returns the landing roots for a Claude chat whose
+// workspace is a registered project's primary checkout (Mission m-f3cedb8a):
+// the repository's git common dir, that repository's own linked worktrees
+// (from `git worktree list`, never the whole ~/Code/worktrees), the SwiftPM
+// and Go caches, and the /tmp/claude-* allow. The personal-path and home
+// refusals of CoordinatorLaneRoots apply to every root.
+func PrimaryCheckoutRoots(home, gitCommon string, worktrees []string) (roots, allows []string, err error) {
+	return laneRoots(home, gitCommon, worktrees)
+}
+
+func laneRoots(home, gitCommon string, worktrees []string) (roots, allows []string, err error) {
 	home, err = filepath.EvalSymlinks(home)
 	if err != nil {
 		return nil, nil, fmt.Errorf("resolve home: %w", err)
@@ -74,11 +88,15 @@ func CoordinatorLaneRoots(home, gitCommon string) (roots, allows []string, err e
 	if goMod == "" {
 		goMod = filepath.Join(home, "go", "pkg", "mod")
 	}
+	for _, w := range worktrees {
+		if err := add(w, false); err != nil {
+			return nil, nil, err
+		}
+	}
 	for _, c := range []struct {
 		path   string
 		create bool
 	}{
-		{filepath.Join(home, "Code", "worktrees"), false},
 		{gitCommon, false},
 		{filepath.Join(home, "Library", "org.swift.swiftpm"), true},
 		{filepath.Join(home, "Library", "Caches", "org.swift.swiftpm"), true},
