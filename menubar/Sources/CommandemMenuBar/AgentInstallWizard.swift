@@ -25,9 +25,11 @@ enum AgentInstallWire {
         let expectedLocation: String?
         let installSource: String?
         let signInCommand: String?
+        /// A tool the install needs and the machine lacks ("npm"); additive.
+        var prerequisite: String? = nil
 
         enum CodingKeys: String, CodingKey {
-            case id, label, support, installed, binary, version
+            case id, label, support, installed, binary, version, prerequisite
             case supportNote = "support_note", docsURL = "docs_url"
             case installMethod = "install_method", onPath = "on_path"
             case versionState = "version_state", accountState = "account_state"

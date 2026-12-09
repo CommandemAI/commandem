@@ -10741,11 +10741,17 @@ enum Snapshot {
             ("fresh", .fresh), ("waiting-for-cli", .fresh), ("installing", .installing("Codex")),
             ("failed", .failed("Codex", "npm reported EACCES. Check access to ~/.local.")),
             ("awaiting-sign-in", .awaitingSignIn("Codex")), ("verified", .complete),
+            ("needs-node", .prerequisite("npm")),
+        ]
+        let mixedStates: [FirstRunAgentSetupCard.RowState] = [
+            .init(label: "Claude", kind: .installed), .init(label: "Codex", kind: .failed),
+            .init(label: "Antigravity", kind: .waiting), .init(label: "Gemini", kind: .skipped),
         ]
         for (name, phase) in firstRunCases {
-            shot("86a-first-run-\(name)", into: dir, size: CGSize(width: 540, height: phase == .fresh ? 340 : 280)) {
+            shot("86a-first-run-\(name)", into: dir, size: CGSize(width: 540, height: phase == .fresh ? 340 : 300)) {
                 OverviewAppearanceBoundary(appearanceOverride: nil) {
                     FirstRunAgentSetupCard(commandemPath: nil, previewPhase: phase,
+                                           previewRowStates: phase == .fresh ? [] : mixedStates,
                                            previewWaitingForPath: name == "waiting-for-cli", addProject: {})
                         .padding(Space.md)
                 }
