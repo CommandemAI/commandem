@@ -423,7 +423,10 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	if p.ToolName == "Bash" {
 		screen := fullAutoScreen(eff, cmd)
 		if agyMayReachProtected(cmd, shell.Uncertain) || screen != "" || namesProtectedPath(cmd) && classifierBlind(cmd) {
-			if g.mode == "bypassPermissions" && screen != "floor" && !floorSuspect(cmd) && (namesProtectedPath(cmd) || screen == "protected") {
+			// The owner's own Ask rule keeps its card in Full; a built-in
+			// heuristic alone never cards but must not preempt a user rule.
+			_, userAsk := policyAskMatch(eff, p.ToolName, cmd)
+			if g.mode == "bypassPermissions" && !userAsk && screen != "floor" && !floorSuspect(cmd) && (namesProtectedPath(cmd) || screen == "protected") {
 				// Full never cards a protected NAME match (owner rule
 				// 2026-12-09): resolve the real targets. A hit is denied with
 				// a reason; no hit runs as an ordinary Full call, disclosed
