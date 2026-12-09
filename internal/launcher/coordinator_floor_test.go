@@ -58,3 +58,34 @@ func TestCoordinatorFloorRoots(t *testing.T) {
 		t.Error("git common dir under ~/.ssh was accepted")
 	}
 }
+
+// Mission m-f3cedb8a: a primary-checkout floor gets the repository's own
+// worktrees, never the whole ~/Code/worktrees, and refuses a root in ~/.ssh.
+func TestPrimaryCheckoutFloorRoots(t *testing.T) {
+	real, _ := filepath.EvalSymlinks(t.TempDir())
+	home := filepath.Join(real, "home")
+	for _, d := range []string{".ssh", "Code/worktrees/proj-a", "Code/worktrees/other-1", "Code/proj/.git"} {
+		if err := os.MkdirAll(filepath.Join(home, d), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("GOCACHE", "")
+	t.Setenv("GOMODCACHE", "")
+	f := &Floor{}
+	if err := f.AddPrimaryCheckoutRoots(home, filepath.Join(home, "Code/proj/.git"), []string{filepath.Join(home, "Code/worktrees/proj-a")}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Code/worktrees/proj-a", "Code/proj/.git"} {
+		if !slices.Contains(f.Roots, filepath.Join(home, want)) {
+			t.Errorf("roots %v missing %s", f.Roots, want)
+		}
+	}
+	for _, r := range f.Roots {
+		if r == filepath.Join(home, "Code/worktrees") || r == filepath.Join(home, "Code/worktrees/other-1") {
+			t.Errorf("primary floor granted %s", r)
+		}
+	}
+	if err := (&Floor{}).AddPrimaryCheckoutRoots(home, "", []string{filepath.Join(home, ".ssh")}); err == nil {
+		t.Error("worktree under ~/.ssh was accepted")
+	}
+}

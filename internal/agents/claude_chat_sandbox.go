@@ -12,11 +12,13 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/CommandemAI/commandem/internal/contract"
 	"github.com/CommandemAI/commandem/internal/egressproxy"
 	"github.com/CommandemAI/commandem/internal/policy"
 	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/safegit"
 	"github.com/CommandemAI/commandem/internal/sandbox"
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -44,6 +46,8 @@ type claudeChatSandbox struct {
 	patterns []string
 	// allows are regex write allows (coordinator lanes: /tmp/claude-* cwd files).
 	allows []string
+	// widened discloses primary-checkout landing roots at spawn.
+	widened string
 	// notes are extra facts for the spawn notice (cache fallbacks).
 	notes []string
 	// network is the pinned owner setting ("off", "allowlist", "open");
@@ -248,6 +252,14 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 				cleanup()
 				return ctx, nil, err
 			}
+		} else if common, ok := registeredPrimaryCheckout(workspace); ok {
+			// Mission m-f3cedb8a: a chat in a registered project's primary
+			// checkout lands its lanes' work whatever its lane role, so it
+			// gets that repository's own worktrees, not every lane folder.
+			if err := prepared.addPrimaryCheckoutRoots(workspace, common, home); err != nil {
+				cleanup()
+				return ctx, nil, err
+			}
 		}
 	}
 	prepared.addRenameGuards()
@@ -318,6 +330,76 @@ func (p *claudeChatSandbox) addCoordinatorRoots(workspace, home string) error {
 			}
 		}
 	}
+	return nil
+}
+
+// claudeChatTmpPrefix is the zsh here-document prefix inside the chat's
+// writable scratch; zsh's default /tmp/zsh sits outside the floor.
+func claudeChatTmpPrefix(temp string) string { return filepath.Join(temp, "zsh") }
+
+// registeredPrimaryCheckout reports whether workspace (canonical) is the
+// primary checkout of a registered project, not a linked worktree, and
+// returns its git common dir.
+func registeredPrimaryCheckout(workspace string) (string, bool) {
+	if _, _, linked := linkedWorktree(workspace); linked {
+		return "", false
+	}
+	common := filepath.Join(workspace, ".git")
+	if info, err := os.Lstat(common); err != nil || !info.IsDir() {
+		return "", false
+	}
+	projects, err := registry.Load()
+	if err != nil {
+		return "", false
+	}
+	for _, p := range projects {
+		if p.WorkingDir == "" {
+			continue
+		}
+		if dir, err := filepath.EvalSymlinks(p.WorkingDir); err == nil && dir == workspace {
+			return common, true
+		}
+	}
+	return "", false
+}
+
+// repoLinkedWorktrees lists the repository's own linked worktrees (every
+// `git worktree list` entry after the primary).
+func repoLinkedWorktrees(workspace string) []string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := safegit.CommandWithoutInheritedGitEnv(ctx, workspace, "worktree", "list", "--porcelain").Output()
+	if err != nil {
+		return nil
+	}
+	var trees []string
+	for _, line := range strings.Split(string(out), "\n") {
+		if path, ok := strings.CutPrefix(line, "worktree "); ok {
+			trees = append(trees, path)
+		}
+	}
+	if len(trees) > 0 {
+		trees = trees[1:]
+	}
+	return trees
+}
+
+// addPrimaryCheckoutRoots widens a primary-checkout chat's floor with the
+// landing roots from sandbox.PrimaryCheckoutRoots and discloses them. The
+// common dir's hooks and config stay protected.
+func (p *claudeChatSandbox) addPrimaryCheckoutRoots(workspace, common, home string) error {
+	roots, allows, err := sandbox.PrimaryCheckoutRoots(home, common, repoLinkedWorktrees(workspace))
+	if err != nil {
+		return fmt.Errorf("primary checkout floor: %w", err)
+	}
+	p.roots = append(p.roots, roots...)
+	p.allows = append(p.allows, allows...)
+	if rc, err := filepath.EvalSymlinks(common); err == nil {
+		for _, name := range []string{"hooks", "config", "config.lock"} {
+			p.protected = append(p.protected, filepath.Join(rc, name))
+		}
+	}
+	p.widened = fmt.Sprintf("Primary checkout landing roots: %d (git common dir, this repository's worktrees, SwiftPM and Go caches, /tmp/claude-*).", len(roots))
 	return nil
 }
 
@@ -581,6 +663,9 @@ func claudeSandboxSpawnNotices(ctx context.Context, opts ChatOpts, gateLive bool
 		text = disclosure.Notice() + " " + claudeChatNetworkNotice(launcher) + " " + claudeChatScopeNotice(launcher)
 		if len(launcher.notes) > 0 {
 			text += " Go caches: " + strings.Join(launcher.notes, "; ") + "."
+		}
+		if launcher.widened != "" {
+			text += " " + launcher.widened
 		}
 	}
 	return append(notices, text)
