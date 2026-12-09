@@ -188,6 +188,7 @@ commandem model --stress [<name>] [--json] # local model stress battery for the 
 commandem setup --json --only agents # read-only registered agent accounts; bounded free status, no cache or setup writes
 commandem setup cli --install|--uninstall|--status [--json] # link the app's embedded CLI onto PATH (user-writable dir, no root; never overwrites your own binary)
 commandem setup --json --only gh # opt-in content-free GitHub status; no Commandem setup/cache writes
+commandem setup --json --only signing # opt-in count of valid code-signing identities (security find-identity); never names one
 commandem setup --check --only codex # agent-only readiness; unknown needs attention; other kinds not checked
 commandem reminders --include-owned --json # include project-agent reminders; default rows remain snoozes/focus
 commandem reminders Project --add TEXT --owner SLUG --at RFC3339 # one-shot; delivery requires notify or daemon --notify
