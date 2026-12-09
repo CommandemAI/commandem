@@ -13,7 +13,6 @@ import (
 	"github.com/CommandemAI/commandem/internal/log"
 	"github.com/CommandemAI/commandem/internal/reseed"
 	"github.com/CommandemAI/commandem/internal/sources/claude"
-	"github.com/CommandemAI/commandem/internal/sources/codex"
 	"github.com/CommandemAI/commandem/internal/sources/gemini"
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -217,30 +216,26 @@ func summaryPlan(opts *ChatOpts, src claude.SessionLocation, from, id string, ms
 	return p
 }
 
-// planProviderAccountResume is the non-Claude counterpart. Codex and Gemini keep
-// each account's transcripts in that account's own home and expose no verified
-// way to resume a copy, so the session is NOT copied: the chat starts fresh with
-// the titles-only fresh-chat seed (no transcript text crosses a provider) and the
-// notice says so. It applies only when the active account cannot see the id but a
-// sibling account can.
+// planProviderAccountResume preserves the verified local Codex thread across
+// account switches. Gemini retains its fresh-start fallback when a sibling
+// account is the only verified owner.
 func planProviderAccountResume(provider string, opts *ChatOpts) carryPlan {
 	if opts.ResumeID == "" || opts.ResumeID == ResumeLatest || (provider != "codex" && provider != "gemini") {
 		return carryPlan{}
 	}
+	profiles, err := agentaccount.StorageProfiles(provider)
+	if err != nil {
+		return carryPlan{}
+	}
+	if provider == "codex" {
+		return planCodexAccountResume(opts, profiles, loadCarryConfig(), os.Getenv("COMMANDEM_CODEX_CARRY_FROM_ACCOUNT"))
+	}
 	dirs := resumeCandidateDirs(opts.WorkingDir)
 	check := func(home string) bool {
-		if provider == "codex" {
-			o, _ := codex.CheckOwnership(home, dirs, opts.ResumeID)
-			return o == codex.OwnershipAllowed
-		}
 		o, _ := gemini.CheckOwnership(home, dirs, opts.ResumeID)
 		return o == gemini.OwnershipAllowed
 	}
 	if check(opts.AgentHome) {
-		return carryPlan{}
-	}
-	profiles, err := agentaccount.StorageProfiles(provider)
-	if err != nil {
 		return carryPlan{}
 	}
 	self := filepath.Clean(opts.AgentHome)
