@@ -1531,7 +1531,7 @@ func squadronSendStopNote(sq *squadron.Squadron, member string) string {
 	if err != nil || current.SchemaVersion > squadron.CurrentSchemaVersion {
 		return "recorded in the squadron only; the current coordinator could not be verified, so it was not delivered"
 	}
-	address, bound, why := squadronLeadAddress(current)
+	address, project, bound, why := squadronLeadRoute(current)
 	if why != "" {
 		return why
 	}
@@ -1540,7 +1540,7 @@ func squadronSendStopNote(sq *squadron.Squadron, member string) string {
 	if err != nil {
 		return "recorded in the squadron only; could not locate commandem to deliver it"
 	}
-	out, err := exec.Command(exe, "announce", "--to", address, "--yes", current.Project, text).CombinedOutput()
+	out, err := exec.Command(exe, "announce", "--to", address, "--yes", project, text).CombinedOutput()
 	if err != nil {
 		return "recorded in the squadron; delivery to the coordinator failed: " + strings.TrimSpace(string(out))
 	}
@@ -1553,6 +1553,13 @@ func squadronSendStopNote(sq *squadron.Squadron, member string) string {
 // squadronLeadAddress resolves a durable key on every delivery. Address
 // attributes from earlier sessions never authorize a destination.
 func squadronLeadAddress(current *squadron.Squadron) (address string, bound bool, why string) {
+	address, _, bound, why = squadronLeadRoute(current)
+	return address, bound, why
+}
+
+// squadronLeadRoute is squadronLeadAddress that also returns the project the
+// lane is registered under, which is what announce checks the address against.
+func squadronLeadRoute(current *squadron.Squadron) (address, project string, bound bool, why string) {
 	bound = current.CoordinatorBinding != nil
 	key := current.VerifiedCoordinatorLaneKey()
 	if !bound {
@@ -1564,13 +1571,19 @@ func squadronLeadAddress(current *squadron.Squadron) (address string, bound bool
 		}
 	}
 	if key == "" {
-		return "", bound, "recorded in the squadron only; the coordinator lane key is unresolved"
+		return "", "", bound, "recorded in the squadron only; the coordinator lane key is unresolved, so it was not delivered"
 	}
 	lane, err := squadronResolveProjectLane(current.Project, key)
 	if err != nil {
-		return "", bound, "recorded in the squadron only; " + err.Error()
+		return "", "", bound, "recorded in the squadron only; " + err.Error() + ", so it was not delivered"
 	}
-	return *lane.Address, true, ""
+	// announce refuses a lane addressed under a project other than its own, and
+	// a workbench lane's project is the workbench, not the squadron's base.
+	project = current.Project
+	if lane.Project != nil && *lane.Project != "" {
+		project = *lane.Project
+	}
+	return *lane.Address, project, bound, ""
 }
 
 // squadronKillTree ends pid and its descendants, leaf first, SIGTERM then

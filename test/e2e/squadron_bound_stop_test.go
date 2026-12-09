@@ -43,6 +43,14 @@ func TestSquadronBoundStopNoteUsesVerifiedCurrentLane(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c := newCLI(t)
 			c.gitRepo("alpha")
+			// The lane's project is a registered workbench of alpha; the
+			// project check resolves it through the registry tag.
+			wbDir := filepath.Join(c.home, "Code", "worktrees", workbench)
+			if err := os.MkdirAll(wbDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			announceLanesBinaryWrite(t, supportPath(c.home, "projects", workbench+".toml"),
+				"name = \""+workbench+"\"\nworking_dir = \""+wbDir+"\"\nforge = \"none\"\ntags = [\"agent-worktree\"]\n")
 			id := squadronNew(t, c, "alpha", "--chat-address", cached)
 			if _, stderr, code := c.run("squadron", "join", "--squadron", id, "--as", "sub", "--in-process"); code != 0 {
 				t.Fatalf("join: %d %s", code, stderr)

@@ -924,7 +924,10 @@ func squadronDeliveryFixture(t *testing.T) (c *cli, env []string, project string
 func TestSquadronStopNoteDeliveredToCoordinatorChatAddress(t *testing.T) {
 	c, env, project := squadronDeliveryFixture(t)
 	const coord = "claude@33333333-3333-4333-8333-333333333333"
-	raw, _ := json.Marshal([]map[string]any{{"pid": 8301, "lstart": "Sun Oct 25 00:00:00 2026", "project": project,
+	// The coordinator's lane is resolved live on every delivery, so its ledger
+	// row names a real process and that process's real start time.
+	coordPID := spawnSleeper(t).Process.Pid
+	raw, _ := json.Marshal([]map[string]any{{"pid": coordPID, "lstart": agents.ProcLstart(coordPID), "project": project,
 		"agent": "claude", "preferenceKey": project + "\x01tab:coord", "address": coord, "state": "idle"}})
 	announceLanesBinaryWrite(t, filepath.Join(c.home, "support", "chat_processes.json"), string(raw))
 
@@ -962,10 +965,14 @@ func TestSquadronStopNoteGoesToSuccessorAfterHandoff(t *testing.T) {
 	c, env, project := squadronDeliveryFixture(t)
 	const creator = "claude@33333333-3333-4333-8333-333333333333"
 	const successor = "claude@44444444-4444-4444-8444-444444444444"
+	// Lanes are resolved live. The creator is this test process, the parent of
+	// every CLI call, so the CLI authenticates as the coordinator that may
+	// enroll another lane by key; the successor is a separate live process.
+	creatorPID, successorPID := os.Getpid(), spawnSleeper(t).Process.Pid
 	raw, err := json.Marshal([]map[string]any{
-		{"pid": 8301, "lstart": "Sun Oct 25 00:00:00 2026", "project": project,
+		{"pid": creatorPID, "lstart": agents.ProcLstart(creatorPID), "project": project,
 			"agent": "claude", "preferenceKey": project + "\x01tab:creator", "address": creator, "state": "idle"},
-		{"pid": 8302, "lstart": "Sun Oct 25 00:00:00 2026", "project": project,
+		{"pid": successorPID, "lstart": agents.ProcLstart(successorPID), "project": project,
 			"agent": "claude", "preferenceKey": project + "\x01tab:successor", "address": successor, "state": "idle"},
 	})
 	if err != nil {
@@ -981,7 +988,7 @@ func TestSquadronStopNoteGoesToSuccessorAfterHandoff(t *testing.T) {
 		return out
 	}
 	id := strings.TrimSpace(run("squadron", "new", project, "--title", "Handoff", "--as", "creator", "--chat-address", creator))
-	run("squadron", "join", "--squadron", id, "--as", "successor", "--chat-address", successor, "--in-process")
+	run("squadron", "join", "--squadron", id, "--as", "successor", "--lane-key", project+"|tab:successor")
 	run("squadron", "join", "--squadron", id, "--as", "sub", "--in-process")
 	run("squadron", "handoff", project, "--squadron", id, "--to", "successor")
 	detail := stopActionDetail(t, run("squadron", "stop", id, "--member", "sub", "--json"), "sub")
@@ -1023,15 +1030,21 @@ func TestSquadronChatAddressFromEnvAndFlagWins(t *testing.T) {
 	if _, e, code := c.runEnv(env, "squadron", "join", "--squadron", id, "--as", "viaenv"); code != 0 {
 		t.Fatalf("join: %d %s", code, e)
 	}
-	if _, e, code := c.runEnv(env, "squadron", "join", "--squadron", id, "--as", "viaflag", "--chat-address", "claude@flag-lane"); code != 0 {
-		t.Fatalf("join: %d %s", code, e)
+	// Since lane keys, a join may not name another lane's address with a bare
+	// flag: only the verified caller's own address, or a --lane-key enrollment
+	// by the verified coordinator, can bind a chat address to a member.
+	if _, e, code := c.runEnv(env, "squadron", "join", "--squadron", id, "--as", "viaflag", "--chat-address", "claude@flag-lane"); code == 0 ||
+		!strings.Contains(e, "joining another chat lane requires --as and --lane-key") {
+		t.Fatalf("a flag naming another lane must be refused with the lane-key message: %d %s", code, e)
 	}
 	sq := squadronShowJSON(t, c, id)
 	if m := squadronMember(t, sq, "viaenv"); m["chat_address"] != "claude@env-lane" {
 		t.Fatalf("env default: %v", m["chat_address"])
 	}
-	if m := squadronMember(t, sq, "viaflag"); m["chat_address"] != "claude@flag-lane" {
-		t.Fatalf("an explicit flag must win over the environment: %v", m["chat_address"])
+	for _, m := range sq["members"].([]any) {
+		if m.(map[string]any)["id"] == "viaflag" {
+			t.Fatalf("a refused join must not record the member: %v", m)
+		}
 	}
 	// A coordinator created from a chat records that chat's address.
 	out, e, code := c.runEnv(env, "squadron", "new", "alpha", "--title", "From a chat", "--as", "boss")
