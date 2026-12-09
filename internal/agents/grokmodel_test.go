@@ -43,9 +43,14 @@ func TestGrokACPModelSelection(t *testing.T) {
 	}
 	cleanup()
 	want := []string{"--sandbox", grokSandboxProfile}
-	for _, name := range []string{"announce", "announce_acks", "announce_named", "squadrons", "slots", "workbench-reservations", "workbenches"} {
+	for _, name := range []string{"announce", "announce_acks", "announce_named", "squadrons", "slots", "workbench-reservations", "workbenches", "roadmap_locks"} {
 		want = append(want, "--add-dir", filepath.Join(state, name))
 	}
+	realHome, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = append(want, "--add-dir", filepath.Join(realHome, "Code", "worktrees"))
 	want = append(want, "agent", "--no-leader", "--model", "grok-4.7", "stdio")
 	if !slices.Equal(cmd.Args[1:], want) {
 		t.Fatalf("args = %q, want %q", cmd.Args[1:], want)

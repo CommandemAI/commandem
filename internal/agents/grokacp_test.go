@@ -460,9 +460,10 @@ func grokQualificationWorkspaceArgv(root string, worktrees bool) string {
 	// the workbench folder (worktrees is kept as a parameter for callers).
 	_ = worktrees
 	args := "--sandbox " + grokSandboxProfile
-	for _, name := range []string{"announce", "announce_acks", "announce_named", "squadrons", "slots", "workbench-reservations", "workbenches"} {
+	for _, name := range []string{"announce", "announce_acks", "announce_named", "squadrons", "slots", "workbench-reservations", "workbenches", "roadmap_locks"} {
 		args += " --add-dir " + filepath.Join(realRoot, "support", name)
 	}
+	args += " --add-dir " + filepath.Join(realRoot, "home", "Code", "worktrees")
 	return args + " agent --no-leader stdio"
 }
 
