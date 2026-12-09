@@ -42,6 +42,13 @@ func antigravityCDPrefix(command string) (path, rest string, ok bool) {
 			return "", "", false
 		}
 	}
+	for _, part := range strings.Split(path, "/") {
+		if part == ".." {
+			// A symlink in the path can redirect what ".." means (the shell
+			// resolves it logically, our stat resolves it physically).
+			return "", "", false
+		}
+	}
 	if path == "" || strings.HasPrefix(path, "-") || strings.ContainsAny(path, "\n\r\x00") {
 		return "", "", false
 	}
@@ -51,7 +58,7 @@ func antigravityCDPrefix(command string) (path, rest string, ok bool) {
 		return "", "", false
 	}
 	rest = strings.TrimSpace(s)
-	if rest == "" || !antigravitySingleSimpleCommand(rest) {
+	if rest == "" || !antigravitySingleSimpleCommand(rest) || antigravityUnquotedGlob(rest) {
 		return "", "", false
 	}
 	return path, rest, true
@@ -81,4 +88,31 @@ func antigravitySingleSimpleCommand(s string) bool {
 		}
 	}
 	return quote == 0
+}
+
+// antigravityUnquotedGlob reports an unquoted * ? or [ in s. The protected-path
+// walk judges literal operands only, so a glob after the cd (cd .agents && rm
+// -rf ./*) must keep the command unclassifiable.
+func antigravityUnquotedGlob(s string) bool {
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if quote != 0 {
+			if c == '\\' && quote == '"' {
+				i++
+			} else if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		switch c {
+		case '\\':
+			i++
+		case '\'', '"':
+			quote = c
+		case '*', '?', '[':
+			return true
+		}
+	}
+	return false
 }

@@ -890,7 +890,7 @@ func (e Effective) Test(command string) (string, Rule) {
 	}
 	// Token-aware hook-bypass floor: judged on the original text (quotes
 	// matter), liftable only by an explicit global allow shaped like it.
-	if hb, ok := DetectHookBypass(command); ok && !e.hookBypassAllowed(cmd) {
+	if hb, ok := e.hookBypassUnlifted(command); ok {
 		return "deny", Rule{Entry: hb.Entry(), Tier: "deny", Source: "floor"}
 	}
 	if entry := NestedCommandemAgent(cmd); entry != "" && !e.NamedLifted(entry) {
