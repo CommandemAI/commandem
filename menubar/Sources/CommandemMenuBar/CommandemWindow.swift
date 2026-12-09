@@ -6535,6 +6535,11 @@ struct ProjectDetailView: View {
     }
 
     private func undoCloseChatTab() {
+        if ReopenClosedTab.target(pane: state.prefKey) == .admiralPanel {
+            ReopenClosedTab.consumeAdmiralPanel()
+            model.pendingWindowCommand = AdmiralTab.windowCommand
+            return
+        }
         guard ComposerFlushRegistry.flushSelectedChatTab(inPane: state.prefKey),
               let restored = ChatTabStore.undoClose(in: state.prefKey) else { return }
         state.tab = .chat
@@ -6544,7 +6549,7 @@ struct ProjectDetailView: View {
         switch action {
         case .previousTab, .nextTab: return state.tab == .chat && chatTabs.ids.count > 1
         case .closeTab: return state.tab == .chat
-        case .undoCloseTab: return ChatTabStore.canUndoClose(in: state.prefKey)
+        case .undoCloseTab: return ReopenClosedTab.disabledReason(pane: state.prefKey) == nil
         case .previousProject, .nextProject: return false // window-owned endpoint
         }
     }
