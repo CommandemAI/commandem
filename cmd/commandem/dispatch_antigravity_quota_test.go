@@ -62,7 +62,6 @@ func TestAntigravityFallbackNeverPicksSameSignInTwin(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("COMMANDEM_SUPPORT_DIR", root)
 	t.Setenv("COMMANDEM_HOME", root)
-	now := time.Now()
 	const model = "gemini-4-neon-medium"
 	twin, err := agentaccount.Add("antigravity", "twin")
 	if err != nil {
@@ -75,6 +74,7 @@ func TestAntigravityFallbackNeverPicksSameSignInTwin(t *testing.T) {
 	for _, p := range []agentaccount.Profile{twin, other} {
 		modelpool.BeginAntigravityCatalogObservation(p)([]string{model})
 	}
+	now := time.Now() // after the observations: a catalog stamped later than now is not trusted
 	const geminiOpen = "Gemini Models\tWeekly Limit Remaining\t80%\t2026-12-13T06:55:20Z\n"
 	const exhausted = "Gemini Models\tWeekly Limit Remaining\t0%\t2026-12-13T06:55:20Z\n"
 	withQuotaFixtures(t, map[string]string{
