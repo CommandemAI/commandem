@@ -414,6 +414,22 @@ func (p *claudeChatSandbox) addPrimaryCheckoutRoots(workspace, common, home stri
 	p.roots = append(p.roots, roots...)
 	p.allows = append(p.allows, allows...)
 	if rc, err := filepath.EvalSymlinks(common); err == nil {
+		// A landing chat takes root-level ref locks (cherry-pick --quit,
+		// branch delete and worktree remove all lock packed-refs). Lift only
+		// the packed-refs pair that addGitGuards protects; hooks and config
+		// stay protected, and the root entry stays rename-guarded.
+		lifted := map[string]bool{}
+		for _, base := range []string{common, rc} {
+			lifted[filepath.Join(base, "packed-refs")] = true
+			lifted[filepath.Join(base, "packed-refs.lock")] = true
+		}
+		kept := make([]string, 0, len(p.protected))
+		for _, path := range p.protected {
+			if !lifted[path] {
+				kept = append(kept, path)
+			}
+		}
+		p.protected = kept
 		for _, name := range []string{"hooks", "config", "config.lock"} {
 			p.protected = append(p.protected, filepath.Join(rc, name))
 		}
