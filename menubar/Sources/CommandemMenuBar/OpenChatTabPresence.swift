@@ -87,7 +87,7 @@ actor OpenChatTabPresence {
               }) else { return false }
         let snapshot = Snapshot(owner_pid: pid, owner_lstart: birth,
             observed_at: NamedAnnounceRecord.stamp(now), tabs: tabs.map {
-                Row(project: $0.project, preference_key: $0.preferenceKey, agent: $0.agent,
+                Row(project: $0.project, preference_key: ChatRegistry.laneKey(forNamespace: $0.preferenceKey), agent: $0.agent,
                     account: accountFor($0))
             })
         guard let data = try? JSONEncoder().encode(snapshot), data.count <= 128 << 10 else { return false }

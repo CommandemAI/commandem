@@ -16,7 +16,7 @@ enum NamedAnnounceWatch {
               let created = record.createdDate, let expiry = record.expiryDate,
               created <= now, now < expiry else { return nil }
         let matching = live.filter {
-            $0.project == record.project && $0.preferenceKey == record.preference_key
+            $0.project == record.project && ChatRegistry.sameLaneKey($0.preferenceKey, record.preference_key)
                 && NamedAnnounceRecord.validAddress($0.address)
                 && (record.auto_resume == nil || record.auto_resume?.ownerAddress == $0.address
                     || record.auto_resume?.ownerAddress == $0.restoredResumeOwner)
@@ -28,7 +28,7 @@ enum NamedAnnounceWatch {
     /// Pure: why `recipient` found no single lane (none, or more than one).
     static func laneBlock(_ record: NamedAnnounceRecord, live: [LiveLane]) -> NamedAnnounceBlock? {
         let matching = live.filter {
-            $0.project == record.project && $0.preferenceKey == record.preference_key
+            $0.project == record.project && ChatRegistry.sameLaneKey($0.preferenceKey, record.preference_key)
                 && NamedAnnounceRecord.validAddress($0.address)
         }
         if matching.isEmpty { return .noMatchingLane }
@@ -193,7 +193,7 @@ actor NamedAnnounceDrain {
             }
             guard let created = record.createdDate, created <= currentTime else { continue }
             guard let lane = await select(record),
-                  lane.project == record.project, lane.preferenceKey == record.preference_key,
+                  lane.project == record.project, ChatRegistry.sameLaneKey(lane.preferenceKey, record.preference_key),
                   NamedAnnounceRecord.validAddress(lane.address),
                   let claimed = try? NamedAnnounceStore.claim(
                     record, recipient: lane.restoredResumeOwner ?? lane.address, now: now(), directory: directory)
