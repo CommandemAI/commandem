@@ -19,7 +19,11 @@ enum ChatAccountSwitchRequest {
     }
 
     static func disclosure(from: String, to: String, reason: String, resumed: Bool) -> String {
-        let session = resumed ? " Its session was resumed." : " It had no session yet, so it starts fresh."
+        // Name what was carried: the live conversation moves with the switch
+        // (copied, or summarized when too large); the Go carry notice gives the size.
+        let session = resumed
+            ? " The conversation from account \(from) was carried to \(to) and resumed there; the original stays under \(from)."
+            : " It had no session yet, so it starts fresh."
         return "Switched this chat from account \(from) to \(to) on request\(because(reason)).\(session)"
     }
 

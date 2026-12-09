@@ -4103,15 +4103,20 @@ final class CommandemChat {
     }
 
     /// Whether a restart under a DIFFERENT account may hand the chat's live
-    /// Claude session id to the proxy. True only when the target account has no
-    /// session of its own for this tab: the proxy then copies and forks the
-    /// session into the target account (mission m-ee802714). With its own
-    /// record the account resumes that (A -> B -> A, 5e184b3a0).
+    /// Claude session id to the proxy. True for every live switch of the same
+    /// tab: the proxy copies and forks the live session into the target
+    /// account, or seeds a capped digest when it is too large, and discloses
+    /// it (planAccountResume, mission m-ee802714). The target account's own
+    /// older record no longer wins: on 2026-12-09 the Admiral tab switched
+    /// share -> default and resumed default's older 472-message session,
+    /// silently dropping the conversation just held on share
+    /// (chat_events.log PANE-RESTART 13:15:15Z). The live conversation is the
+    /// one the owner was having; after A -> B it already contains A's history.
+    /// `ownRecord` is kept for call-site stability and ignored.
     static func liveSessionCarriesAcrossAccounts(startedAgent: String?, agent: String,
                                                  startedProject: String, project: String,
                                                  ownRecord: String?) -> Bool {
         agent == "claude" && startedAgent == agent && startedProject == project
-            && (ownRecord ?? "").isEmpty
     }
 
     /// Whether the chat's LIVE session id may be reused for a restart on

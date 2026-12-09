@@ -41,7 +41,8 @@ final class ChatAccountSwitchRequestTests: XCTestCase {
             ChatAccountSwitchRequest.refusal(target: "work", reason: "x", decision: .refuseSame),
             ChatAccountSwitchRequest.refusal(target: "work", reason: "x", decision: .refuseNotRunning),
         ]
-        XCTAssertTrue(lines[0].contains("work") && lines[0].contains("usage limit") && lines[0].contains("resumed"))
+        XCTAssertTrue(lines[0].contains("work") && lines[0].contains("usage limit") && lines[0].contains("resumed")
+                      && lines[0].contains("carried") && lines[0].contains("from account default"))
         XCTAssertTrue(lines[2].contains("--force"))
         for line in lines { XCTAssertFalse(line.contains("\u{2014}"), line) }
     }
