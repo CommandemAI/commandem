@@ -2608,6 +2608,9 @@ final class CommandemChat {
         // tools. A stored value, so ChatMessageRow's == picks up a change.
         var filePath = ""
         var toolResult: String? = nil
+        // Latest one-line sub-agent progress (Go `tool_progress`), shown under a
+        // still-running Agent row. Cleared in effect when toolResult arrives.
+        var toolProgress = ""
         var toolError = false
         // The closed FailureKind classification of a failed tool_result
         // (Go's agents.FailureKind / ToolFailureKindVocab): "" when
@@ -8383,6 +8386,20 @@ final class CommandemChat {
                 liveBuf.append(m)
                 noteFirstOutput()
                 scheduleRender()  // coalesced: commits on the render tick
+            }
+        case "tool_progress":
+            // Live sub-agent progress for a running Agent call. Search read-only
+            // (an inout probe on `messages` would publish per event); mutate only
+            // on a hit, and only when the text changed.
+            guard ev.historical != true, let id = ev.toolID, !id.isEmpty else { break }
+            let line = [ev.tool ?? "", ev.text ?? ""].filter { !$0.isEmpty }.joined(separator: ": ")
+            guard !line.isEmpty else { break }
+            if let i = liveBuf.lastIndex(where: { $0.role == "tool" && $0.toolID == id && $0.toolResult == nil }) {
+                liveBuf[i].toolProgress = line
+                scheduleRender()
+            } else if let i = messages.lastIndex(where: { $0.role == "tool" && $0.toolID == id && $0.toolResult == nil }),
+                      messages[i].toolProgress != line {
+                messages[i].toolProgress = line
             }
         case "tool_result":
             if !(ev.historical ?? false) { providerTurnOpen = true }

@@ -27,6 +27,22 @@ final class TranscriptDocTests: XCTestCase {
         XCTAssertFalse(s.contains("ok\n"), "the tool RESULT body must not render in the doc")
     }
 
+    func testRunningAgentRowShowsSubagentProgressUntilResult() {
+        var m = CommandemChat.ChatMessage(role: "tool", text: "", toolID: "t1", toolName: "Agent")
+        m.toolInput = #"{"description":"audit","subagent_type":"general-purpose"}"#
+        m.toolProgress = "Bash: Running ls /tmp (2 tools, 1m 5s)"
+        let running = TranscriptDoc.fragment(m, style: style).string
+        XCTAssertTrue(running.contains("Running ls /tmp (2 tools, 1m 5s)"), running)
+        var changed = m
+        changed.toolProgress = "Read: x"
+        XCTAssertNotEqual(TranscriptDoc.docKey([m], style: style, newMarker: nil),
+                          TranscriptDoc.docKey([changed], style: style, newMarker: nil),
+                          "a progress change must invalidate the cached document")
+        m.toolResult = "done"
+        XCTAssertFalse(TranscriptDoc.fragment(m, style: style).string.contains("Running ls /tmp"),
+                       "progress disappears once the result lands")
+    }
+
     func testDeclinedQuestionIsNeutralNotRed() {
         var m = CommandemChat.ChatMessage(role: "tool", text: "", toolID: "t2",
                                         toolName: "AskUserQuestion")

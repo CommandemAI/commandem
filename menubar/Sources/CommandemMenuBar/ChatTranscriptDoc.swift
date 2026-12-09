@@ -428,7 +428,7 @@ enum TranscriptDoc {
         // root (a remote one is a link only where a root exists).
         let mediaScope = (m.text.contains("![") ? ":mr=" + (style.mediaRoot ?? "-") : "")
             + (m.text.contains("@") ? ":le=\(ChatRefCache.shared.laneEpoch)" : "")
-        let base = noteStamp + mediaScope + "\(m.automaticReason?.rawValue ?? ""):\(m.historical):\(m.toolImages.hashValue):\(style.agentName):\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.notSent):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.familyName ?? "-"):\(style.lineSpacing):\(style.densityScale):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(style.longUserStyle.rawValue):\(grouped):rule=\(rule):look=\(style.userFill.rawValue)/\(style.agentFill.rawValue)/\(style.measure)/\(style.column.rawValue)/\(style.colour.rawValue):pal=\(paletteCacheKey([m], style: style)):nl=\(style.noteLook.rawValue)/\(style.thinkLook.rawValue)"
+        let base = noteStamp + mediaScope + "\(m.automaticReason?.rawValue ?? ""):\(m.historical):\(m.toolImages.hashValue):\(style.agentName):\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolProgress.hashValue):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.notSent):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.familyName ?? "-"):\(style.lineSpacing):\(style.densityScale):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(style.longUserStyle.rawValue):\(grouped):rule=\(rule):look=\(style.userFill.rawValue)/\(style.agentFill.rawValue)/\(style.measure)/\(style.column.rawValue)/\(style.colour.rawValue):pal=\(paletteCacheKey([m], style: style)):nl=\(style.noteLook.rawValue)/\(style.thinkLook.rawValue)"
         // A privacy label repaints only its own message.
         let source = (m.privacyLabel.map { ":pl=" + $0.cacheToken } ?? "") + ":source=\(m.sourceID):revision=\(m.recordRevision):bodyLimited=\(m.messageBodyTruncated):partial=\(m.historyPartial):kind=\(m.historyActivityKind):reportedError=\(m.historyReportedError)"
         let sourceBase = base + source + ":info=\(style.showInfoDot):steps=\(m.stepCount):earlier=\(m.earlierSteps)"
@@ -619,6 +619,12 @@ enum TranscriptDoc {
                 out.append(toolRun("\(mark)\n", color: pal.color(outcome.token)))
             } else {
                 out.append(toolRun("  \(mark)\n"))
+            }
+            // A running Agent call: one continuation line with the sub-agent's
+            // latest step (from `tool_progress`). Plain text in the same
+            // document run, no extra view.
+            if m.toolResult == nil, !m.toolProgress.isEmpty {
+                out.append(toolRun("    \u{21B3} " + String(m.toolProgress.prefix(160)) + "\n"))
             }
             TranscriptImage.append(m.toolImages, to: out, style: style,
                                    name: TranscriptMedia.toolImageName(readPath: m.filePath))
@@ -3480,6 +3486,7 @@ enum TranscriptDoc {
             h.combine(m.stepCount); h.combine(m.earlierSteps)
             h.combine(m.text.count)
             h.combine(m.toolResult?.count ?? -1)
+            h.combine(m.toolProgress)
             h.combine(m.toolImages)
             h.combine(m.queued); h.combine(m.steering)
             h.combine(m.sidecarAnswer?.count ?? -1)
