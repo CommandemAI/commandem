@@ -85,7 +85,7 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .monitor: return ProductWorkspace.monitor.title
         case .usage: return "Usage"
         case .activity: return "Log"
-        case .agents: return "Agent runs"
+        case .agents: return "Agent work"
         case .bridge: return ProductWorkspace.bridge.title
         case .review: return ProductWorkspace.review.title
         case .reviews: return "Peer review"
