@@ -455,6 +455,15 @@ func slotRun(label, prioFlag string, argv []string) (exitCode int) {
 		logged = true
 	}
 	rec.SlotDirFallback = dirFallback
+	sigs := make(chan os.Signal, 4)
+	if os.Getenv(slotDetachedEnv) == "1" {
+		// A detached job ignores hangups for its whole life; Notify on SIGHUP
+		// would turn the ignore off and forward a stray hangup to the command.
+		signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
+	} else {
+		signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	}
+	defer signal.Stop(sigs)
 	if err := child.Start(); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: slot run: %v\n", err)
 		if job := slotActiveJob; job != nil {
@@ -470,16 +479,17 @@ func slotRun(label, prioFlag string, argv []string) (exitCode int) {
 	if control != nil {
 		control.started()
 	}
-	sigs := make(chan os.Signal, 4)
-	if os.Getenv(slotDetachedEnv) == "1" {
-		// A detached job ignores hangups for its whole life; Notify on SIGHUP
-		// would turn the ignore off and forward a stray hangup to the command.
-		signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
-	} else {
-		signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-	}
+	var runnerSignal string
+	signalsDone := make(chan struct{})
 	go func() {
+		defer close(signalsDone)
 		for s := range sigs {
+			if runnerSignal == "" {
+				runnerSignal = s.String()
+				if n, ok := s.(syscall.Signal); ok {
+					runnerSignal = signalName(n)
+				}
+			}
 			if control != nil {
 				control.cancel()
 			}
@@ -487,6 +497,9 @@ func slotRun(label, prioFlag string, argv []string) (exitCode int) {
 		}
 	}()
 	err := child.Wait()
+	signal.Stop(sigs)
+	close(sigs)
+	<-signalsDone
 	if control != nil {
 		// Join admission callbacks before writing the final job state.
 		control.close()
@@ -494,13 +507,15 @@ func slotRun(label, prioFlag string, argv []string) (exitCode int) {
 	if tail != nil {
 		tail.flush(os.Stdout)
 	}
-	signal.Stop(sigs)
-	close(sigs)
 	code := slotExitCode(err)
 	if job := slotActiveJob; job != nil {
 		slotActiveJob = nil
 		job.update(func(j *buildslot.Job) {
 			j.State, j.EndedAt = buildslot.JobDone, time.Now()
+			j.RunnerSignal = runnerSignal
+			if sig := slotCommandExitSignal(err); sig != 0 {
+				j.Signal = signalName(sig)
+			}
 			c := code
 			j.ExitCode = &c
 		})
@@ -521,14 +536,25 @@ func slotRun(label, prioFlag string, argv []string) (exitCode int) {
 	return code
 }
 
+// The wait status preserves the evidence that a signal terminated the
+// command even when an ordinary exit can produce the same numeric code.
+func slotCommandExitSignal(err error) syscall.Signal {
+	if ee, ok := err.(*exec.ExitError); ok {
+		if ws, ok := ee.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+			return ws.Signal()
+		}
+	}
+	return 0
+}
+
 func slotExitCode(err error) int {
 	if err == nil {
 		return 0
 	}
+	if sig := slotCommandExitSignal(err); sig != 0 {
+		return 128 + int(sig)
+	}
 	if ee, ok := err.(*exec.ExitError); ok {
-		if ws, ok := ee.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
-			return 128 + int(ws.Signal())
-		}
 		return ee.ExitCode()
 	}
 	fmt.Fprintf(os.Stderr, "commandem: slot run: %v\n", err)

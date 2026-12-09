@@ -385,6 +385,17 @@ func slotShowJob(id string, jsonOut bool) int {
 	if found.State == buildslot.JobGone && found.Signal != "" {
 		fmt.Printf("  ended by: %s\n", found.Signal)
 	}
+	if found.State == buildslot.JobDone && (found.Signal != "" || found.RunnerSignal != "") {
+		if found.RunnerSignal != "" {
+			fmt.Printf("  slot runner received: %s\n", found.RunnerSignal)
+		}
+		if found.Signal != "" {
+			fmt.Printf("  command ended by: %s\n", found.Signal)
+		}
+		if found.PPID > 0 {
+			fmt.Printf("  started by pid %d, process group %d, session %d\n", found.PPID, found.PGID, found.SID)
+		}
+	}
 	if found.State == buildslot.JobDone && found.ExitCode != nil && *found.ExitCode != 0 {
 		return *found.ExitCode & 0xff
 	}

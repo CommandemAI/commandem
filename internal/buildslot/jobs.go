@@ -75,7 +75,8 @@ type Job struct {
 	StartedAt     time.Time `json:"started_at,omitzero"`
 	EndedAt       time.Time `json:"ended_at,omitzero"`
 	ExitCode      *int      `json:"exit_code,omitempty"`
-	Signal        string    `json:"signal,omitempty"`         // catchable signal that ended the wait
+	Signal        string    `json:"signal,omitempty"`         // signal that ended the wait or terminated the command
+	RunnerSignal  string    `json:"runner_signal,omitempty"`  // first signal received by slot run while the command was active
 	Log           string    `json:"log,omitempty"`            // detached jobs: where the command's output went
 	LaunchdLabel  string    `json:"launchd_label,omitempty"`  // detached jobs handed to launchd: the job's launchd label (differs from the job id)
 	NotifyAddress string    `json:"notify_address,omitempty"` // exact lane authenticated by the launcher

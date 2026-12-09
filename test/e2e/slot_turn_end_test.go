@@ -97,12 +97,15 @@ func (l *slotLab) fill() (release func()) {
 }
 
 type jobView struct {
-	ID     string `json:"id"`
-	Label  string `json:"label"`
-	State  string `json:"state"`
-	Reason string `json:"reason"`
-	Signal string `json:"signal"`
-	Exit   *int   `json:"exit_code"`
+	ID            string `json:"id"`
+	Label         string `json:"label"`
+	State         string `json:"state"`
+	Reason        string `json:"reason"`
+	Signal        string `json:"signal"`
+	RunnerSignal  string `json:"runner_signal"`
+	ParentPID     int    `json:"ppid"`
+	ParentCommand string `json:"parent_command"`
+	Exit          *int   `json:"exit_code"`
 }
 
 func (l *slotLab) jobs() []jobView {
@@ -252,4 +255,56 @@ func TestNormalSlotRunStillRunsAndRecordsDone(t *testing.T) {
 		t.Fatalf("plain run failed: %v %s", err, out)
 	}
 	l.waitFor("the job record", func() bool { j := l.job("plain"); return j != nil && j.State == "done" })
+}
+
+func TestRunningSlotJobRecordsObservedSignals(t *testing.T) {
+	for _, tc := range []struct {
+		name, script, childSignal, runnerSignal string
+	}{
+		{"runner interrupted", `printf ready > "$1"; exec /bin/sleep 300`, "SIGTERM", "SIGTERM"},
+		{"child signaled", `kill -TERM "$$"`, "SIGTERM", ""},
+		{"ordinary exit 143", "exit 143", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l := newSlotLab(t)
+			ready := filepath.Join(l.home, "running")
+			cmd := l.cmd("slot", "run", "--priority", "fast", "--label", "signal-fixture", "--", "sh", "-c", tc.script, "fixture", ready)
+			cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				if cmd.ProcessState == nil {
+					_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+					_ = cmd.Wait()
+				}
+			}()
+			if tc.runnerSignal != "" {
+				l.waitFor("the child to start", func() bool {
+					_, err := os.Stat(ready)
+					return err == nil
+				}, l.diagnose("signal-fixture"))
+				if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err, ok := cmd.Wait().(*exec.ExitError)
+			if !ok || err.ExitCode() != 143 {
+				t.Fatalf("slot run must exit 143, got %v", err)
+			}
+			job := l.job("signal-fixture")
+			if job == nil || job.State != "done" || job.Exit == nil || *job.Exit != 143 ||
+				job.Signal != tc.childSignal || job.RunnerSignal != tc.runnerSignal ||
+				job.ParentPID != os.Getpid() || job.ParentCommand == "" {
+				t.Fatalf("want child signal %q, runner signal %q and observed parent in done receipt, got %+v", tc.childSignal, tc.runnerSignal, job)
+			}
+			out, _ := l.cmd("slot", "status", job.ID).CombinedOutput()
+			text := string(out)
+			runner, child := strings.Contains(text, "slot runner received: SIGTERM"), strings.Contains(text, "command ended by: SIGTERM")
+			if runner != (tc.runnerSignal != "") || child != (tc.childSignal != "") ||
+				(child && !strings.Contains(text, fmt.Sprintf("started by pid %d", os.Getpid()))) {
+				t.Fatalf("wrong signal evidence in status text: %s", text)
+			}
+		})
+	}
 }
