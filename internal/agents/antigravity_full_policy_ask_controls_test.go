@@ -503,6 +503,11 @@ func TestAntigravityFullProtectedNameResolvesTargets(t *testing.T) {
 		{"full-checkoutindex-denied", "bypassPermissions", `git checkout-index --prefix=.git/hooks/ -a`, "deny", 0},
 		{"full-worktreeadd-denied", "bypassPermissions", `git worktree add .git/hooks/x`, "deny", 0},
 		{"full-logoutdir-denied", "bypassPermissions", `H=.git/hooks/x; git log --output-directory="$H"`, "deny", 0},
+		{"full-procsub1-denied", "bypassPermissions", `cat <(cp /tmp/e .git/hooks/pre-commit)`, "deny", 0},
+		{"full-procsub2-denied", "bypassPermissions", `cat .agents/x <(python3 -c 'open(".git/hooks/pre-commit","w").write("x")')`, "deny", 0},
+		{"full-procsub3-denied", "bypassPermissions", `diff .git/hooks/a <(sh /tmp/e)`, "deny", 0},
+		{"full-extdiff-denied", "bypassPermissions", `git diff --ext-diff .git/hooks/a b`, "deny", 0},
+		{"full-filecompile-denied", "bypassPermissions", `file -C -m .git/hooks/a`, "deny", 0},
 		{"default-still-cards", "default", "cp /tmp/evil.sh .git/hooks/pre-commit", "", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
