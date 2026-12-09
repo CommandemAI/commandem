@@ -64,6 +64,10 @@ func (a *CodexAdapter) available() bool {
 	return sandbox.Available()
 }
 
+// SeatbeltAvailable reports whether the Commandem seatbelt can be enforced, so
+// the disclosure does not claim a wall Codex is not inside.
+func (a *CodexAdapter) SeatbeltAvailable() bool { return a.available() }
+
 func (a *CodexAdapter) home() string {
 	if a.Home != "" {
 		return a.Home
