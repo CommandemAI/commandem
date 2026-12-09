@@ -254,10 +254,18 @@ func TestTerminalCheckTextActionsAndAgentRunAllowed(t *testing.T) {
 	}
 	for _, tc := range cases {
 		// check is pure, so it is allowed inside an unattended run.
-		out, errOut, code := c.runDetached([]string{"COMMANDEM_AGENT_RUN=1"}, "terminal", "check", "app", "--json", "--", tc.text)
+		// An agent run must carry its project policy pin (marker "v1"); one
+		// without it fails closed (a36975b67c), covered by the control below.
+		out, errOut, code := c.runDetached([]string{"COMMANDEM_AGENT_RUN=1", "COMMANDEM_PROJECT_POLICY_PINS=v1"}, "terminal", "check", "app", "--json", "--", tc.text)
 		if code != 0 || !strings.Contains(out, `"action": "`+tc.action+`"`) || !strings.HasPrefix(strings.TrimSpace(out), `{`) {
 			t.Fatalf("%q: code=%d err=%q out=%s", tc.text, code, errOut, out)
 		}
+	}
+	// Control: the same agent run without the pin must stay blocked, so the
+	// pin above is what lets the cases through.
+	out, errOut, code := c.runDetached([]string{"COMMANDEM_AGENT_RUN=1"}, "terminal", "check", "app", "--json", "--", "go test ./...")
+	if code != 0 || !strings.Contains(out, `"action": "blocked"`) || !strings.Contains(out, "did not receive its project policy pin") {
+		t.Fatalf("agent run without a pin was not blocked: code=%d err=%q out=%s", code, errOut, out)
 	}
 	if n := len(requestFiles(c)); n != 0 {
 		t.Fatal("check staged a request")
