@@ -147,7 +147,12 @@ enum WindowSelfCapture {
         }
         let directory = supportDirectory.appendingPathComponent("diagnostics", isDirectory: true)
         let destination = directory.appendingPathComponent("window-latest.png")
+        let axDestination = directory.appendingPathComponent("window-latest-ax.json")
+        // Same freshness contract as the PNG: never leave an older AX shape
+        // beside a newer (or failed) capture.
+        try? FileManager.default.removeItem(at: axDestination)
         do {
+            defer { writeAXShape(window: window, to: axDestination) }
             if let image = compositeImage(window) {
                 let bitmap = NSBitmapImageRep(cgImage: image)
                 let fraction = opaqueSampleFraction(bitmap)
@@ -167,6 +172,14 @@ enum WindowSelfCapture {
             try? FileManager.default.removeItem(at: destination)
             throw error
         }
+    }
+
+    /// Writes the app's own accessibility-tree shape (AXWalk --dump, in
+    /// process). Best effort: a failure here never fails the capture.
+    @MainActor
+    private static func writeAXShape(window: NSWindow, to destination: URL) {
+        guard let view = window.contentView else { return }
+        try? AXTreeDump.write(AXTreeDump.build(root: view), to: destination)
     }
 
     @MainActor
