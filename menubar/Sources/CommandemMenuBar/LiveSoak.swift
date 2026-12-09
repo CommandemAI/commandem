@@ -1005,6 +1005,18 @@ enum LiveSoak {
                             as? UInt64).flatMap { $0 } ?? 0
             let hangBase = Set((try? FileManager.default.contentsOfDirectory(atPath: hangDir.path)) ?? [])
 
+            // Calibration plant (docs/experiments/soak-vm-calibration-prereg.md): with
+            // COMMANDEM_SOAK_PLANT=mainsleep the main thread blocks for 2.5 s at 10, 25 and
+            // 40 s. The gate must read FAIL; inert unless the variable is set.
+            if ProcessInfo.processInfo.environment["COMMANDEM_SOAK_PLANT"] == "mainsleep" {
+                for at in [10.0, 25.0, 40.0] {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + at) {
+                        log("soak plant: mainsleep blocked main 2.5s at +\(Int(at))s")
+                        Thread.sleep(forTimeInterval: 2.5)
+                    }
+                }
+            }
+
             // Admiral coupling study (Mission m-e1c2f028): its own fixed-screen run.
             let admiralCfg = AdmiralSoak.Config.current
             if admiralCfg.active || !admiralCfg.errors.isEmpty {
