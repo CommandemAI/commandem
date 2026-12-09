@@ -6,3 +6,7 @@
 004831b12bd1f7c2d0124386bebdf7ee4b74b79f # carried onto main by landing cfeefc7b30e9286618a579cacb32829a6481c5a2
 47ee879679d2dc3fb3faa54eded220fd6cbd5731 # carried onto main by landing 40cb810ac4be425f9cb3ed0b8989fcb1e13a216e
 a58a1045326a8cd39176c80d0b670c69dd07d1e5 # carried onto main by landing b6b58dc95fb96f5301e93d0befd8184c4b308d28
+4c29a3d37d0b252e8f378a501ac4628d24ba5cbe # owner 2026-12-09: include as-is on main (history not rewritten); wip: reopen admiral
+c586100bf52d0b95aa6cef7be218716cc66c2c49 # owner 2026-12-09: include as-is on main (history not rewritten); wip(claude-1): preserve uncommitted work before prune
+4437fd9f761074809cbcffbf8935cf7b30adaf6b # owner 2026-12-09: include as-is on main (history not rewritten); wip(correction): preserve owner chat capture
+c51e2361d0007760ccfbef8ea66fb3e5c0691b06 # owner 2026-12-09: include as-is on main (history not rewritten); wip(chat): rename guards for the Claude chat sandbox
