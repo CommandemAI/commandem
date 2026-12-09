@@ -114,6 +114,44 @@ func OwnWorkbenchWriteOK(supportDir, home, projectRoot, target string) bool {
 	return false
 }
 
+// BackfillOwnWorkbenches records provenance for every listed workbench that
+// has no current record. Workbenches made before provenance existed are
+// reused for weeks (the pool is never one per task), so without this the
+// own-workbench write exemption never reaches them and every redirect or
+// heredoc inside a lane's own slot raises an approval:wipe card. It runs only
+// from trusted workbench verbs, re-verifies Git linkage on each entry, and
+// returns how many records it wrote. Failures are skipped: no record means no
+// exemption, the safe default.
+func BackfillOwnWorkbenches(supportDir, home, baseDir string, benches []State) int {
+	wrote := 0
+	for _, b := range benches {
+		if b.Missing || b.Dir == "" {
+			continue
+		}
+		if ownRecordCurrent(supportDir, baseDir, b.Dir) {
+			continue
+		}
+		if RecordOwnWorkbench(supportDir, home, baseDir, b.Dir) == nil && ownRecordCurrent(supportDir, baseDir, b.Dir) {
+			wrote++
+		}
+	}
+	return wrote
+}
+
+func ownRecordCurrent(supportDir, baseDir, benchDir string) bool {
+	base, bench := canonicalOwnDir(baseDir), canonicalOwnDir(benchDir)
+	support, err := filepath.EvalSymlinks(supportDir)
+	if err != nil || base == "" || bench == "" {
+		return false
+	}
+	record, ok := readOwnRecord(filepath.Join(support, "projects"), bench)
+	if !ok {
+		return false
+	}
+	actual, ok := inspectOwnWorkbench(base, bench)
+	return ok && actual == record
+}
+
 func ownRecordName(bench string) string {
 	return fmt.Sprintf("own-workbench-%x.json", sha256.Sum256([]byte(bench)))
 }

@@ -104,3 +104,35 @@ func TestOwnWorkbenchWriteRechecksIdentityAndTarget(t *testing.T) {
 		t.Fatal("the proof was accepted after its reverse link was lost")
 	}
 }
+
+// Captured 2026-12-09: 245 of the last 300 approval cards were approval:wipe
+// for writes inside a lane's own slot, because the slot predated provenance
+// records (support dir held zero) and pool slots are reused, never recreated.
+func TestBackfillRecordsPreexistingSlotsOnly(t *testing.T) {
+	supportDir, home, base, bench := ownFixture(t)
+	target := filepath.Join(bench, "fixture.txt")
+	if OwnWorkbenchWriteOK(supportDir, home, base, target) {
+		t.Fatal("precondition: a slot with no record must not be accepted")
+	}
+	benches := []State{{Agent: "worker", Dir: bench}, {Agent: "gone", Dir: filepath.Join(filepath.Dir(bench), "gone"), Missing: true}}
+	if n := BackfillOwnWorkbenches(supportDir, home, base, benches); n != 1 {
+		t.Fatalf("backfill wrote %d records, want 1", n)
+	}
+	if !OwnWorkbenchWriteOK(supportDir, home, base, target) {
+		t.Fatal("backfilled slot still not accepted")
+	}
+	if n := BackfillOwnWorkbenches(supportDir, home, base, benches); n != 0 {
+		t.Fatalf("second backfill rewrote %d current records, want 0", n)
+	}
+	// A directory that merely sits in worktrees/ with no Git linkage gains nothing.
+	fake := filepath.Join(filepath.Dir(bench), "fake")
+	if err := os.Mkdir(fake, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if n := BackfillOwnWorkbenches(supportDir, home, base, []State{{Agent: "fake", Dir: fake}}); n != 0 {
+		t.Fatalf("backfill recorded an unlinked directory (%d)", n)
+	}
+	if OwnWorkbenchWriteOK(supportDir, home, base, filepath.Join(fake, "x")) {
+		t.Fatal("unlinked directory accepted")
+	}
+}

@@ -82,6 +82,12 @@ func TestRegisteredWorkbenchProofIsLimitedToLiteralWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("cd "+shellQuoteForFixture(slot)+" && cat > site/assets/gallery.css <<'EOF'\nbody{}\nEOF", "")
+	// Captured 2026-12-09: the exit-code idiom after a redirected build.
+	if err := os.MkdirAll(filepath.Join(slot, "menubar"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	check("cd "+shellQuoteForFixture(slot)+"/menubar && (A=4 swift test > th-green.log 2>&1; echo exit=$?)", "")
+	check("cd "+shellQuoteForFixture(slot)+"/menubar && (A=4 swift test > th-green.log 2>&1; echo $HOME)", "ask")
 	// Relative-path controls: the same relative write from an unproven repo,
 	// and a relative escape out of the slot, still ask.
 	unproven := filepath.Join(home, "Code", "unproven")
