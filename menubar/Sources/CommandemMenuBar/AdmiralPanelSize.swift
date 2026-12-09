@@ -146,6 +146,7 @@ struct AdmiralSizeControl: View {
                     .foregroundStyle(s == size ? Color.accentColor : .secondary)
                     .accessibilityLabel(s.title)
                     .accessibilityIdentifier("admiral.panel.size.\(s.rawValue)")
+                    .probeLayoutFrame("admiral.panel.size.\(s.rawValue)")
                     .help("\(s.title). Cmd-Option-. cycles the size")
             }
             Menu {
@@ -158,6 +159,7 @@ struct AdmiralSizeControl: View {
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("Dock side")
                 .accessibilityIdentifier("admiral.panel.side")
+                .probeLayoutFrame("admiral.panel.side")
                 .help("Dock side: \(side.title). Choose left or right")
         }
         .accessibilityIdentifier("admiral.panel.size")
