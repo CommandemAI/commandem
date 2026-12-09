@@ -9,11 +9,27 @@ import (
 // argument. For every other binary only the binary name is kept, because the
 // second word of "cat notes.txt" is a path.
 var subcommandTools = map[string]bool{
-	"git": true, "go": true, "npm": true, "npx": true, "pnpm": true, "yarn": true,
+	"git": true, "go": true, "npm": true, "pnpm": true, "yarn": true,
 	"docker": true, "cargo": true, "kubectl": true, "gh": true, "brew": true,
 	"pip": true, "pip3": true, "swift": true,
 	"commandem": true, "systemctl": true, "terraform": true, "aws": true,
 	"gcloud": true, "launchctl": true, "defaults": true, "tart": true, "bundle": true,
+}
+
+// knownVerbs is the closed set of second words a head may carry. A second
+// word outside it (a package, script or project name) is dropped, because only
+// a fixed vocabulary is provably free of private names.
+var knownVerbs = map[string]bool{
+	"add": true, "apply": true, "approvals": true, "branch": true, "build": true, "bump": true,
+	"cat-file": true, "check": true, "checkout": true, "cherry-pick": true, "clean": true,
+	"clone": true, "commit": true, "config": true, "create": true, "delete": true, "deploy": true,
+	"describe": true, "diff": true, "exec": true, "fetch": true, "fmt": true, "generate": true,
+	"get": true, "help": true, "i": true, "init": true, "install": true, "list": true, "log": true,
+	"logs": true, "ls": true, "merge": true, "mod": true, "pr": true, "ps": true, "pull": true,
+	"push": true, "read": true, "rebase": true, "reset": true, "restore": true, "revert": true,
+	"rm": true, "run": true, "show": true, "squadron": true, "start": true, "stash": true,
+	"status": true, "stop": true, "tag": true, "test": true, "tidy": true, "update": true,
+	"version": true, "vet": true, "workbench": true, "write": true,
 }
 
 // CommandHead summarizes a shell command as its binary plus at most one
@@ -43,7 +59,7 @@ func CommandHead(command string) string {
 		return bin + "+chain"
 	}
 	if subcommandTools[bin] && i+1 < len(fields) {
-		if sub := fields[i+1]; isVerb(sub) {
+		if sub := fields[i+1]; knownVerbs[sub] {
 			return bin + " " + sub
 		}
 	}
@@ -75,14 +91,29 @@ func binaryName(tok string) string {
 		tok = tok[:cut]
 	}
 	tok = path.Base(tok)
-	if tok == "." || tok == "/" || len(tok) > 32 || !safeWord(tok, true) {
+	if tok == "." || tok == "/" || len(tok) > 32 || !safeWord(tok, true) || looksLikeSecret(tok) {
 		return ""
 	}
 	return tok
 }
 
-func isVerb(s string) bool {
-	return len(s) <= 24 && s[0] >= 'a' && s[0] <= 'z' && safeWord(s, false)
+// looksLikeSecret flags a first word shaped like a token (known prefixes, or a
+// long word that mixes in digits), so a pasted credential is never journaled.
+func looksLikeSecret(s string) bool {
+	for _, p := range []string{"ghp_", "gho_", "ghs_", "github_pat_", "sk-", "xox", "akia", "eyj", "glpat-", "npm_"} {
+		if strings.HasPrefix(strings.ToLower(s), p) {
+			return true
+		}
+	}
+	if len(s) >= 20 {
+		for _, r := range s {
+			if r >= '0' && r <= '9' {
+				return true
+			}
+		}
+		return strings.ContainsAny(s, "_")
+	}
+	return false
 }
 
 func safeWord(s string, allowDot bool) bool {
