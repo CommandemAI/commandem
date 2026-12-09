@@ -563,3 +563,31 @@ func TestClosedMemoryIsAdditiveAndPruned(t *testing.T) {
 		t.Fatalf("expired closed memory not pruned: %+v", st.Closed)
 	}
 }
+
+func TestCLIBehindWakesOnceAcrossTicksAndRestart(t *testing.T) {
+	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+	evidence := "installed 1.0.0, latest 1.0.3, channel latest"
+	newWatch := func() *Watch {
+		return &Watch{Dir: dir, Now: func() time.Time { return now }, Sources: func() Sources {
+			s := okSources(dir)
+			s.Now = func() time.Time { return now }
+			s.CLIBehind = func(time.Time) ([]rules.AdmCLIBehind, error) {
+				return []rules.AdmCLIBehind{{Name: "codex", Evidence: evidence, Since: now.Add(-time.Hour)}}, nil
+			}
+			return s
+		}}
+	}
+	first, err := newWatch().Tick()
+	if err != nil || first.Wake == nil || len(first.Wake.Escalations) != 1 ||
+		first.Wake.Escalations[0].Trigger != rules.TriggerCLIBehind {
+		t.Fatalf("first tick: %+v, %v", first, err)
+	}
+	now = now.Add(time.Hour)
+	evidence = "installed 1.0.0, latest 1.0.4, channel latest"
+	second, err := newWatch().Tick()
+	if err != nil || second.Wake != nil || second.Firing != 1 {
+		t.Fatalf("unchanged episode after restart: %+v, %v", second, err)
+	}
+}

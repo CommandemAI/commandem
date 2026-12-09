@@ -40,11 +40,12 @@ func selectCLITrackingTargets(names []string) ([]clitracking.Target, error) {
 }
 
 type cliTrackingDependencies struct {
-	Resolve func(clitracking.Target) string
-	Version func(context.Context, clitracking.Target, string) cliProbeResult
-	Latest  func(context.Context, clitracking.Target) (clitracking.Latest, error)
-	Note    func(string) string
-	Install func(string) cliInstall
+	RecordLag func([]cliReport, map[string]bool) error
+	Resolve   func(clitracking.Target) string
+	Version   func(context.Context, clitracking.Target, string) cliProbeResult
+	Latest    func(context.Context, clitracking.Target) (clitracking.Latest, error)
+	Note      func(string) string
+	Install   func(string) cliInstall
 }
 
 func resolveCLITrackingBinary(t clitracking.Target) string {
@@ -138,7 +139,9 @@ func collectCLITrackingReports(ctx context.Context, names []string, deps cliTrac
 					r.Note = "Installed version unconfirmed: " + probe.Reason
 				}
 			}
-			if latest, err := deps.Latest(ctx, target); err == nil && latest.Version != "" {
+			if target.LatestSource.Reason == "no_public_release_channel" {
+				r.LatestReason = "No verified public release channel is configured for this CLI."
+			} else if latest, err := deps.Latest(ctx, target); err == nil && latest.Version != "" {
 				r.Latest, r.LatestStatus, r.LatestSource = latest.Version, "known", latest.SourceURL
 			} else {
 				r.LatestReason = "Release channel unavailable or unverified; latest version is unknown."

@@ -164,3 +164,20 @@ the original observer timing measurement failure and the subsequent corrected
 controls remain separate evidence. No real package-manager update, installer,
 sign-in, model turn or deliberate owner-settings change was performed for this
 validation. Final integration and delivery require their own receipts.
+
+## Lookout release lag
+
+The daily `clis --notify` check records installed and latest versions for
+Lookout. The `agent_cli_behind` trigger wakes once per CLI while that lag
+episode remains open. Each wake includes the installed version, latest
+version, and release channel.
+
+By default it takes three distinct newer releases observed on the same channel,
+or more than 14 days since the first observation of lag for the installed
+version. Daily samples can miss releases between checks, and the first sample
+cannot establish how long the CLI was already behind. Unknown versions and
+observations older than 48 hours stay quiet.
+
+Set `lookout_cli_release_threshold` in `settings.toml` to change the release
+count. Set `lookout_cli_pins = "codex,claude"` to suppress the trigger for CLIs
+you intentionally keep pinned.
