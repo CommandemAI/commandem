@@ -530,7 +530,7 @@
     "restricted_project", "multiline", "control_chars", "too_long", "rate_limited", "expired",
     "tab_gone", "not_at_prompt", "sandboxed"
   ],
-  "approval_causes": ["deny_rule", "ask_rule", "allow_rule", "hard_floor", "policy_unavailable", "saved_grant", "session_grant", "mode_full", "mode_accept_edits", "mode_default", "mode_plan", "unclassifiable_shell", "gate_control", "unscoped_target", "unknown_tool", "read_only_tool", "malformed_request", "workspace_mismatch", "owner_gone", "unknown", "outward_tool", "floor_lift", "approve_all", "cross_worktree", "write_window", "policy_reset", "approval_list", "yolo", "yolo_publishing", "publishing"],
+  "approval_causes": ["deny_rule", "ask_rule", "allow_rule", "hard_floor", "policy_unavailable", "saved_grant", "session_grant", "mode_full", "mode_accept_edits", "mode_default", "mode_plan", "unclassifiable_shell", "gate_control", "unscoped_target", "unknown_tool", "read_only_tool", "malformed_request", "workspace_mismatch", "owner_gone", "unknown", "outward_tool", "floor_lift", "approve_all", "cross_worktree", "write_window", "policy_reset", "approval_list", "yolo", "yolo_publishing", "publishing", "builtin_check"],
   "launcher_disclosure_segments": ["sandbox", "mode", "writes", "network", "denied_reads", "protected"],
   "launcher_network_modes": ["off", "allowlist", "open"],
   "yolo_scopes": ["tab", "fleet"],

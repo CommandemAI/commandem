@@ -142,15 +142,24 @@ func UnliftedHits(eff policy.Effective, hits []Hit) []Hit {
 // for an unlifted approval hit, "deny" for an unlifted floor hit, "" for none.
 // The hit returned is the deciding one (approval outranks floor).
 func NamedVerdict(eff policy.Effective, q ProtectedQuery) (string, *Hit) {
-	un := UnliftedHits(eff, ClassifyProtected(q))
+	v, h, _ := NamedVerdictMode(eff, q, true)
+	return v, h
+}
+
+// NamedVerdictMode is NamedVerdict for a chat mode. Outside Ask mode a
+// built-in hit marked Disclose drops out of the verdict and is returned in
+// disclosed, so the caller runs the call and shows it (owner rule
+// 2026-12-09). Claude Auto used plain NamedVerdict and carded those hits.
+func NamedVerdictMode(eff policy.Effective, q ProtectedQuery, askMode bool) (string, *Hit, []Hit) {
+	un, disclosed := CardHits(UnliftedHits(eff, ClassifyProtected(q)), askMode)
 	if len(un) == 0 {
-		return "", nil
+		return "", nil, disclosed
 	}
 	h := un[0]
 	if h.Tier == policy.TierApproval {
-		return "ask", &h
+		return "ask", &h, disclosed
 	}
-	return "deny", &h
+	return "deny", &h, disclosed
 }
 
 type classifier struct {
