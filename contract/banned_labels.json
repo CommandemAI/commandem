@@ -5,6 +5,7 @@
     "security personas?",
     "crew role",
     "legacy Gemini",
+    "active swarms",
     "Gemini \\(API key, legacy\\)"
   ],
   "account_words": "\\b(accounts?|sign[- ]?in|sign[- ]?out|log ?in|provider)\\b",

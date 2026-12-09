@@ -108,7 +108,7 @@ func cmdKill(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: kill --swarm: %v\n", err)
 			return 1
 		}
-		fmt.Printf("commandem: swarm %s: stop requested; killed %d run(s). Workers halt at their next turn boundary.\n", sw.ID, killed)
+		fmt.Printf("commandem: squadron %s: stop requested; killed %d run(s). Workers halt at their next turn boundary.\n", sw.ID, killed)
 		remote := 0
 		for _, w := range sw.Workers {
 			if w.Surface != "" && w.Surface != "local" && w.State == swarm.WorkerLaunched {

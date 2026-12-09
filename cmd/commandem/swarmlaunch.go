@@ -119,7 +119,7 @@ func beginSwarm(spec *swarmSpec, roster []swarm.Worker, caps swarm.Caps, verify 
 		l.missionRefs = spec.missionRefs
 		l.title = s.Name
 		if l.title == "" {
-			l.title = "Swarm " + s.ID
+			l.title = "Squadron " + s.ID
 		}
 		for _, w := range s.Workers {
 			l.squadronFor(w.Project, now)
