@@ -7,7 +7,14 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/setupstate"
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 )
+
+// setupInteractive reports whether both stdin and stdout are terminals, the
+// only case the walk runs in. Tests replace it.
+var setupInteractive = func() bool {
+	return term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
+}
 
 func cmdSetup(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
@@ -30,8 +37,22 @@ func cmdSetup(cmd *cobra.Command, args []string) int {
 			return 2
 		}
 	}
+	if len(args) == 0 && !jsonOut && !check && only == "" && setupInteractive() {
+		// The TTY walk (roadmap 778 G3): the not-ok agent items one at a
+		// time with their suggested manual actions. Read-only like --check.
+		report, err := collectSetupAgentInventory(cmd.Context(), "")
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			if failure, ok := err.(*setupInventoryError); ok {
+				return failure.code
+			}
+			return 2
+		}
+		setupstate.Walk(report, os.Stdin, os.Stdout)
+		return 0
+	}
 	if len(args) != 0 || (!jsonOut && !check) {
-		fmt.Fprintln(os.Stderr, "commandem: setup currently provides a read-only agent inventory; use --json or --check (see account, doctor --deps, clis and provider).")
+		fmt.Fprintln(os.Stderr, "commandem: setup currently provides a read-only agent inventory; use --json or --check, or run it in a terminal for the walk (see account, doctor --deps, clis and provider).")
 		return 2
 	}
 	var report setupstate.InventoryReport
