@@ -1364,14 +1364,26 @@ extension TranscriptDoc {
                     .font: textFont, .foregroundColor: meta,
                     .paragraphStyle: timelineDotPara(stepPara, dot: "\u{00B7}", font: textFont)]))
             }
+            // Owner decision 2026-12-09 (as for Thinking): a lone step is plain text, no dot and no hanging
+            // indent; dots (and so the hairline between them) start at two.
+            let lone = steps.count == 1 && count == 1
+            let plainPara = NSMutableParagraphStyle()
+            plainPara.setParagraphStyle(stepPara)
+            plainPara.headIndent = 0
+            plainPara.tabStops = []
             for (i, step) in shown.enumerated() {
                 let isLast = i == shown.count - 1
-                let rowPara = timelineDotPara(stepPara, dot: isLast ? "\u{25CF}" : "\u{2022}",
-                                               font: NSFont.systemFont(ofSize: isLast ? 9 : 6))
-                list.append(NSAttributedString(string: isLast ? "\u{25CF}" : "\u{2022}", attributes: [
-                    .font: NSFont.systemFont(ofSize: isLast ? 9 : 6), .foregroundColor: isLast ? labelInk : meta,
-                    .paragraphStyle: rowPara]))
-                list.append(NSAttributedString(string: "\t", attributes: [.paragraphStyle: rowPara]))
+                let rowPara: NSParagraphStyle
+                if lone {
+                    rowPara = plainPara
+                } else {
+                    rowPara = timelineDotPara(stepPara, dot: isLast ? "\u{25CF}" : "\u{2022}",
+                                              font: NSFont.systemFont(ofSize: isLast ? 9 : 6))
+                    list.append(NSAttributedString(string: isLast ? "\u{25CF}" : "\u{2022}", attributes: [
+                        .font: NSFont.systemFont(ofSize: isLast ? 9 : 6), .foregroundColor: isLast ? labelInk : meta,
+                        .paragraphStyle: rowPara]))
+                    list.append(NSAttributedString(string: "\t", attributes: [.paragraphStyle: rowPara]))
+                }
                 for (j, e) in step.enumerated() {
                     if j > 0 { list.append(NSAttributedString(string: " \u{00B7} ", attributes: [
                         .font: textFont, .foregroundColor: meta, .paragraphStyle: rowPara])) }
