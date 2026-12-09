@@ -329,6 +329,7 @@ struct BridgePaneView: View {
                 }
             }
         }
+        .squadronFocus(expanded: $expandedSquadrons)
         .onHover { hovering = $0; if !$0, let held { loaded = held; self.held = nil } }
         .bridgeActions(model: model, paneHost: paneHost,
                        context: BridgeLive.context(for: input, runProjects: result.runProjects),
