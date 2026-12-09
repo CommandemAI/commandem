@@ -114,6 +114,13 @@ func slotCancelJob(j buildslot.Job) (string, error) {
 		did = append(did, "removed launchd job "+lbl)
 	}
 	if j.PID > 0 && j.PID != os.Getpid() && buildslot.ProcessAlive(j.PID, j.PIDStart) {
+		// Name the stopper before signaling, so a waiter that dies without
+		// writing its own record still reads "stopped by slot cancel"
+		// (roadmap 1305.14).
+		if cur, err := buildslot.ReadJob(j.ID); err == nil && cur.StoppedBy == "" {
+			cur.StoppedBy = buildslot.StoppedBySlotCancel
+			_ = buildslot.WriteJob(cur)
+		}
 		_ = syscall.Kill(j.PID, syscall.SIGTERM)
 		deadline := time.Now().Add(slotCancelWait)
 		for time.Now().Before(deadline) && buildslot.ProcessAlive(j.PID, j.PIDStart) {
