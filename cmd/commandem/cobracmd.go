@@ -2614,6 +2614,7 @@ func subcommands() []*cobra.Command {
 				fs.String("agent", "", "With `audit`: only decisions made for this agent (for example antigravity).")
 				fs.String("by", "", "With `audit`: count matching decisions by cause, resolution, decision or mode instead of listing them.")
 				fs.String("revoke", "", "With `grants`: revoke this exact grant ID.")
+				fs.String("mode", "", "With `test`: the permission mode to judge under (ask, plan, auto, acceptEdits, bypassPermissions); built-in heuristic hits card only in Ask mode. Default: your default_mode pref.")
 				fs.Bool("primary", false, "With add/rm/disable-floor/restore-floor on a project: proceed even though cwd is a different git worktree of the same repository than that project.")
 			}, cmdPolicy), policyShort+"\n\n`policy test` exits 1 for DENY and 0 for ALLOW or ASK, in both text and JSON."),
 		hidden("__chat-permission-hook", cmdChatPermissionHook),

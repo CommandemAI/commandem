@@ -13,7 +13,7 @@ import (
 // protected-paths and the approval list) to a command for `policy test`. The
 // classifier lives in internal/agentpolicy; this only gathers the workspace
 // facts. "ask" is an unlifted approval-list hit, "deny" an unlifted floor hit.
-func namedVerdictFor(eff policy.Effective, command, workingDir string) (string, *agentpolicy.Hit) {
+func namedVerdictFor(eff policy.Effective, command, workingDir string, askMode bool) (string, *agentpolicy.Hit, []agentpolicy.Hit) {
 	home, _ := os.UserHomeDir()
 	cwd := workingDir
 	if cwd == "" {
@@ -32,7 +32,7 @@ func namedVerdictFor(eff policy.Effective, command, workingDir string) (string, 
 			}
 		}
 	}
-	return agentpolicy.NamedVerdict(eff, q)
+	return agentpolicy.NamedVerdictMode(eff, q, askMode)
 }
 
 // namedEntryState is one row of the named-entry listing in `policy ls`.

@@ -165,7 +165,18 @@ func cmdPolicy(cmd *cobra.Command, args []string) int {
 		if code != 0 {
 			return code
 		}
-		return policyTest(command, wd, name, jsonOut)
+		mode, _ := cmd.Flags().GetString("mode")
+		if !cmd.Flags().Changed("mode") {
+			if prefs, perr := support.LoadPreferences(); perr == nil {
+				mode = prefs.DefaultMode
+			}
+		}
+		askMode, merr := agentpolicy.AskModeFor(mode)
+		if merr != nil {
+			fmt.Fprintln(os.Stderr, "commandem: policy test --mode:", merr)
+			return 2
+		}
+		return policyTest(command, wd, name, jsonOut, mode, askMode)
 	case "add", "rm", "remove":
 		if len(args) < 3 {
 			fmt.Fprintf(os.Stderr, "commandem: `policy %s` needs <deny|ask|allow|unsafe-allow> \"<pattern>\".\n", args[0])
@@ -311,7 +322,7 @@ func policyList(workingDir, projectName string, jsonOut bool) int {
 	return 0
 }
 
-func policyTest(command, workingDir, projectName string, jsonOut bool) int {
+func policyTest(command, workingDir, projectName string, jsonOut bool, mode string, askMode bool) int {
 	eff := policy.EffectiveFor(workingDir)
 	if err := eff.ReadError(); err != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
@@ -320,7 +331,8 @@ func policyTest(command, workingDir, projectName string, jsonOut bool) int {
 	verdict, rule := eff.Test(command)
 	// Named floor entries (FA-10): the classifier can only tighten a verdict.
 	var named *agentpolicy.Hit
-	if nv, h := namedVerdictFor(eff, command, workingDir); nv != "" && (verdict == "allow" || (verdict == "ask" && nv == "deny")) {
+	nv, h, disclosed := namedVerdictFor(eff, command, workingDir, askMode)
+	if nv != "" && (verdict == "allow" || (verdict == "ask" && nv == "deny")) {
 		verdict, named = nv, h
 		rule = policy.Rule{Entry: h.Entry, Tier: nv, Source: "floor"}
 	}
@@ -347,6 +359,12 @@ func policyTest(command, workingDir, projectName string, jsonOut bool) int {
 		}
 		if named != nil {
 			result["named"] = named
+		}
+		if mode != "" {
+			result["mode"] = mode
+		}
+		if len(disclosed) > 0 {
+			result["disclosed"] = disclosed
 		}
 		if code := emitJSON(result); code != 0 {
 			return code
@@ -379,6 +397,9 @@ func policyTest(command, workingDir, projectName string, jsonOut bool) int {
 		} else {
 			fmt.Printf("      %s: %s (%s). Lift: unsafe_allow = [%q] in your own policy.\n", named.Entry, named.Why, named.Target, named.Entry)
 		}
+	}
+	for _, h := range disclosed {
+		fmt.Printf("      Runs without a card (not Ask mode): %s (%s). Use --mode ask to see it card.\n", h.Why, h.Entry)
 	}
 	for _, line := range eff.DisclosureLines() {
 		fmt.Println("  " + line)
