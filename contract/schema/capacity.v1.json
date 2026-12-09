@@ -76,6 +76,10 @@
         "cap": {
           "type": "integer",
           "minimum": 0
+        },
+        "provider_cap": {
+          "type": "integer",
+          "minimum": 1
         }
       }
     },

@@ -17,13 +17,13 @@ import (
 	"github.com/CommandemAI/commandem/internal/privacyrecovery"
 	"github.com/CommandemAI/commandem/internal/squadron"
 	"github.com/CommandemAI/commandem/internal/teambrief"
+	"github.com/CommandemAI/commandem/internal/workbenchlane"
 )
 
 const (
-	SchemaVersion  = 1
-	MaxPerProvider = 4
-	MaxLoad        = 40
-	maxPlanBytes   = 256 << 10
+	SchemaVersion = 1
+	MaxLoad       = 40
+	maxPlanBytes  = 256 << 10
 )
 
 var identifier = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
@@ -85,8 +85,8 @@ func (p Plan) Validate(pool int) error {
 			return fmt.Errorf("slice %s requires a provider slug", s.ID)
 		}
 		counts[s.Provider]++
-		if counts[s.Provider] > pool {
-			return fmt.Errorf("provider %s capacity is %d slices", s.Provider, pool)
+		if capacity := workbenchlane.PoolSize(s.Provider, pool); counts[s.Provider] > capacity {
+			return fmt.Errorf("provider %s capacity is %d slices", s.Provider, capacity)
 		}
 		// The lease and squadron both display the objective as their task line.
 		if !oneLine(s.Objective, 200) || !oneLine(s.Verify, teambrief.MaxItemChars) {

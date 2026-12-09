@@ -9,9 +9,9 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/usagefleet"
 	"github.com/CommandemAI/commandem/internal/vmowner"
+	"github.com/CommandemAI/commandem/internal/workbenchlane"
 )
 
-const WorkbenchCap = 4
 const UsageStop = 95
 const LoadLimit = 2.0
 const MinimumDiskBytes = 20 * 1024 * 1024 * 1024
@@ -27,12 +27,13 @@ type Build struct {
 	Since time.Time `json:"since"`
 }
 type Pool struct {
-	Project  string `json:"project"`
-	Provider string `json:"provider"`
-	Existing int    `json:"existing"`
-	Reusable int    `json:"reusable"`
-	Free     int    `json:"free"`
-	Cap      int    `json:"cap"`
+	Project     string `json:"project"`
+	Provider    string `json:"provider"`
+	Existing    int    `json:"existing"`
+	Reusable    int    `json:"reusable"`
+	Free        int    `json:"free"`
+	Cap         int    `json:"cap"`
+	ProviderCap int    `json:"provider_cap,omitempty"`
 }
 type Account struct {
 	Provider         string   `json:"provider"`
@@ -120,8 +121,9 @@ func Derive(r Report, now time.Time) Report {
 	r.FreeBuildSlots = max(0, r.BuildSlots-busy)
 	for i := range r.Workbenches {
 		p := &r.Workbenches[i]
-		p.Cap = WorkbenchCap
-		p.Free = max(0, WorkbenchCap-p.Existing) + p.Reusable
+		p.ProviderCap = workbenchlane.ProviderCap(p.Provider)
+		p.Cap = workbenchlane.PoolSize(p.Provider, p.Cap)
+		p.Free = max(0, p.Cap-p.Existing) + p.Reusable
 	}
 	r.Verdict, r.Reason = "available", "Measured resources have room for another lane."
 	switch {

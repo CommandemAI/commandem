@@ -28,8 +28,8 @@ func TestCapacityVerdicts(t *testing.T) {
 		}, "busy"},
 		{"disk low", func(r *Report) { v := uint64(1); r.FreeDiskBytes = &v }, "busy"},
 		{"unknown disk", func(r *Report) { r.FreeDiskBytes = nil }, "unknown"},
-		{"full pool", func(r *Report) { r.Workbenches[0].Existing = 4; r.Workbenches[0].Reusable = 0 }, "busy"},
-		{"overcap reusable", func(r *Report) { r.Workbenches[0].Existing = 5; r.Workbenches[0].Reusable = 1 }, "available"},
+		{"full pool", func(r *Report) { r.Workbenches[0].Existing = 8; r.Workbenches[0].Reusable = 0 }, "busy"},
+		{"overcap reusable", func(r *Report) { r.Workbenches[0].Existing = 9; r.Workbenches[0].Reusable = 1 }, "available"},
 		{"weekly stop", func(r *Report) { v := 95.; r.Accounts[0].UsedPct = &v }, "busy"},
 		{"stale account", func(r *Report) { r.Accounts[0].AsOf = now.Add(-2 * time.Hour).Format(time.RFC3339) }, "unknown"},
 	} {

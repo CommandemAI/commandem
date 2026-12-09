@@ -15,7 +15,7 @@ import (
 
 func TestReadDoesNotCreateStateOrRepairCorruption(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "missing")
-	r := Read(context.Background(), root, t.TempDir(), 1, nil, time.Now())
+	r := Read(context.Background(), root, t.TempDir(), 1, 0, nil, time.Now())
 	if r.SchemaVersion != 1 || r.Verdict == "available" {
 		t.Fatalf("unknown account data must stay unknown: %+v", r)
 	}
@@ -31,7 +31,7 @@ func TestReadDoesNotCreateStateOrRepairCorruption(t *testing.T) {
 	if err := os.WriteFile(path, bad, 0600); err != nil {
 		t.Fatal(err)
 	}
-	r = Read(context.Background(), root, t.TempDir(), 1, nil, time.Now())
+	r = Read(context.Background(), root, t.TempDir(), 1, 0, nil, time.Now())
 	raw, err := os.ReadFile(path)
 	if err != nil || string(raw) != string(bad) {
 		t.Fatalf("read repaired corrupt state: %s %v", raw, err)
@@ -78,7 +78,7 @@ func TestOpenSquadronReadDoesNotBackfillHandles(t *testing.T) {
 	}
 	path := filepath.Join(dir, "sq-1234abcd.json")
 	before, _ := os.ReadFile(path)
-	report := Read(t.Context(), root, t.TempDir(), 1, nil, now)
+	report := Read(t.Context(), root, t.TempDir(), 1, 0, nil, now)
 	after, _ := os.ReadFile(path)
 	if len(report.OpenSquadrons) != 1 || report.OpenSquadrons[0].ID != "sq-1234abcd" || string(before) != string(after) {
 		t.Fatalf("open squadron projection changed source state: %+v", report.OpenSquadrons)

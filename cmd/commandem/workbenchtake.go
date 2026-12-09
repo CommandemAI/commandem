@@ -25,22 +25,15 @@ import (
 	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/CommandemAI/commandem/internal/wblease"
 	"github.com/CommandemAI/commandem/internal/workbench"
+	"github.com/CommandemAI/commandem/internal/workbenchlane"
 	"github.com/spf13/cobra"
 )
 
-const (
-	defaultWorkbenchPool = 4
-	maxWorkbenchPool     = 16
-)
+const maxWorkbenchPool = 16
 
-func workbenchPoolSize() int {
-	if p, err := support.LoadPreferences(); err == nil && p.WorkbenchPoolSize >= 1 {
-		if p.WorkbenchPoolSize > maxWorkbenchPool {
-			return maxWorkbenchPool
-		}
-		return p.WorkbenchPoolSize
-	}
-	return defaultWorkbenchPool
+func workbenchPoolPreference() int {
+	prefs, _ := support.LoadPreferences()
+	return prefs.WorkbenchPoolSize
 }
 
 type takeResult struct {
@@ -153,7 +146,7 @@ func workbenchTakeLocked(ctx context.Context, base *registry.ProjectConfig, prov
 		defer stop()
 		return workbench.WaitForRunningCwds(ctx)
 	}
-	return workbenchTakeWithInventory(base, prov, store, lease, workbenchPoolSize(), waitInventory, func(r takeResult) int {
+	return workbenchTakeWithInventory(base, prov, store, lease, workbenchPoolPreference(), waitInventory, func(r takeResult) int {
 		if e := squadronJoinOnTake(base.Name, r); e.Squadron != "" {
 			r.Squadron = e.Squadron
 		} else if e.Outside {
@@ -165,14 +158,15 @@ func workbenchTakeLocked(ctx context.Context, base *registry.ProjectConfig, prov
 
 // workbenchTakeWithin uses the caller's reservation lock and pool cap. The
 // caller owns squadron membership publication for this reservation.
-func workbenchTakeWithin(base *registry.ProjectConfig, prov string, store workbench.Reservations, lease wblease.Lease, size int, emit func(takeResult) int) int {
-	return workbenchTakeWithInventory(base, prov, store, lease, size, func() ([]string, error) {
+func workbenchTakeWithin(base *registry.ProjectConfig, prov string, store workbench.Reservations, lease wblease.Lease, configured int, emit func(takeResult) int) int {
+	return workbenchTakeWithInventory(base, prov, store, lease, configured, func() ([]string, error) {
 		return workbench.RunningCwdsChecked(context.Background())
 	}, emit)
 }
 
-func workbenchTakeWithInventory(base *registry.ProjectConfig, prov string, store workbench.Reservations, lease wblease.Lease, size int, inventory func() ([]string, error), emit func(takeResult) int) int {
+func workbenchTakeWithInventory(base *registry.ProjectConfig, prov string, store workbench.Reservations, lease wblease.Lease, configured int, inventory func() ([]string, error), emit func(takeResult) int) int {
 	repo := base.WorkingDir
+	size := workbenchlane.PoolSize(prov, configured)
 
 	cwds, invErr := inventory()
 	if invErr != nil {
@@ -380,7 +374,7 @@ func workbenchTakeWithInventory(base *registry.ProjectConfig, prov string, store
 	for _, w := range why {
 		fmt.Fprintf(os.Stderr, "  %s\n", w)
 	}
-	fmt.Fprintln(os.Stderr, "Land or finish one (`commandem workbench land <slot>`), then take again. A reservation lapses on its own (owner gone, or 30 minutes untouched); clear one now with `commandem workbench take --release <slot>`. Raise the pool with `commandem prefs --set workbench_pool_size N`.")
+	fmt.Fprintln(os.Stderr, "Land or finish one (`commandem workbench land <slot>`), then take again. A reservation lapses on its own (owner gone, or 30 minutes untouched); clear one now with `commandem workbench take --release <slot>`.")
 	return 1
 }
 

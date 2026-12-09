@@ -20,7 +20,12 @@ package brief
 // directives.md must not get the section twice. Compose skips the module and
 // `brief` discloses the skip (SkippedFor).
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+
+	"github.com/CommandemAI/commandem/internal/workbenchlane"
+)
 
 // extraModule is one bundled text module.
 type extraModule struct {
@@ -225,7 +230,8 @@ var extraModules = []extraModule{
 		Body: "When you hold 2 or more file-disjoint tasks, dispatch them to Sonnet or Codex lanes in one " +
 			"squadron without asking, then report the squadron by name. Do not wait for the owner to say " +
 			"\"run these in parallel\".\n\n" +
-			"- **Stay inside the caps.** At most 3 build lanes at once, at most 4 workbenches per provider, " +
+			fmt.Sprintf("- **Stay inside the caps.** At most 3 build lanes at once, %d Codex workbenches and %d per other provider, ",
+				workbenchlane.ProviderCap("codex"), workbenchlane.ProviderCap("")) +
 			"Claude weekly usage under 75 percent, and load and disk headroom on the machine.\n" +
 			"- **Check before you dispatch.** `commandem slot status`, `commandem usage --fleet --json`, " +
 			"`commandem workbench ls <project>` and `commandem squadron ls`. Reuse an open squadron and " +
