@@ -138,6 +138,9 @@ func TestAntigravityIsAUserPrefixScriptThatEditsTheShellProfile(t *testing.T) {
 	if e.ScriptURL != "https://antigravity.google/cli/install.sh" {
 		t.Fatalf("script url = %q", e.ScriptURL)
 	}
+	if !e.ScriptReviewed() || e.ScriptSHA256 != "62966c07365423bd4dc209355060744058fb30d60f5323e2d360e39de64e5042" {
+		t.Fatalf("antigravity script pin = %q, want the reviewed 2026-12-09 hash", e.ScriptSHA256)
+	}
 	if e.ExpectedHomeBinary != ".local/bin/agy" {
 		t.Fatalf("expected binary = %q", e.ExpectedHomeBinary)
 	}
