@@ -65,6 +65,10 @@ func TestAnnounceAckRequiresDeliveredRecipient(t *testing.T) {
 	if code, out := execVerb(t, args...); code != 0 {
 		t.Fatalf("actual recipient refused: %d %s", code, out)
 	}
+	if got, err := announce.LookupReceipt(id, time.Now()); err != nil || got.Lifecycle != announce.ReceiptActed ||
+		got.ActedEvidence != "synthetic evidence" || got.ActedAt == nil {
+		t.Fatalf("the Codex recipient's ack must be visible in the receipt: %+v err=%v", got, err)
+	}
 	setCaller(other)
 	if code, out := execVerb(t, args...); code == 0 {
 		t.Fatalf("wrong lane used an existing ack: %s", out)

@@ -352,8 +352,11 @@ enum AnnounceWatch {
                     chat.send(bare, authorship: .ownerRelayed,
                               announceObservation: AnnounceDeliveryObservation(id: rec.id, lane: chat.announceAddress))
                 case .note(let note):
+                    let exactRecipient = result.matchingLanes == 1
+                        && rec.to.map(normalizedAddress) == normalizedAddress(chat.announceAddress)
                     chat.send(note, authorship: .relayed, automaticReason: .operatorNote,
-                              announceObservation: AnnounceDeliveryObservation(id: rec.id, lane: chat.announceAddress))
+                              announceObservation: AnnounceDeliveryObservation(id: rec.id, lane: chat.announceAddress,
+                                                                                requestsActedAck: exactRecipient))
                 case .reload(let reason, let force):
                     chat.handleReloadRequest(ChatReloadRequest(reason: reason, force: force))
                 case .switchAccount(let account, let reason, let force):
