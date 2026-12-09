@@ -1344,8 +1344,12 @@ func mapClaudeEventForAccount(raw []byte, now time.Time, account string) []ChatE
 				Model         string   `json:"model"`
 			}
 			_ = json.Unmarshal(raw, &sc)
-			return []ChatEvent{{Event: "session", Ts: ts, Session: head.Session,
-				SlashCommands: sc.SlashCommands, Model: sc.Model}}
+			// Keep the MCP, tool, skill and plugin lists for a session-info
+			// panel, and say so when an MCP server failed to connect.
+			info := parseClaudeInit(raw)
+			rememberClaudeInit(head.Session, info)
+			return append([]ChatEvent{{Event: "session", Ts: ts, Session: head.Session,
+				SlashCommands: sc.SlashCommands, Model: sc.Model}}, mcpFailureNotes(info, ts)...)
 		}
 		// compact_boundary: claude (auto-)compacted the conversation to free
 		// context. Surface it as an inline system note so the user SEES it
