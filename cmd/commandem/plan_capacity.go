@@ -202,7 +202,7 @@ func cmdCapacity(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
-	report := lanecapacity.Read(ctx, root, diskPath, prefs.BuildSlots, rows, now)
+	report := lanecapacity.Read(ctx, root, diskPath, prefs.BuildSlots, prefs.WorkbenchPoolSize, rows, now)
 	report.VMs, err = planCapacityVMs(ctx, root)
 	if err != nil {
 		report.Unavailable = append(report.Unavailable, "VM inventory: "+err.Error())

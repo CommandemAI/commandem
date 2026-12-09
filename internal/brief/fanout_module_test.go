@@ -41,7 +41,7 @@ var fanOutPhrases = []string{
 	"without asking",
 	"squadron",
 	"3 build lanes",
-	"4 workbenches per provider",
+	"8 Codex workbenches and 4 per other provider",
 	"under 75 percent",
 	"load and disk headroom",
 	"by name",

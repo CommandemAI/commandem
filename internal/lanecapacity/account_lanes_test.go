@@ -56,7 +56,7 @@ func TestCapacityCountsThreeVerifiedLiveAccountLanes(t *testing.T) {
 		t.Fatal(err)
 	}
 	weekly, short := 20., 20.
-	report := Read(context.Background(), root, root, 2, []usagefleet.Row{
+	report := Read(context.Background(), root, root, 2, 0, []usagefleet.Row{
 		{Provider: "codex", Account: "fixture", Kind: "subscription", Window: "7d", UsedPct: &weekly, AsOf: now.Format(time.RFC3339)},
 		{Provider: "codex", Account: "fixture", Kind: "subscription", Window: "5h", UsedPct: &short, AsOf: now.Format(time.RFC3339), ResetsAt: now.Add(time.Hour).Format(time.RFC3339)},
 	}, now)
