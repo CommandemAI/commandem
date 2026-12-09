@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -29,5 +30,45 @@ func TestTokenizedHoldRefusesLegacyRelease(t *testing.T) {
 	saved, err := os.ReadFile(path)
 	if err != nil || string(saved) != string(doc) {
 		t.Fatalf("legacy release changed tokenized lease: %v", err)
+	}
+}
+
+// Mission m-004f079c Stage 4: a release by a lane that does not hold the
+// tokenized lease (no token, a wrong token, another lane's well-formed token)
+// leaves the stored hold byte-for-byte unchanged, not merely "still held".
+func TestNonHolderReleaseLeavesTokenizedHoldBytesUnchanged(t *testing.T) {
+	s := New(t.TempDir())
+	now := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	if _, _, err := s.HoldTokenized("fixture", "landing", HoldOptions{HolderSession: "holder-lane", TTL: time.Hour}); err != nil {
+		t.Fatal(err)
+	}
+	path, err := s.path("fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Another lane's own, valid, active hold on a different project: its token
+	// is well formed but fences a different lease.
+	_, otherToken, err := s.HoldTokenized("other-project", "their hold", HoldOptions{HolderSession: "other-lane", TTL: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, release := range map[string]func() (Lease, error){
+		"no token":     func() (Lease, error) { return s.Release("fixture", "non-holder cleanup") },
+		"wrong token":  func() (Lease, error) { return s.ReleaseTokenized("fixture", "x", strings.Repeat("a", 64)) },
+		"other lane's": func() (Lease, error) { return s.ReleaseTokenized("fixture", "x", otherToken) },
+		"malformed":    func() (Lease, error) { return s.ReleaseTokenized("fixture", "x", "short") },
+	} {
+		if got, err := release(); err == nil {
+			t.Fatalf("%s: a non-holder release succeeded: %+v", name, got)
+		}
+		after, err := os.ReadFile(path)
+		if err != nil || string(after) != string(before) {
+			t.Fatalf("%s: the active tokenized hold changed (err=%v)\nbefore %s\nafter  %s", name, err, before, after)
+		}
 	}
 }
