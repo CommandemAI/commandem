@@ -502,15 +502,26 @@ func policyEditGlobal(tier, pattern string, add bool) int {
 // liftInertNote warns when an unsafe_allow names something that is not a floor
 // entry (it would be a no-op: lifts only reach the shipped floor).
 func liftInertNote(tier, norm string) {
+	if note := liftInertNoteText(tier, norm); note != "" {
+		fmt.Print(note)
+	}
+}
+
+func liftInertNoteText(tier, norm string) string {
 	if tier != "unsafe_allow" {
-		return
+		return ""
+	}
+	// Named entries (critical-rm, protected-paths, approval:*) are lifted by
+	// name through Effective.NamedLifted, not through DefaultFloor.
+	if policy.NamedEntryName(norm) != "" {
+		return ""
 	}
 	for _, e := range policy.DefaultFloor() {
 		if e == norm {
-			return
+			return ""
 		}
 	}
-	fmt.Printf("  NOTE: %q is not a shipped floor entry -- unsafe_allow only lifts the floor, so this entry is inert.\n",
+	return fmt.Sprintf("  NOTE: %q is not a shipped floor entry -- unsafe_allow only lifts the floor, so this entry is inert.\n",
 		policy.FriendlyName(norm))
 }
 
