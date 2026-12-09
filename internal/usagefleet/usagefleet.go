@@ -84,6 +84,9 @@ type Row struct {
 	// "subscription" or "api_credits", from the profile's sign-in. Set on
 	// Claude account rows only.
 	BillingKind string `json:"billing_kind,omitempty"`
+	// Plan (additive) names the subscription plan a quota row belongs to
+	// (Grok: "SuperGrok"), read from the provider's own panel.
+	Plan string `json:"plan,omitempty"`
 	// SessionTotals carries observed Grok session counters separately from the plan quota.
 	SessionTotals *GrokSessionTotals `json:"session_totals,omitempty"`
 	// SameQuotaAs (additive) names other accounts of this provider that report
@@ -1135,7 +1138,7 @@ func Read(ctx context.Context, now time.Time, cacheOnly, noProbe bool, src Sourc
 	demotions, escalations := agents.RoleRoutingCounts(now, "")
 	delegatedEdits := agents.DelegatedEdits(now)
 	report := Report{Demotions: demotions, Escalations: escalations, SchemaVersion: 1, Rows: Fold(in), ByRole: FoldRoleSpend(receipts, now), DelegatedEdits: &delegatedEdits}
-	report.Rows = append(report.Rows, readGrokFleetRows(ctx, noProbe)...)
+	report.Rows = append(report.Rows, readGrokFleetRows(ctx, noProbe, cacheOnly)...)
 	if noProbe {
 		report.Cache = LabelCache(report.Rows, claudeAccounts, codexAccounts, now)
 	}

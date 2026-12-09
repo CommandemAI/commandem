@@ -32,6 +32,9 @@ type GrokUsageInput struct {
 	Command []string
 	Env     []string
 	Timeout time.Duration
+	// Panel reads the plan limit from Grok's own /usage panel. It is used
+	// only when Command is empty.
+	Panel func(ctx context.Context, home string) (GrokPanelReading, error)
 }
 
 // GrokUsage is one profile's usage. UsedPct is nil whenever it is unknown;
@@ -40,6 +43,8 @@ type GrokUsage struct {
 	UsedPct  *float64
 	SignedIn *bool
 	Reason   string
+	// Panel is set when UsedPct came from the /usage panel.
+	Panel *GrokPanelReading
 }
 
 const (
@@ -60,8 +65,16 @@ func ReadGrokUsage(ctx context.Context, in GrokUsageInput) GrokUsage {
 	case status.LoggedIn == nil:
 		out.Reason = "sign-in could not be determined: Grok usage is unknown"
 		return out
-	case len(in.Command) == 0:
+	case len(in.Command) == 0 && in.Panel == nil:
 		out.Reason = GrokReasonNoCommand
+		return out
+	case len(in.Command) == 0:
+		reading, err := in.Panel(ctx, in.Home)
+		if err != nil {
+			out.Reason = "the Grok /usage panel could not be read (" + err.Error() + "): usage is unknown"
+			return out
+		}
+		out.UsedPct, out.Panel = &reading.UsedPct, &reading
 		return out
 	}
 	timeout := in.Timeout
@@ -113,9 +126,14 @@ func clampPct(v float64) (float64, bool) {
 // GrokRow folds a reading into the fleet row shape.
 func GrokRow(u GrokUsage, account string) Row {
 	r := Row{Provider: "grok", Account: account, Kind: "subscription", Window: "plan", UsedPct: u.UsedPct}
-	if u.UsedPct != nil {
+	switch {
+	case u.UsedPct != nil && u.Panel != nil:
+		r.Evidence, r.Source, r.Window, r.Plan = EvidenceReported, GrokPanelSource, "weekly", u.Panel.Plan
+		r.ResetsAt, r.AsOf = Stamp(u.Panel.ResetsAt), Stamp(u.Panel.AsOf)
+		r.Freshness = Age(time.Now(), u.Panel.AsOf)
+	case u.UsedPct != nil:
 		r.Evidence, r.Source = EvidenceReported, "Grok usage command"
-	} else {
+	default:
 		r.Evidence, r.Source = EvidenceUnavailable, u.Reason
 	}
 	r.LimitState = LimitState(r)
@@ -124,7 +142,7 @@ func GrokRow(u GrokUsage, account string) Row {
 
 // readGrokFleetRows keeps plan quota unknown and reports observed session
 // counters separately. Cached readers never start the provider executable.
-func readGrokFleetRows(ctx context.Context, noProbe bool) []Row {
+func readGrokFleetRows(ctx context.Context, noProbe, cacheOnly bool) []Row {
 	profiles, err := agentaccount.List("grok")
 	if err != nil {
 		row := GrokRow(GrokUsage{Reason: "Grok account profiles could not be read; usage is unknown"}, "")
@@ -148,7 +166,7 @@ func readGrokFleetRows(ctx context.Context, noProbe bool) []Row {
 	now := time.Now()
 	rows := make([]Row, 0, len(profiles))
 	for _, profile := range profiles {
-		usage := ReadGrokUsage(ctx, GrokUsageInput{Home: profile.Home})
+		usage := readGrokPlanUsage(ctx, profile, now, noProbe || cacheOnly)
 		row := GrokRow(usage, profile.Name)
 		if usage.SignedIn != nil && *usage.SignedIn {
 			row.SessionTotals = readGrokSessionTotals(ctx, profile, sessions[profile.Name], noProbe, now)
@@ -159,4 +177,18 @@ func readGrokFleetRows(ctx context.Context, noProbe bool) []Row {
 		rows = append(rows, row)
 	}
 	return rows
+}
+
+// readGrokPlanUsage reads sign-in first (no process), then the cached or live
+// /usage panel. A missing CLI or an unsupported platform is unknown with the
+// reason, never a number.
+func readGrokPlanUsage(ctx context.Context, profile agentaccount.Profile, now time.Time, noProbe bool) GrokUsage {
+	base := ReadGrokUsage(ctx, GrokUsageInput{Home: profile.Home})
+	if base.SignedIn == nil || !*base.SignedIn || base.Reason != GrokReasonNoCommand {
+		return base
+	}
+	read := func(ctx context.Context, home string) (GrokPanelReading, error) {
+		return probeGrokPanel(ctx, home)
+	}
+	return readGrokPanelCached(ctx, profile.Home, now, noProbe, read)
 }
