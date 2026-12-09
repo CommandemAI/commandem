@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -580,5 +581,31 @@ func TestTwoFixturesReplySurvivesChildExit(t *testing.T) {
 				t.Fatal("final request was never delivered")
 			}
 		})
+	}
+}
+
+func TestWriterSkipsQueuedFramesAfterTerminalPublication(t *testing.T) {
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	defer writer.Close()
+
+	// Keep stdin open to model the window after publication and before
+	// stop closes the pipe. Both select arms are ready on every attempt.
+	for range 64 {
+		c := &Conn{
+			stdin: writer, writes: make(chan writeJob, 1), cause: ErrDisconnected,
+			stopping: make(chan struct{}), writeDone: make(chan struct{}),
+		}
+		ack := make(chan error, 1)
+		c.writes <- writeJob{ctx: context.Background(), raw: []byte("queued\n"), ack: ack}
+		close(c.stopping)
+		c.wg.Add(1)
+		c.writeLoop()
+		if len(ack) != 0 {
+			t.Fatal("writer attempted a queued frame after terminal publication")
+		}
 	}
 }
