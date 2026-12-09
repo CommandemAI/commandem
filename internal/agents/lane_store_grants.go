@@ -14,8 +14,8 @@ import (
 
 // laneStoreGrants is the shared write grant for sandboxed lane agents so the
 // lane verbs (tell, announce, squadron, slot run, workbench take, receipts)
-// can reach their stores. The Claude chat sandbox uses it now; Antigravity's
-// hand-rolled list (antigravity_worker.go) can adopt it later. Every entry is
+// can reach their stores. The Claude chat sandbox and the Antigravity worker
+// seatbelt (antigravity_worker.go) both use it. Every entry is
 // one store directory or one exact file under the Commandem support directory;
 // nothing here widens to the support root, policy, accounts or approvals.
 type laneStoreGrants struct {

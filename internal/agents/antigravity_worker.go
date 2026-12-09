@@ -9,10 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/CommandemAI/commandem/internal/announce"
-	"github.com/CommandemAI/commandem/internal/buildslot"
 	"github.com/CommandemAI/commandem/internal/sandbox"
-	"github.com/CommandemAI/commandem/internal/squadron"
 )
 
 type antigravitySeatbeltKey struct{}
@@ -76,27 +73,16 @@ func prepareAntigravitySeatbelt(ctx context.Context, home, dir, mode string) (co
 		// and own branch namespace so it can commit; never hooks, config,
 		// main or another bench (see linkedWorktreeGitRoots).
 		writable = append(writable, linkedWorktreeGitRoots(workspace)...)
-		for _, storeDir := range []string{
-			announce.Dir(),
-			announce.AckDir(),
-			announce.NamedDir(),
-			squadron.DefaultDir(),
-			buildslot.Dir(),
-		} {
-			if storeDir == "" {
-				continue
-			}
-			if err := os.MkdirAll(storeDir, 0700); err != nil {
-				cleanup()
-				return ctx, nil, fmt.Errorf("create Antigravity store subpath %s: %w", storeDir, err)
-			}
-			resolvedStore, err := filepath.EvalSymlinks(storeDir)
-			if err != nil {
-				cleanup()
-				return ctx, nil, fmt.Errorf("resolve Antigravity store subpath %s: %w", storeDir, err)
-			}
-			writable = append(writable, resolvedStore)
+		// The lane verbs' stores come from the one shared grant list, not a
+		// private copy: store directories plus the exact receipt files and
+		// their lock files (a file path as a subpath matches only that file).
+		stores, err := laneStoreGrantList()
+		if err != nil {
+			cleanup()
+			return ctx, nil, fmt.Errorf("Antigravity lane store grants: %w", err)
 		}
+		writable = append(writable, stores.Dirs...)
+		writable = append(writable, stores.Files...)
 	}
 	return context.WithValue(ctx, antigravitySeatbeltKey{}, antigravitySeatbelt{writable, resolvedTemp}), cleanup, nil
 }
