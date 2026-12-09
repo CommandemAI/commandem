@@ -76,7 +76,12 @@ func ReadHistoryAt(home, workingDir, id string) (History, error) {
 // pair. It lets read-only callers compare file revisions without parsing an
 // unchanged multi-megabyte transcript.
 func SessionPath(workingDir, id string) (string, bool) {
-	path, err := sessionPathAt("", workingDir, id)
+	return SessionPathAt("", workingDir, id)
+}
+
+// SessionPathAt resolves the verified rollout in the selected Codex home.
+func SessionPathAt(home, workingDir, id string) (string, bool) {
+	path, err := sessionPathAt(home, workingDir, id)
 	return path, err == nil
 }
 
@@ -90,7 +95,7 @@ func sessionPathAt(home, workingDir, id string) (string, error) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() || !strings.HasSuffix(d.Name(), "-"+id+".jsonl") {
+		if !d.Type().IsRegular() || !strings.HasSuffix(d.Name(), "-"+id+".jsonl") {
 			return nil
 		}
 		f, err := os.Open(path)

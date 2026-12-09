@@ -2994,6 +2994,19 @@ final class CommandemChat {
         return nil
     }
 
+    /// Identify the departing account only when the next launch requests the
+    /// live Codex thread across an account switch on the same project.
+    static func codexCarrySourceAccount(previous: StartArgs?, fork: Bool,
+                                        resume: String?, liveSessionID: String?,
+                                        project: String, agent: String, account: String) -> String? {
+        guard !fork, agent == "codex", let previous, previous.agent == agent,
+              previous.project == project, let resume, !resume.isEmpty, resume != "@latest",
+              resume == liveSessionID else { return nil }
+        let source = normalizedAccount(previous.account)
+        guard source.caseInsensitiveCompare(normalizedAccount(account)) != .orderedSame else { return nil }
+        return source
+    }
+
     // start launches the proxy for `project`. `resume` continues a
     // prior session. Safe to call again after stop(); a no-op if already running.
     // noSeed suppresses the invisible carried-context seeds (compaction
@@ -3190,6 +3203,9 @@ final class CommandemChat {
         let continuityHint = Self.detectContinuityHint(
             previous: lastStartArgs, fork: fork, resume: resume, liveSessionID: sessionID,
             mode: mode, agent: agent, model: model, account: account)
+        let codexCarryFromAccount = Self.codexCarrySourceAccount(
+            previous: lastStartArgs, fork: fork, resume: resume, liveSessionID: sessionID,
+            project: project, agent: agent, account: account)
         let outgoingMayPersist = lastStartArgs?.privacyMode.usesEphemeralRetention != true
         // An account switch on the same provider looks at a different history
         // home. Its empty answer must never blank the transcript on screen.
@@ -3335,6 +3351,8 @@ final class CommandemChat {
         // "default" mode regardless.
         var env = ProcessInfo.processInfo.environment
         env["COMMANDEM_APPROVAL_CONVERSATION"] = approvalConversationID
+        // Assigning nil removes any inherited switch signal on ordinary launches.
+        env["COMMANDEM_CODEX_CARRY_FROM_ACCOUNT"] = codexCarryFromAccount
         env.removeValue(forKey: "COMMANDEM_CHAT_HANDOFF_FROM_SESSION")
         env.removeValue(forKey: "COMMANDEM_CHAT_HANDOFF_FROM_AGENT")
         // Mission m-b78d462e task 2: tell chat.go/agentproxy.go WHY this
@@ -4105,29 +4123,19 @@ final class CommandemChat {
         }
     }
 
-    /// Whether a restart under a DIFFERENT account may hand the chat's live
-    /// Claude session id to the proxy. True for every live switch of the same
-    /// tab: the proxy copies and forks the live session into the target
-    /// account, or seeds a capped digest when it is too large, and discloses
-    /// it (planAccountResume, mission m-ee802714). The target account's own
-    /// older record no longer wins: on 2026-12-09 the Admiral tab switched
-    /// share -> default and resumed default's older 472-message session,
-    /// silently dropping the conversation just held on share
-    /// (chat_events.log PANE-RESTART 13:15:15Z). The live conversation is the
-    /// one the owner was having; after A -> B it already contains A's history.
-    /// `ownRecord` is kept for call-site stability and ignored.
+    /// Pass the live session to the proxy when switching a Claude or Codex
+    /// tab between accounts. The proxy applies carry preferences and discloses
+    /// the outcome. On 2026-12-09 an older target-account record took priority
+    /// over a live switch and dropped the conversation the owner was having.
+    /// `ownRecord` is retained for call-site stability.
     static func liveSessionCarriesAcrossAccounts(startedAgent: String?, agent: String,
                                                  startedProject: String, project: String,
                                                  ownRecord: String?) -> Bool {
-        agent == "claude" && startedAgent == agent && startedProject == project
+        (agent == "claude" || agent == "codex") && startedAgent == agent && startedProject == project
     }
 
-    /// Whether the chat's LIVE session id may be reused for a restart on
-    /// `agent`/`account`. A live id belongs to the account that launched it:
-    /// Claude and the other providers keep history per account home, so
-    /// reusing it after A -> B -> A would hand A the wrong session. A
-    /// different account falls through to its own recorded session
-    /// (`resumeID` with the account-qualified preference key).
+    /// The live session can be resumed directly when its provider, account,
+    /// and project still match the current selection.
     private static func normalizedAccount(_ a: String?) -> String {
         guard let a, !a.isEmpty else { return "default" }
         return a
@@ -6978,8 +6986,16 @@ final class CommandemChat {
                        agent: args.agent, account: target,
                        workbench: args.workbench, noSeed: args.noSeed,
                        privacyMode: args.privacyMode, expectedGeneration: restartGeneration)
-            self.messages.append(ChatMessage(role: "system", text: ChatAccountSwitchRequest.disclosure(
-                from: current, to: target, reason: reason, resumed: !(sid ?? "").isEmpty)))
+            if args.agent == "codex", sid?.isEmpty == false {
+                // The proxy can still choose a digest or refuse to copy the
+                // thread. Its carry notice reports the actual policy outcome.
+                let detail = reason.isEmpty ? "" : " (reason: \(reason))"
+                self.messages.append(ChatMessage(role: "system",
+                    text: "Requested an account switch from \(current) to \(target)\(detail)."))
+            } else {
+                self.messages.append(ChatMessage(role: "system", text: ChatAccountSwitchRequest.disclosure(
+                    from: current, to: target, reason: reason, resumed: !(sid ?? "").isEmpty)))
+            }
             await self.reconcileModelAfterAccountSwitch(agent: args.agent, model: args.model, account: target,
                                                         commandemPath: args.commandemPath)
         }
