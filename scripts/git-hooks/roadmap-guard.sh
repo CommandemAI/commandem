@@ -13,8 +13,23 @@
 # unknown-TOML-key rewrite (see internal/registry.WriteRoadmap's unknown-key
 # round-trip fix for the writer-side half of the same fix).
 set -eu
-python3 - "$@" <<'PYTHON'
-import os, re, subprocess, sys, tomllib
+# tomllib needs Python 3.11+; macOS system python3 is 3.9. Pick the first
+# interpreter that has it. COMMANDEM_GUARD_PYTHONS overrides the list (tests).
+PY=""
+FIRST=""
+for c in ${COMMANDEM_GUARD_PYTHONS:-python3.13 python3.12 python3.11 /opt/homebrew/bin/python3 /usr/local/bin/python3 python3}; do
+  command -v "$c" >/dev/null 2>&1 || continue
+  if [ -z "$FIRST" ]; then FIRST=$c; fi
+  if "$c" -c "import tomllib" >/dev/null 2>&1; then
+    PY=$c
+    break
+  fi
+done
+# None has tomllib: still run the staged-path check with any python3; the
+# script degrades with a message if a roadmap file is actually staged.
+if [ -z "$PY" ]; then PY=${FIRST:-python3}; fi
+"$PY" - "$@" <<'PYTHON'
+import os, re, subprocess, sys
 
 root = ".commandem/roadmap/"
 
@@ -27,6 +42,12 @@ def relevant(path):
 
 paths = git("diff", "--cached", "--name-only", "-z").decode().split("\0")
 if not any(relevant(p) for p in paths + sys.argv[1:]):
+    sys.exit(0)
+try:
+    import tomllib
+except ImportError:
+    print("roadmap guard: SKIPPED, a roadmap file is staged but no python3 with tomllib (3.11+) was found; "
+          "install one (brew install python@3.13) to re-enable this check", file=sys.stderr)
     sys.exit(0)
 if git("ls-files", "-u", "--", "commandem.toml", root):
     sys.exit("roadmap guard: unresolved roadmap index entries")
