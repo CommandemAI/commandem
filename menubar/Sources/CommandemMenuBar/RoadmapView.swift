@@ -1946,6 +1946,7 @@ struct RoadmapView: View {
             if let onClose {
                 rowActionButton("Hide the roadmap pane", "xmark.circle.fill") { onClose() }
             }
+            PaneMaximizeButton()
         }
         .padding(.horizontal, Space.md).padding(.vertical, 5)
     }

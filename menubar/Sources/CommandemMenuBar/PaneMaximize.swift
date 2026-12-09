@@ -118,6 +118,9 @@ final class PaneLayoutPersistence {
 @MainActor @Observable
 final class PaneLayoutModel {
     private(set) var state: PaneLayoutState
+    /// True while the split shows one pane (collapsed or too narrow): there is
+    /// nothing to maximize, so the header button hides. Set by PaneSlotChrome.
+    private(set) var splitIsSingle = false
     @ObservationIgnored var focused: PaneSlot = .first
     @ObservationIgnored private let persistence: PaneLayoutPersistence
     @ObservationIgnored private var quitObserver: NSObjectProtocol?
@@ -139,6 +142,7 @@ final class PaneLayoutModel {
 
     deinit { if let quitObserver { NotificationCenter.default.removeObserver(quitObserver) } }
 
+    func setSplitIsSingle(_ single: Bool) { if splitIsSingle != single { splitIsSingle = single } }
     func maximize(_ slot: PaneSlot) { apply { $0.maximize(slot) } }
     func restore() { apply { $0.restore() } }
     func dividerDoubleClick() { apply { $0.dividerDoubleClick() } }
@@ -187,54 +191,52 @@ private struct PaneHoverTracker: NSViewRepresentable {
     }
 }
 
-/// Where the hover button sits. It used to float at the pane's top-trailing
-/// corner and covered the chat header's right-side controls and the checks
-/// icons (owner, 2026-12-08). It now has a reserved spot on the trailing edge,
-/// vertically centered: the top band holds pane headers and the bottom band
-/// holds the composer, so neither is ever covered.
-enum PaneMaximizePlacement {
-    static let side: CGFloat = 24
-    static let margin: CGFloat = 6
+/// Which slot a pane header's maximize button controls. Injected inside each
+/// IsolatedHost (the environment does not cross that boundary), so a header
+/// that sits in no split renders no button.
+struct PaneMaximizeContext {
+    let slot: PaneSlot
+    let layout: PaneLayoutModel
+}
 
-    /// The button's frame inside a pane of `paneSize`, in top-left coordinates.
-    static func buttonRect(in paneSize: CGSize) -> CGRect {
-        CGRect(x: paneSize.width - margin - side, y: (paneSize.height - side) / 2,
-               width: side, height: side)
-    }
+private struct PaneMaximizeContextKey: EnvironmentKey {
+    static let defaultValue: PaneMaximizeContext? = nil
+}
 
-    /// The previous placement, kept so a test can show it overlapped a header.
-    static func legacyTopTrailingRect(in paneSize: CGSize) -> CGRect {
-        CGRect(x: paneSize.width - margin - side, y: margin, width: side, height: side)
+extension EnvironmentValues {
+    var paneMaximize: PaneMaximizeContext? {
+        get { self[PaneMaximizeContextKey.self] }
+        set { self[PaneMaximizeContextKey.self] = newValue }
     }
 }
 
-/// Hover maximize / restore button for one pane. Its own @State keeps pointer
-/// movement out of DraggableSplit's body.
-struct PaneMaximizeOverlay: View {
-    let slot: PaneSlot
-    let layout: PaneLayoutModel
-    @State private var hovering = false
+/// Symbol and help for the header button in each state.
+enum PaneMaximizeButtonStyle {
+    static func symbol(maximized: Bool) -> String {
+        maximized ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
+    }
+    static func label(maximized: Bool) -> String { maximized ? "Restore panes" : "Maximize pane" }
+}
+
+/// The maximize / restore button, a regular control at the trailing end of a
+/// pane header's control row (like VS Code's panel maximize). It used to float
+/// over the pane body, which covered header controls (owner, 2026-12-08).
+struct PaneMaximizeButton: View {
+    @Environment(\.paneMaximize) private var context
 
     var body: some View {
-        let isMax = layout.state.maximized == slot
-        ZStack(alignment: .trailing) {
-            PaneHoverTracker { inside in
-                hovering = inside
-                if inside { layout.focused = slot }
+        if let context, !context.layout.splitIsSingle {
+            let isMax = context.layout.state.maximized == context.slot
+            Button { context.layout.toggleButton(context.slot) } label: {
+                Image(systemName: PaneMaximizeButtonStyle.symbol(maximized: isMax))
+                    .font(.system(size: 11, weight: .semibold))
             }
-            if hovering {
-                Button { layout.toggleButton(slot) } label: {
-                    Image(systemName: isMax ? "arrow.down.right.and.arrow.up.left"
-                                            : "arrow.up.left.and.arrow.down.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .frame(width: PaneMaximizePlacement.side, height: PaneMaximizePlacement.side)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 6))
-                }
-                .buttonStyle(.plain)
-                .help(isMax ? "Restore panes" : "Maximize pane")
-                .accessibilityLabel(isMax ? "Restore panes" : "Maximize pane")
-                .padding(PaneMaximizePlacement.margin)
-            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+            .help(PaneMaximizeButtonStyle.label(maximized: isMax))
+            .accessibilityLabel(PaneMaximizeButtonStyle.label(maximized: isMax))
+            .accessibilityIdentifier("pane.maximize")
+            .probeLayoutFrame("pane.maximize.\(context.slot.rawValue)")
         }
     }
 }
@@ -257,9 +259,12 @@ struct PaneEdgeStrip: View {
     }
 }
 
-/// What DraggableSplit adds around one pane: the hover button, or, when the
-/// pane is folded, its content hidden behind the edge strip. The pane view
-/// itself stays in the same tree position either way.
+/// What DraggableSplit adds around one pane: when the pane is folded, its
+/// content hidden behind the edge strip. The pane view itself stays in the same
+/// tree position either way. The maximize button lives in the pane's header
+/// (PaneMaximizeButton); nothing floats over the pane body. A hit-test-free
+/// tracker behind the pane only records which pane the pointer is in, for the
+/// shortcut.
 struct PaneSlotChrome: ViewModifier {
     let slot: PaneSlot
     let layout: PaneLayoutModel?
@@ -272,11 +277,14 @@ struct PaneSlotChrome: ViewModifier {
             .opacity(folded ? 0 : 1)
             .allowsHitTesting(!folded)
             .accessibilityHidden(folded)
-            .overlay {
+            .background {
                 if let layout, !single {
-                    if folded { PaneEdgeStrip(layout: layout, vertical: vertical) }
-                    else { PaneMaximizeOverlay(slot: slot, layout: layout) }
+                    PaneHoverTracker { inside in if inside { layout.focused = slot } }
                 }
             }
+            .overlay {
+                if let layout, !single, folded { PaneEdgeStrip(layout: layout, vertical: vertical) }
+            }
+            .onChange(of: single, initial: true) { _, now in layout?.setSplitIsSingle(now) }
     }
 }

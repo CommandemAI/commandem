@@ -1852,6 +1852,7 @@ struct CommandemWindowView: View {
             IsolatedHost(key: primaryPaneKey, label: "primary",
                          names: Self.primaryKeyNames) {
                 primaryPane.tint(hostAccent).themedForeground()
+                    .environment(\.paneMaximize, PaneMaximizeContext(slot: .first, layout: paneLayout))
                     .background(PaneMarker(id: primaryPaneMarkerID))
             }
         } else {
@@ -1923,6 +1924,7 @@ struct CommandemWindowView: View {
             IsolatedHost(key: secondPaneKey(companion), label: "second",
                          names: Self.secondKeyNames) {
                 secondPaneContent(companion).tint(hostAccent).themedForeground()
+                    .environment(\.paneMaximize, PaneMaximizeContext(slot: .second, layout: paneLayout))
                     .background(PaneMarker(id: secondPaneMarkerID(companion)))
             }
         }
@@ -6906,6 +6908,7 @@ struct ProjectDetailView: View {
                                 + checks.map(\.name).joined(separator: ", "))
                     }
                     if let trailing { trailing }
+                    PaneMaximizeButton()
                 }
                 // Owner, 2026-10-06: "too much wasted spacing... should be much
                 // tighter... same height as the sidebar menu." The unqualified

@@ -1,4 +1,6 @@
 import XCTest
+import SwiftUI
+import AppKit
 @testable import CommandemMenuBar
 
 @MainActor
@@ -140,27 +142,49 @@ final class PaneMaximizeTests: XCTestCase {
         }
     }
 
-    // MARK: placement
+    // MARK: header button (owner 2026-12-09: in the header row, not a floating overlay)
 
-    /// The hover button must never sit over a pane header (top band) or the
-    /// composer (bottom band), at any pane size the split allows.
-    func testMaximizeButtonNeverCoversHeaderOrComposer() {
-        let headerBand: CGFloat = 48, composerBand: CGFloat = 96
-        for size in [CGSize(width: 320, height: 300), CGSize(width: 520, height: 700), CGSize(width: 1200, height: 900)] {
-            let header = CGRect(x: 0, y: 0, width: size.width, height: headerBand)
-            let composer = CGRect(x: 0, y: size.height - composerBand, width: size.width, height: composerBand)
-            let r = PaneMaximizePlacement.buttonRect(in: size)
-            XCTAssertFalse(r.intersects(header), "button covers the header at \(size)")
-            XCTAssertFalse(r.intersects(composer), "button covers the composer at \(size)")
-            XCTAssertTrue(CGRect(origin: .zero, size: size).contains(r), "button leaves the pane at \(size)")
-        }
+    func testButtonSymbolAndLabelFlipWithState() {
+        XCTAssertEqual(PaneMaximizeButtonStyle.symbol(maximized: false), "arrow.up.left.and.arrow.down.right")
+        XCTAssertEqual(PaneMaximizeButtonStyle.symbol(maximized: true), "arrow.down.right.and.arrow.up.left")
+        XCTAssertEqual(PaneMaximizeButtonStyle.label(maximized: false), "Maximize pane")
+        XCTAssertEqual(PaneMaximizeButtonStyle.label(maximized: true), "Restore panes")
     }
 
-    /// Control: the old top-trailing placement DOES hit the header band, so the
-    /// check above can fail.
-    func testLegacyTopTrailingPlacementOverlappedTheHeader() {
-        let size = CGSize(width: 520, height: 700)
-        let header = CGRect(x: 0, y: 0, width: size.width, height: 48)
-        XCTAssertTrue(PaneMaximizePlacement.legacyTopTrailingRect(in: size).intersects(header))
+    /// Two panes, each with a 32 pt header row. Every maximize button must sit
+    /// inside a header row, vertically centered on it, and none may sit in a
+    /// pane body. Frames come from layout preferences (LayoutFrameProbe), not the
+    /// accessibility tree, which SwiftUI does not publish for an unshown window.
+    func testMaximizeButtonSitsInEachHeaderRowAndNothingFloatsOnTheBody() throws {
+        _ = NSApplication.shared
+        LayoutFrameProbe.enabled = true
+        defer { LayoutFrameProbe.enabled = false }
+        let (defaults, _) = try scratch()
+        let layout = PaneLayoutModel(defaults: defaults, observeQuit: false)
+        var frames: [String: CGRect] = [:]
+        func pane(_ slot: PaneSlot) -> some View {
+            VStack(spacing: 0) {
+                HStack { Text("Header"); Spacer(); PaneMaximizeButton() }
+                    .padding(.horizontal, 12).frame(height: 32)
+                Color.clear
+            }
+            .environment(\.paneMaximize, PaneMaximizeContext(slot: slot, layout: layout))
+        }
+        let host = NSHostingView(rootView: DraggableSplit(fraction: .constant(0.5), layout: layout) {
+            pane(.first)
+        } second: {
+            pane(.second)
+        }.layoutFrameProbeRoot { frames = $0 })
+        host.frame = NSRect(x: 0, y: 0, width: 800, height: 400)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil; window.close() }
+        for _ in 0..<20 { RunLoop.current.run(until: Date().addingTimeInterval(0.05)); host.layoutSubtreeIfNeeded() }
+        let buttons = frames.filter { $0.key.hasPrefix("pane.maximize.") }
+        XCTAssertEqual(buttons.count, 2, "one maximize button per pane header: \(frames.keys.sorted())")
+        for (id, frame) in buttons {
+            XCTAssertEqual(frame.midY, 16, accuracy: 0.5, "\(id) is centered on the 32 pt header row")
+        }
     }
 }
