@@ -50,7 +50,12 @@ type Entry struct {
 
 	// script: the installer URL, environment that asks it not to edit shell
 	// profiles, and where it is expected to put the binary (relative to HOME).
-	ScriptURL          string
+	ScriptURL string
+	// ScriptSHA256 is the reviewed hash of ScriptURL's content. Empty means no
+	// route has been reviewed: the script is not run unattended and the
+	// first-run card shows the official link instead. A vendor change makes the
+	// hash mismatch and the install refuse, which is the intended fail-safe.
+	ScriptSHA256       string
 	ScriptEnv          []string
 	ExpectedHomeBinary string
 	// EditsShellProfile is true when the vendor script itself edits the user's
@@ -65,6 +70,9 @@ type Entry struct {
 	Support     Support
 	SupportNote string
 }
+
+// ScriptReviewed reports whether a script entry carries a reviewed hash.
+func (e Entry) ScriptReviewed() bool { return e.Method == MethodScript && e.ScriptSHA256 != "" }
 
 // Catalog returns independent values in stable display order.
 func Catalog() []Entry {

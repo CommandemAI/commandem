@@ -27,9 +27,12 @@ enum AgentInstallWire {
         let signInCommand: String?
         /// A tool the install needs and the machine lacks ("npm"); additive.
         var prerequisite: String? = nil
+        /// A script installer with a reviewed hash; only then may the card run it.
+        var scriptReviewed: Bool? = nil
 
         enum CodingKeys: String, CodingKey {
             case id, label, support, installed, binary, version, prerequisite
+            case scriptReviewed = "script_reviewed"
             case supportNote = "support_note", docsURL = "docs_url"
             case installMethod = "install_method", onPath = "on_path"
             case versionState = "version_state", accountState = "account_state"
