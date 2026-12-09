@@ -86,6 +86,10 @@ type Row struct {
 	BillingKind string `json:"billing_kind,omitempty"`
 	// SessionTotals carries observed Grok session counters separately from the plan quota.
 	SessionTotals *GrokSessionTotals `json:"session_totals,omitempty"`
+	// SameQuotaAs (additive) names other accounts of this provider that report
+	// identical quota buckets to the second, so they are very likely one
+	// sign-in. Set on Antigravity rows only.
+	SameQuotaAs []string `json:"same_quota_as,omitempty"`
 }
 
 // Wire vocabulary pinned in contract/vocab.json (usage_limit_states,
@@ -184,6 +188,34 @@ type AntigravityAccount struct {
 	Limit *agents.AntigravityLimit
 	// Quota is the opt-in `agy usage` report when enabled in settings.toml.
 	Quota *agents.AntigravityQuotaReport
+	// SameQuotaAs names the other accounts whose quota report is identical to
+	// this one (MarkSameQuota).
+	SameQuotaAs []string
+}
+
+// MarkSameQuota fills SameQuotaAs on every account whose bucket fingerprint
+// (remaining fractions and reset times) matches another account's. Accounts
+// with no report never match.
+func MarkSameQuota(accts []AntigravityAccount) {
+	for i := range accts {
+		accts[i].SameQuotaAs = nil
+		fp := accts[i].Quota.Fingerprint()
+		if fp == "" {
+			continue
+		}
+		for j := range accts {
+			if j != i && accts[j].Quota.Fingerprint() == fp {
+				accts[i].SameQuotaAs = append(accts[i].SameQuotaAs, accts[j].Name)
+			}
+		}
+	}
+}
+
+func sameQuotaNote(a AntigravityAccount) string {
+	if len(a.SameQuotaAs) == 0 {
+		return ""
+	}
+	return "; same quota as " + strings.Join(a.SameQuotaAs, " and ") + "; likely one sign-in"
 }
 
 // AntigravityRows returns four rows across both Antigravity families
@@ -281,6 +313,12 @@ func AntigravityRows(a AntigravityAccount, now time.Time) []Row {
 				AsOf:     asOf,
 				Source:   rowSrc,
 			})
+		}
+		if note := sameQuotaNote(a); note != "" {
+			for i := range out {
+				out[i].Source += note
+				out[i].SameQuotaAs = a.SameQuotaAs
+			}
 		}
 		return out
 	}
@@ -1083,6 +1121,7 @@ func Read(ctx context.Context, now time.Time, cacheOnly, noProbe bool, src Sourc
 			antigravityAccounts = append(antigravityAccounts, acct)
 		}
 	}
+	MarkSameQuota(antigravityAccounts)
 	exhausted, at := agents.GeminiQuotaObservation()
 	in := Inputs{AntigravityAccounts: antigravityAccounts, Now: now, ClaudeAccounts: claudeAccounts, CodexAccounts: codexAccounts, GeminiAccounts: geminiAccounts, ReceiptsWritten: ModTime(support.Path("receipts.jsonl")), Receipts: receipts, ReceiptsError: err != nil, GeminiExhausted: exhausted, GeminiObserved: at, AWSConfigured: AWSConfigured()}
 	in.TokenCost, in.TokenCostAt, in.TokenCostUnavailable = TokenEstimateMode(now, cacheOnly)
