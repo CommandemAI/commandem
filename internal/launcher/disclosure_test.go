@@ -83,3 +83,31 @@ func TestDisclosureVocabMatchesContract(t *testing.T) {
 		t.Errorf("network modes: vocab %v, go %v", v.Nets, NetworkModes())
 	}
 }
+
+// Review 2026-12-08: the floor line must not claim a seatbelt wall when no
+// Commandem floor exists or the seatbelt cannot be enforced; Codex then runs
+// its own native sandbox and its fragment says so.
+func TestDisclosureClaimsNoWallWithoutFloor(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		a    EngineAdapter
+		f    *Floor
+		want string
+	}{
+		{"nil floor claude", claudeFor(t), nil, "sandbox: none (no Commandem floor in this launch)"},
+		{"nil floor codex", testAdapter(true), nil, "sandbox: none (no Commandem floor in this launch)"},
+		{"seatbelt unavailable codex", testAdapter(false), discFloor("auto"), "sandbox: none (seatbelt unavailable on this machine)"},
+	} {
+		lines := Disclose(tc.a, tc.f, agents.ChatOpts{})
+		if lines[0] != tc.want {
+			t.Errorf("%s: got %q want %q", tc.name, lines[0], tc.want)
+		}
+		if strings.Contains(lines[0], "seatbelt (Commandem)") {
+			t.Errorf("%s: claims a wall: %q", tc.name, lines[0])
+		}
+	}
+	// Control: an available seatbelt with a floor still names the wall.
+	if l := Disclose(testAdapter(true), discFloor("auto"), agents.ChatOpts{})[0]; !strings.HasPrefix(l, "sandbox: seatbelt (Commandem), codex") {
+		t.Errorf("available codex floor: %q", l)
+	}
+}

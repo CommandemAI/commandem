@@ -584,5 +584,6 @@ engine's own fragment from `EngineAdapter.Disclosure`.
 
 - **Floor line.** `sandbox: seatbelt (Commandem), <engine> native sandbox off inside it | mode: <mode> | writes: <n> roots | network: <off|allowlist|open> | denied reads: <n> | protected: <n>`.
 - **Lifted.** When the owner lifted the floor (global policy `mode = "off"`), the line is `sandbox: OFF (owner setting <source>)` and claims no wall.
+- **No wall.** With no Commandem floor in the launch, or when an adapter reports the seatbelt unavailable (Codex then runs its own workspace-write sandbox), the line is `sandbox: none (...)` with the reason, and the engine fragment states the real posture.
 - **Modes.** plan, ask, auto, custom-auto and yolo all use the same line; only the `mode:` segment differs. The engine fragment says how its own gate runs.
 - **Wire words.** The segment names and network modes live in `contract/vocab.json` (`launcher_disclosure_segments`, `launcher_network_modes`), asserted by `internal/launcher/disclosure_test.go` and `WireVocabTests.swift`.
