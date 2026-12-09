@@ -18,11 +18,13 @@ import (
 // can reach their stores. The Claude chat sandbox and the Antigravity worker
 // seatbelt (antigravity_worker.go) both use it. Every entry is
 // one store directory or one exact file under the Commandem support directory.
-// Together with the roadmap lock file and orchestration/evidence (addLanePaths)
+// Together with the roadmap lock files and orchestration/evidence (addLanePaths)
 // these are the ONLY support-folder writes a Claude chat floor grants: the
 // support root itself is not a root, so policy, settings, accounts (including
 // other accounts' homes) and approvals stay unwritable. An account's OWN home
 // is writable through the separate provider-state root, not through this list.
+// missions/ is the Mission evidence store (missions/<id>/evidence). It is a
+// new writable directory: a lane can publish or replace any Mission's evidence.
 type laneStoreGrants struct {
 	Dirs  []string // canonical directories, created if missing
 	Files []string // exact files (and their .lck lock files) with a canonical parent
@@ -43,6 +45,7 @@ func laneStoreGrantList() (laneStoreGrants, error) {
 	for _, dir := range []string{
 		announce.Dir(), announce.AckDir(), announce.NamedDir(), squadron.DefaultDir(), buildslot.Dir(),
 		filepath.Join(root, "workbench-reservations"), filepath.Join(root, "workbenches"), filepath.Join(root, "board"),
+		filepath.Join(root, "missions"),
 	} {
 		if dir == "" {
 			continue
