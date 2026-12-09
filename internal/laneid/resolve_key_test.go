@@ -149,3 +149,32 @@ func TestResolveLiveLaneKeyIgnoresPathProcessImpostor(t *testing.T) {
 		t.Fatalf("stale PID resolved: %+v, %v", got, ok)
 	}
 }
+
+func TestResolveKeyReadsBareAndTabZeroAsOneKey(t *testing.T) {
+	const addr = "claude@11111111-1111-4111-8111-111111111111"
+	const other = "claude@22222222-2222-4222-8222-222222222222"
+	row := func(pid int64, preference, address, state string) chatlanes.Entry {
+		project, birth := "Commandem", "live birth"
+		return chatlanes.Entry{PID: &pid, Lstart: &birth, Project: &project, PreferenceKey: &preference, Address: &address, State: state}
+	}
+	live := func(int, string) bool { return true }
+	for _, lane := range []string{"Commandem", "Commandem\x01tab:0"} {
+		for _, key := range []string{"Commandem", "Commandem|tab:0", "Commandem\x01tab:0"} {
+			got, ok := ResolveKey(key, []chatlanes.Entry{row(1, lane, addr, "idle")}, live)
+			if !ok || got.Address == nil || *got.Address != addr {
+				t.Errorf("ledger %q, key %q did not resolve: %+v %v", lane, key, got, ok)
+			}
+		}
+	}
+	if _, ok := ResolveKey("Commandem\x01tab:1", []chatlanes.Entry{row(1, "Commandem", addr, "idle")}, live); ok {
+		t.Error("tab 1 resolved to the primary tab")
+	}
+	// Two live rows, one old-form and one new-form, are one ambiguous key.
+	r := ResolveKeyDetailed("Commandem", []chatlanes.Entry{row(1, "Commandem", addr, "idle"), row(2, "Commandem\x01tab:0", other, "")}, live)
+	if r.OK || r.Reason != ReasonAmbiguous || len(r.Candidates) != 2 {
+		t.Fatalf("want ambiguous with 2 candidates: %+v", r)
+	}
+	if off := ResolveKeyDetailed("Commandem", nil, live); off.OK || off.Reason != ReasonOffline {
+		t.Fatalf("want offline: %+v", off)
+	}
+}

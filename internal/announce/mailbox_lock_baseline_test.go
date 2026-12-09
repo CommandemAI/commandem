@@ -23,7 +23,7 @@ func TestMailboxLockBaselineChild(t *testing.T) {
 		t.Fatal("BASELINE_PRIVATE_STORAGE_INVALID")
 	}
 	now := time.Now().UTC()
-	binding := NameBinding{Name: "baseline", Project: "Fixture", PreferenceKey: "Fixture", CreatedAt: now}
+	binding := NameBinding{Name: "baseline", Project: "Fixture", PreferenceKey: "Fixture\x01tab:0", CreatedAt: now}
 	if _, err := SetName(binding); err != nil {
 		t.Fatal("BASELINE_SET_NAME_FAILED")
 	}

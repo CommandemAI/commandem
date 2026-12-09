@@ -8,6 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/CommandemAI/commandem/internal/announce"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -223,3 +224,11 @@ func SameHolder(h Holder, c Identity) bool {
 	}
 	return false
 }
+
+// CanonicalKey is the unique-lane form of a preference key: a pane key gains
+// "tab:0" so the primary tab reads like every other tab. See
+// announce.CanonicalLaneKey.
+func CanonicalKey(key string) string { return announce.CanonicalLaneKey(key) }
+
+// SameKey reports whether two preference keys name the same tab.
+func SameKey(a, b string) bool { return announce.SameLaneKey(a, b) }

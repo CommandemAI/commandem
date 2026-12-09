@@ -163,7 +163,7 @@ func CollectFleet(ctx context.Context, configs []registry.ProjectConfig, paths P
 		}
 		for i := range lanes.Lanes {
 			l := &lanes.Lanes[i]
-			if name := namesByTab[[2]string{fleetValue(l.Project), fleetValue(l.PreferenceKey)}]; name != "" {
+			if name := namesByTab[[2]string{fleetValue(l.Project), announce.CanonicalLaneKey(fleetValue(l.PreferenceKey))}]; name != "" {
 				l.Names = []string{name}
 			}
 		}

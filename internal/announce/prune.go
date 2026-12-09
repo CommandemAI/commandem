@@ -42,7 +42,9 @@ type ReclaimInput struct {
 // ledger imports.
 var NameReclaimProbe func() (ReclaimInput, bool)
 
-func OpenTabKey(project, preferenceKey string) string { return project + "\x00" + preferenceKey }
+func OpenTabKey(project, preferenceKey string) string {
+	return project + "\x00" + CanonicalLaneKey(preferenceKey)
+}
 
 // PruneGroup is every binding of one tab (current name plus renamed aliases).
 type PruneGroup struct {

@@ -97,7 +97,7 @@ func StageNamedPinned(expected NameBinding, r Record, now time.Time) (NamedRecor
 	if err != nil {
 		return NamedRecord{}, err
 	}
-	if binding.Project != expected.Project || binding.PreferenceKey != expected.PreferenceKey {
+	if binding.Project != expected.Project || !SameLaneKey(binding.PreferenceKey, expected.PreferenceKey) {
 		return NamedRecord{}, errors.New("announce: named lane binding changed before staging")
 	}
 	return stageNamedBinding(binding, r, now, trace)
@@ -170,7 +170,7 @@ func stageNamedBinding(b NameBinding, r Record, now time.Time, trace *mailboxLoc
 func findIdempotentNamedMatch(records []NamedRecord, n NamedRecord, now time.Time) (existing NamedRecord, matched bool, err error) {
 	for _, old := range records {
 		if old.IdempotencyKey != n.IdempotencyKey || old.Name != n.Name ||
-			old.Project != n.Project || old.PreferenceKey != n.PreferenceKey {
+			old.Project != n.Project || !SameLaneKey(old.PreferenceKey, n.PreferenceKey) {
 			continue
 		}
 		if now.After(old.ExpiresAt) {

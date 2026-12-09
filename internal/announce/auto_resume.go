@@ -132,7 +132,7 @@ func sameAutoBinding(a, b *AutoResumeBinding) bool {
 }
 
 func matchAutoSpec(d DeferredRecord, s AutoResumeSpec) bool {
-	return d.Project == s.Project && d.PreferenceKey == s.PreferenceKey && sameAutoBinding(d.AutoResume, &s.Binding)
+	return d.Project == s.Project && SameLaneKey(d.PreferenceKey, s.PreferenceKey) && sameAutoBinding(d.AutoResume, &s.Binding)
 }
 
 func autoHash(parts ...string) string {
@@ -155,7 +155,7 @@ func ensureAutoName(s AutoResumeSpec, now time.Time, trace *mailboxLockTrace) (N
 		return NameBinding{}, err
 	}
 	for _, b := range bindings {
-		if b.Project == s.Project && b.PreferenceKey == s.PreferenceKey {
+		if b.Project == s.Project && SameLaneKey(b.PreferenceKey, s.PreferenceKey) {
 			return b, nil
 		}
 	}
@@ -249,14 +249,14 @@ func StageAutoResume(spec AutoResumeSpec, lastAssistant string, now time.Time) (
 	// the deferred terminal write. Reconcile only the exact captured intent,
 	// under BOTH locks, before deciding whether this tab still has active work.
 	for i, d := range records {
-		if d.AutoResume == nil || d.Outcome != DeferredPending || d.Project != spec.Project || d.PreferenceKey != spec.PreferenceKey {
+		if d.AutoResume == nil || d.Outcome != DeferredPending || d.Project != spec.Project || !SameLaneKey(d.PreferenceKey, spec.PreferenceKey) {
 			continue
 		}
 		n, found := namedIDs[d.ID]
 		if !found {
 			continue
 		}
-		if n.Name != d.Name || n.Project != d.Project || n.PreferenceKey != d.PreferenceKey || !sameAutoBinding(n.AutoResume, d.AutoResume) {
+		if n.Name != d.Name || n.Project != d.Project || !SameLaneKey(n.PreferenceKey, d.PreferenceKey) || !sameAutoBinding(n.AutoResume, d.AutoResume) {
 			return DeferredRecord{}, errors.New("announce: automatic resume named binding conflict")
 		}
 		outcome := DeferredReleased
@@ -288,7 +288,7 @@ func StageAutoResume(spec AutoResumeSpec, lastAssistant string, now time.Time) (
 		if d.Outcome == DeferredPending && now.Before(d.ExpiresAt) {
 			stored++
 		}
-		if d.AutoResume == nil || d.Project != spec.Project || d.PreferenceKey != spec.PreferenceKey {
+		if d.AutoResume == nil || d.Project != spec.Project || !SameLaneKey(d.PreferenceKey, spec.PreferenceKey) {
 			continue
 		}
 		if d.AutoResume.Episode == spec.Binding.Episode {
@@ -305,7 +305,7 @@ func StageAutoResume(spec AutoResumeSpec, lastAssistant string, now time.Time) (
 		}
 	}
 	for _, n := range named {
-		if n.AutoResume == nil || n.Project != spec.Project || n.PreferenceKey != spec.PreferenceKey || n.Outcome != OutcomeStored || !now.Before(n.ExpiresAt) {
+		if n.AutoResume == nil || n.Project != spec.Project || !SameLaneKey(n.PreferenceKey, spec.PreferenceKey) || n.Outcome != OutcomeStored || !now.Before(n.ExpiresAt) {
 			continue
 		}
 		old, found := deferredIDs[n.ID]
@@ -469,7 +469,7 @@ func LookupAutoResume(key AutoResumeLookup, now time.Time) (*AutoResumeIntent, e
 	var intent *AutoResumeIntent
 	for _, d := range records {
 		b := d.AutoResume
-		if b == nil || d.Project != key.Project || d.PreferenceKey != key.PreferenceKey ||
+		if b == nil || d.Project != key.Project || !SameLaneKey(d.PreferenceKey, key.PreferenceKey) ||
 			b.Agent != key.Agent || b.Account != key.Account || b.SessionID != key.SessionID ||
 			(d.Outcome != DeferredPending && d.Outcome != DeferredReleased) || !now.Before(d.ExpiresAt) {
 			continue
@@ -520,7 +520,7 @@ func CheckAutoResume(ctx context.Context, id string, spec AutoResumeSpec, reader
 			continue
 		}
 		found = true
-		if n.Name != d.Name || n.Project != d.Project || n.PreferenceKey != d.PreferenceKey || !sameAutoBinding(n.AutoResume, d.AutoResume) {
+		if n.Name != d.Name || n.Project != d.Project || !SameLaneKey(n.PreferenceKey, d.PreferenceKey) || !sameAutoBinding(n.AutoResume, d.AutoResume) {
 			return AutoResumeCheck{}, errors.New("announce: automatic resume named binding conflict")
 		}
 		if n.Outcome != OutcomeStored {
@@ -583,7 +583,7 @@ func ReleaseAutoResume(ctx context.Context, id string, spec AutoResumeSpec, read
 		}
 	}
 	if existing != nil {
-		if existing.Name != d.Name || existing.Project != d.Project || existing.PreferenceKey != d.PreferenceKey || !sameAutoBinding(existing.AutoResume, d.AutoResume) {
+		if existing.Name != d.Name || existing.Project != d.Project || !SameLaneKey(existing.PreferenceKey, d.PreferenceKey) || !sameAutoBinding(existing.AutoResume, d.AutoResume) {
 			return check, errors.New("announce: automatic resume named binding conflict")
 		}
 		if existing.Outcome != OutcomeStored {
@@ -688,7 +688,7 @@ func CancelAutoResumeWithSource(id string, spec AutoResumeSpec, now time.Time, s
 		if missing {
 			d.Name = n.Name
 		}
-		if n.Name != d.Name || n.Project != d.Project || n.PreferenceKey != d.PreferenceKey || !sameAutoBinding(n.AutoResume, d.AutoResume) {
+		if n.Name != d.Name || n.Project != d.Project || !SameLaneKey(n.PreferenceKey, d.PreferenceKey) || !sameAutoBinding(n.AutoResume, d.AutoResume) {
 			return errors.New("announce: automatic resume named binding conflict")
 		}
 		if n.Outcome == OutcomeCancelled {

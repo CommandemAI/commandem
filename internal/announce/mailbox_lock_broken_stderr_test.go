@@ -35,7 +35,7 @@ func TestMailboxLockBrokenStderrChild(t *testing.T) {
 	if _, err := fmt.Fprintln(os.Stdout, brokenStderrAdmitted); err != nil {
 		t.Fatal("BROKEN_STDERR_FIXTURE_INVALID_ADMISSION_OUTPUT")
 	}
-	expected := NameBinding{Name: "sinkprobe", Project: "Fixture", PreferenceKey: "Fixture", CreatedAt: stamp}
+	expected := NameBinding{Name: "sinkprobe", Project: "Fixture", PreferenceKey: "Fixture\x01tab:0", CreatedAt: stamp}
 	actual, err := SetName(expected)
 	if err != nil || actual.Name != expected.Name || actual.Project != expected.Project || actual.PreferenceKey != expected.PreferenceKey || !actual.CreatedAt.Equal(stamp) {
 		t.Fatal("BROKEN_STDERR_FIXTURE_INVALID_SET_NAME")
@@ -102,7 +102,7 @@ func TestMailboxLockBrokenStderrPreservesStoredBindingAndReturn(t *testing.T) {
 			admitted := strings.Count(stdout.String(), brokenStderrAdmitted) == 1
 			returned := strings.Count(stdout.String(), brokenStderrReturned) == 1
 			bindings, readErr := readNames(filepath.Join(root, "announce_names.json"))
-			persisted := readErr == nil && len(bindings) == 1 && bindings[0].Name == "sinkprobe" && bindings[0].Project == "Fixture" && bindings[0].PreferenceKey == "Fixture" && bindings[0].CreatedAt.Equal(stamp)
+			persisted := readErr == nil && len(bindings) == 1 && bindings[0].Name == "sinkprobe" && bindings[0].Project == "Fixture" && bindings[0].PreferenceKey == "Fixture\x01tab:0" && bindings[0].CreatedAt.Equal(stamp)
 			t.Logf("BROKEN_STDERR_FACTS trace=%s exit=%d signal=%d admitted=%t returned=%t persisted_exact=%t deadline=%t", enabled, exitCode, signalNumber, admitted, returned, persisted, errors.Is(ctx.Err(), context.DeadlineExceeded))
 			if closeErr != nil || ctx.Err() != nil || !admitted || !persisted {
 				t.Fatal("BROKEN_STDERR_FIXTURE_INVALID: child admission, private durable write or process bound failed")

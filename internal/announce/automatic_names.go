@@ -86,6 +86,7 @@ func EnsureName(project, agent, key string) (NameBinding, error) {
 	if !validPreferenceKey(project, key) || strings.TrimSpace(agent) == "" {
 		return NameBinding{}, errors.New("announce: invalid tab identity")
 	}
+	key = CanonicalLaneKey(key)
 	base := mainCheckoutBase(project, agent)
 	wanted := ""
 	if WorkbenchProbe != nil {
