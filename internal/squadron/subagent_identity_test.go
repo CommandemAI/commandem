@@ -1,6 +1,8 @@
 package squadron
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -155,5 +157,84 @@ func applySubagentIdentityEvent(t *testing.T, e *SubagentEnroller, ev SubagentEv
 	t.Helper()
 	if err := e.Apply(ev, now); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSubagentTypedProviderEnrollment(t *testing.T) {
+	st, sq := subStore(t)
+	claude := &SubagentEnroller{
+		Store: st, Project: "Proj", Parent: testSubagentParent("one", "claude@fixture"),
+		SessionID: func() string { return "thread" },
+	}
+	codex := &SubagentEnroller{
+		Store: st, Project: "Proj", Provider: "codex", Parent: testSubagentParent("one", "codex@fixture"),
+	}
+
+	start := SubagentEvent{Kind: SubagentStart, ToolUseID: "tool", Description: "Read contracts"}
+	applySubagentIdentityEvent(t, claude, start, time.Now())
+	codex.ObserveEvents("thread",
+		start,
+		SubagentEvent{Kind: SubagentLaunched, ToolUseID: "tool", TaskID: "child"},
+		SubagentEvent{Kind: SubagentNotify, TaskID: "child", Status: "completed", Result: "READY abc1234"})
+	codex.Close()
+
+	loaded, err := st.Load(sq.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(loaded.Members) != 2 {
+		t.Fatalf("provider namespaces should create two members for the same parent, thread and tool: %+v", loaded.Members)
+	}
+	legacyKey := fmt.Sprintf("%x", sha256.Sum256([]byte("commandem/claude-subagent/v1:3:one6:thread4:tool")))
+	for _, member := range loaded.Members {
+		switch member.Agent {
+		case "claude":
+			if member.Status != StatusRunning || member.SubagentKey != legacyKey {
+				t.Errorf("Claude identity or status changed: %+v", member)
+			}
+		case "codex":
+			if member.Status != StatusDone || member.SessionID != "thread" || member.SubagentTaskID != "child" ||
+				member.ChatAddress != "codex@fixture" || member.ReadyHead != "" || member.ReadyAt != nil {
+				t.Errorf("Codex typed events did not record a valid completed member: %+v", member)
+			}
+		default:
+			t.Errorf("unexpected provider on enrolled member: %+v", member)
+		}
+	}
+}
+
+func TestSubagentClaudeHooksIgnoreCodexMembers(t *testing.T) {
+	st, sq := subStore(t)
+	now := time.Now()
+	if err := st.Update(sq.ID, func(s *Squadron) error {
+		_, err := s.Join(JoinInput{ID: "codex-parent", Agent: "codex", SessionID: "thread"}, now)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e := &SubagentEnroller{
+		Store: st, Project: "Proj", Provider: "codex", Parent: testSubagentParent("one", "codex@fixture"),
+	}
+	e.ObserveEvents("thread",
+		SubagentEvent{Kind: SubagentStart, ToolUseID: "tool"},
+		SubagentEvent{Kind: SubagentLaunched, ToolUseID: "tool", TaskID: "child"})
+	e.Close()
+	if err := HookSubagent(st, SubagentHookStop, "thread", "child", now); err != nil {
+		t.Fatal(err)
+	}
+	if err := HookSubagentStart(st, "thread", "other-child", "test", now); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := st.Load(sq.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(loaded.Members) != 2 {
+		t.Fatalf("Claude hook enrolled a child under the Codex parent: %+v", loaded.Members)
+	}
+	for _, m := range loaded.Members {
+		if m.Status != StatusRunning {
+			t.Errorf("Claude hook changed Codex member status: %+v", m)
+		}
 	}
 }

@@ -333,6 +333,9 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	}
 	steering := agent.Name() == "codex" && !opts.Unattended && CodexApprovalEnabled(opts)
 	if steering {
+		enroller := newProviderSubagentEnroller(opts, "codex", emit, nil)
+		defer enroller.Close()
+		opts.codexSubagents = &codexSubagents{enroller: enroller}
 		capabilities = append(capabilities, "steer")
 	}
 	if agent.Name() == "antigravity" {

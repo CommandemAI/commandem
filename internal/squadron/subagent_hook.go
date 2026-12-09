@@ -15,7 +15,7 @@ const (
 // owns identity (parent lane, thread, tool-use id) and applies the privacy gate,
 // so a hook from an incognito or privacy-labeled chat finds no member and
 // writes nothing. A member is matched only on both the hook's session id and the
-// provider agent id the stream recorded, so a spoofed event matches nothing.
+// provider agent id the stream recorded, within Claude members.
 // A stop marks the member done and carries no text, so nothing the agent said
 // reaches the squadron. A start is a no-op for a known member (no duplicates).
 func HookSubagent(st *Store, kind SubagentHookKind, sessionID, agentID string, now time.Time) error {
@@ -34,13 +34,13 @@ func HookSubagent(st *Store, kind SubagentHookKind, sessionID, agentID string, n
 			continue
 		}
 		for _, m := range sq.Members {
-			if m.SubagentKey == "" || m.SubagentTaskID != agentID || m.SessionID != sessionID || m.LeftAt != nil {
+			if (m.Agent != "" && m.Agent != "claude") || m.SubagentKey == "" || m.SubagentTaskID != agentID || m.SessionID != sessionID || m.LeftAt != nil {
 				continue
 			}
 			id := m.ID
 			return st.Update(sq.ID, func(s *Squadron) error {
 				cur := s.Member(id)
-				if cur == nil || cur.LeftAt != nil || s.Closed() || cur.SubagentTaskID != agentID {
+				if cur == nil || cur.LeftAt != nil || s.Closed() || cur.SubagentTaskID != agentID || cur.SessionID != sessionID || (cur.Agent != "" && cur.Agent != "claude") {
 					return ErrSkipWrite
 				}
 				changed, _, err := s.Beat(BeatInput{ID: id, Status: StatusDone}, now)

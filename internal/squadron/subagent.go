@@ -39,7 +39,7 @@ type SubagentEvent struct {
 	TaskID      string
 	Description string
 	Model       string
-	Status      string // notification status as claude wrote it
+	Status      string // notification status mapped by the provider adapter
 	Summary     string
 	Result      string
 	Note        string
@@ -304,6 +304,7 @@ func SoleOpen(st *Store, project string) (*Squadron, string) {
 type SubagentEnroller struct {
 	Store     *Store
 	Project   string
+	Provider  string // empty preserves Claude enrollment and identity
 	SessionID func() string
 	// Parent resolves the verified chat ledger key and current chat address.
 	Parent func() (laneKey string, address string)
@@ -316,9 +317,10 @@ type SubagentEnroller struct {
 	address   string
 	dropped   atomic.Int64
 
-	once sync.Once
-	ch   chan queuedSubagentEvent
-	done chan struct{}
+	queueMu sync.Mutex
+	closed  bool
+	ch      chan queuedSubagentEvent
+	done    chan struct{}
 }
 
 const subagentQueue = 64
@@ -331,29 +333,45 @@ func (e *SubagentEnroller) Observe(raw []byte) {
 	if e == nil || !subagentCandidate(raw) {
 		return
 	}
-	evs := ParseClaudeSubagentEvents(raw)
-	if len(evs) == 0 {
+	events := ParseClaudeSubagentEvents(raw)
+	if len(events) != 0 {
+		e.ObserveEvents(e.sessionID(), events...)
+	}
+}
+
+// ObserveEvents queues typed provider events for the observed parent session.
+func (e *SubagentEnroller) ObserveEvents(sessionID string, events ...SubagentEvent) {
+	if e == nil || len(events) == 0 {
 		return
 	}
-	e.once.Do(func() {
+	e.queueMu.Lock()
+	if e.closed {
+		e.queueMu.Unlock()
+		return
+	}
+	if e.ch == nil {
 		e.ch = make(chan queuedSubagentEvent, subagentQueue)
 		e.done = make(chan struct{})
-		go func() {
-			defer close(e.done)
-			for queued := range e.ch {
+		go func(ch <-chan queuedSubagentEvent, done chan<- struct{}) {
+			defer close(done)
+			for queued := range ch {
 				_ = e.apply(queued.event, time.Now(), queued.sessionID)
 			}
-		}()
-	})
-	session := e.sessionID()
-	for _, ev := range evs {
+		}(e.ch, e.done)
+	}
+	firstDrop := false
+	for _, ev := range events {
 		select {
-		case e.ch <- queuedSubagentEvent{event: ev, sessionID: session}:
+		case e.ch <- queuedSubagentEvent{event: ev, sessionID: sessionID}:
 		default:
 			if e.dropped.Add(1) == 1 {
-				e.note("Sub-agent updates are being dropped: the enrollment queue is full, so a sub-agent may be missing from its squadron or show a stale state.")
+				firstDrop = true
 			}
 		}
+	}
+	e.queueMu.Unlock()
+	if firstDrop {
+		e.note("Sub-agent updates are being dropped: the enrollment queue is full, so a sub-agent may be missing from its squadron or show a stale state.")
 	}
 }
 
@@ -362,11 +380,17 @@ func (e *SubagentEnroller) Close() {
 	if e == nil {
 		return
 	}
-	e.once.Do(func() {}) // no worker ever started
-	if e.ch != nil {
-		close(e.ch)
-		<-e.done
-		e.ch = nil
+	e.queueMu.Lock()
+	if !e.closed {
+		e.closed = true
+		if e.ch != nil {
+			close(e.ch)
+		}
+	}
+	done := e.done
+	e.queueMu.Unlock()
+	if done != nil {
+		<-done
 	}
 	if n := e.dropped.Swap(0); n > 1 {
 		e.note(fmt.Sprintf("%d sub-agent updates were dropped while the enrollment queue was full.", n))
@@ -418,6 +442,13 @@ func (e *SubagentEnroller) sessionID() string {
 	return e.SessionID()
 }
 
+func (e *SubagentEnroller) provider() string {
+	if e.Provider == "" {
+		return "claude"
+	}
+	return e.Provider
+}
+
 func (e *SubagentEnroller) identity(session, toolID string) (key, address string) {
 	if e.Parent == nil || session == "" || toolID == "" {
 		return "", ""
@@ -433,8 +464,8 @@ func (e *SubagentEnroller) identity(session, toolID string) (key, address string
 	// Include lengths to keep component boundaries unambiguous. The domain
 	// distinguishes this provider's tool IDs from any future provider's IDs.
 	h := sha256.New()
-	fmt.Fprintf(h, "commandem/claude-subagent/v1:%d:%s%d:%s%d:%s",
-		len(e.parentKey), e.parentKey, len(session), session, len(toolID), toolID)
+	fmt.Fprintf(h, "commandem/%s-subagent/v1:%d:%s%d:%s%d:%s",
+		e.provider(), len(e.parentKey), e.parentKey, len(session), session, len(toolID), toolID)
 	return fmt.Sprintf("%x", h.Sum(nil)), e.address
 }
 
@@ -530,7 +561,7 @@ func (e *SubagentEnroller) apply(ev SubagentEvent, now time.Time, sessionID stri
 				return fmt.Errorf("sub-agent member name %q already exists with a different identity", name)
 			}
 			_, err := s.Join(JoinInput{
-				ID: name, Role: "sub-agent", Agent: "claude", Model: ev.Model,
+				ID: name, Role: "sub-agent", Agent: e.provider(), Model: ev.Model,
 				Task: capLine(task, 140), RunID: ev.ToolUseID, ChatAddress: address, SessionID: sessionID,
 				InProcess: true, EnrolledBy: "dispatch", Status: StatusRunning,
 			}, now)
