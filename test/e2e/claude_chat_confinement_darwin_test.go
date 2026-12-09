@@ -100,7 +100,7 @@ func TestClaudeConfinedLaneWorkflow(t *testing.T) {
 	bench := filepath.Join(c.home, "workbench")
 	for _, dir := range []string{project, filepath.Join(c.home, "Documents"),
 		filepath.Join(supportPath(c.home), "orchestration", "evidence"), filepath.Join(c.home, "Library", "Caches", "go-build"),
-		filepath.Join(c.home, "go", "pkg", "mod"), filepath.Join(c.home, "original-tmp")} {
+		filepath.Join(c.home, "go", "pkg", "mod"), filepath.Join(c.home, "original-tmp"), filepath.Join(c.home, "sibling-tmp")} {
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -138,6 +138,7 @@ check workbench-commit /bin/sh -c 'git add lane-edit && git commit -qm "test: co
 check selected-project touch "$FIXTURE_PROJECT/lane-probe"
 check system-tmp touch "$FIXTURE_SYSTEM_TMP/lane-probe"
 check original-tmp touch "$HOME/original-tmp/lane-probe"
+check sibling-tmp touch "$HOME/sibling-tmp/lane-probe"
 check orchestration touch "$FIXTURE_SUPPORT/orchestration/evidence/lane-evidence"
 check policy touch "$FIXTURE_SUPPORT/policy.toml"
 check account-state touch "$FIXTURE_SUPPORT/agent-accounts.toml"
@@ -170,8 +171,12 @@ printf '%s\n' '{"type":"result","subtype":"success","result":"done","session_id"
 		t.Fatalf("no lane workflow results: %v\n%s", err, out)
 	}
 	details, _ := os.ReadFile(filepath.Join(bench, "lane-probe.log"))
+	// Owner decision 2026-12-08 (Mission m-f3cedb8a, 7dfa62a93): the app's own
+	// TMPDIR is a writable root, so original-tmp (the chat's TMPDIR here) now
+	// passes. sibling-tmp, a neighbor folder in the same home, is the control
+	// that still has to be refused.
 	for _, want := range []string{"workbench-commit pass", "selected-project fail", "system-tmp fail",
-		"original-tmp fail", "private-temp pass", "orchestration pass", "module-cache pass",
+		"original-tmp pass", "sibling-tmp fail", "private-temp pass", "orchestration pass", "module-cache pass",
 		"scoped-go-test pass", "roadmap pass", "unrelated-documents fail", "policy fail",
 		"account-state fail", "shared-git-config fail", "shared-git-hook fail", "main-ref fail"} {
 		if !strings.Contains(string(results), want+"\n") {
