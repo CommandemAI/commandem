@@ -137,7 +137,7 @@ enum AdmiralHotkeyHelp {
     }
 
     /// The close button names only the in-window toggle; the global chord opens.
-    static let close = "Close (\(inWindowToggle))"
+    static let close = "Hide Admiral (\(inWindowToggle))"
 
     static let reload = "Reload Tab: restart the Admiral chat view"
 }

@@ -333,8 +333,9 @@ struct AdmiralPanelSurface<Chat: View>: View {
                     .accessibilityIdentifier("admiral.panel.reload")
                     .help(AdmiralHotkeyHelp.reload)
             }
-            Button(action: close) { Image(systemName: "xmark") }
+            Button(action: close) { Image(systemName: side.hideSystemImage) }
                 .buttonStyle(.borderless).foregroundStyle(.secondary)
+                .accessibilityLabel(AdmiralHotkeyHelp.close)
                 .accessibilityIdentifier("admiral.panel.close")
                 .help(AdmiralHotkeyHelp.close)
         }
