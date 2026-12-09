@@ -1304,7 +1304,7 @@ Export one run's lifecycle, receipt, diffstat, policy decisions, and A2A events 
 | `--json` | With --mission, emit Mission capture metadata as JSON. |
 | `--mission` | List captures from this exact Mission ID in the given project. |
 | `--output` | Atomically write the JSON bundle to this path with mode 0600 (default: stdout). |
-| `--swarm` | Export one swarm instead of a run: its record, report and per-worker run bundles (id, id prefix or name). |
+| `--swarm` | Export one squadron instead of a run: its record, report and per-worker run bundles (id, id prefix or name). |
 
 ### `commandem experiment`
 
@@ -1393,7 +1393,7 @@ Hard kill the agent runtime + drop a cross-process stop sentinel.
 | `--all` | Stop everything (default when no pattern given). |
 | `--clear` | Remove the stop sentinel (kills nothing). |
 | `--run` | Kill exactly this run id. |
-| `--swarm` | Stop one swarm: request its stop and kill its in-flight workers (id, id prefix, or name). |
+| `--swarm` | Stop one squadron: request its stop and kill its in-flight workers (id, id prefix, or name). |
 
 ### `commandem lane ls|start|resume|fresh|stop <project> [<tab>]`
 
@@ -1606,6 +1606,7 @@ Fleet policy: editable never/ask-first/allowed command rules across every repo +
 | `--by` | With `audit`: count matching decisions by cause, resolution, decision or mode instead of listing them. |
 | `--json` | Emit machine-readable JSON. |
 | `--md` | With `audit`: emit an exportable Markdown decision log (what the agent did + why each call was allowed/denied). |
+| `--mode` | With `test`: the permission mode to judge under (ask, plan, auto, acceptEdits, bypassPermissions); built-in heuristic hits card only in Ask mode. Default: your default_mode pref. |
 | `--primary` | With add/rm/disable-floor/restore-floor on a project: proceed even though cwd is a different git worktree of the same repository than that project. |
 | `--project` | With `audit`: only decisions for this project. |
 | `--revoke` | With `grants`: revoke this exact grant ID. |
@@ -1882,7 +1883,7 @@ A group of agent lanes working one job. Fan out disjoint slices from a checked p
 | `--squadron` | Squadron id, handle or name; exact, then unique prefix, then unique substring (default COMMANDEM_SQUADRON). |
 | `--status` | With join/beat: running, waiting_build_slot, waiting_owner, blocked, done or stopped. |
 | `--stopped` | With leave: the lane left without finishing, with the reason. |
-| `--swarm` | With new: link a launched swarm by id. |
+| `--swarm` | With new: link a launched squadron by id. |
 | `--task` | With join/beat: the member's current one-line task. With release: the task reference. |
 | `--task-ref` | With join/beat: a planned Mission task number that also fills --task. With done: the reference from claim. |
 | `--title` | With new: the squadron's title. With rename: the new title (the handle follows). |
@@ -3033,7 +3034,7 @@ List snoozes/focus; --include-owned lists agent reminders; Project --add creates
 | `--dir` | With setup cli: use this directory instead of choosing one (tests and manual control). |
 | `--install` | With setup agents --agent ID: install that missing agent from the vetted catalog (shows the exact source and command; confirms once). |
 | `--json` | Emit the selected read-only setup inventory as JSON. |
-| `--only` | Select agents, a vendor, exact agent.vendor.profile IDs (comma-separated), or exactly one of gh, wrangler, notion, linear. |
+| `--only` | Select agents, a vendor, exact agent.vendor.profile IDs (comma-separated), or exactly one of gh, wrangler, notion, linear, signing. |
 | `--plan` | With --install (agents or cli): preview only. Shows the exact command, source, publisher and (script installers) the downloaded size and sha256, runs nothing and writes no receipt. A script installer that edits your shell profile (Antigravity) says so and names the file first. |
 | `--sha256` | With --install of a script installer: refuse unless the downloaded file has this sha256. |
 | `--source` | With setup cli --install: link this Contents/Helpers/commandem instead of the running binary. |
