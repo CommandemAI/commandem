@@ -306,9 +306,11 @@ final class CommandemAccountModel: ObservableObject {
     }
 
     /// Deletes the account at the service. The account stays signed in here
-    /// unless the service confirms it is gone.
-    func deleteAccount() async {
-        guard case .signedIn(let identity) = state, let token = savedToken(),
+    /// unless the service confirms it is gone. Deletion is irreversible, so the
+    /// caller must pass `confirmed: true` after the owner agreed in a dialog
+    /// that names the account; without it nothing is sent.
+    func deleteAccount(confirmed: Bool = false) async {
+        guard confirmed, case .signedIn(let identity) = state, let token = savedToken(),
               let request = request("/v1/account/delete", method: "POST", token: token, json: ["confirm": "delete"]) else { return }
         problem = nil
         confirmation = nil
