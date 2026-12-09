@@ -72,7 +72,14 @@ exit 1
 		}
 	}))
 	t.Cleanup(f.srv.Close)
+	// A private TMPDIR: the installer downloads into a temp folder, and the
+	// shared /tmp is not writable inside a lane sandbox.
+	private := filepath.Join(c.home, "tmp")
+	if err := os.MkdirAll(private, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	f.env = []string{
+		"TMPDIR=" + private,
 		"PATH=" + tools + ":/usr/bin:/bin",
 		"COMMANDEM_HOME=" + filepath.Join(c.home, "support"),
 		"COMMANDEM_CLAUDE_BIN=" + claude,
@@ -461,8 +468,9 @@ func TestSetupAgentsPlanSelfGate(t *testing.T) {
 	}
 }
 
-// Proves: Antigravity plans as a vendor script run as the user (no sudo), and
-// the plan, shown before any confirmation, says the script edits the shell
+// Proves: Antigravity plans as a vendor script run as the user (no sudo), a
+// script that differs from the reviewed pin is refused, and the plan, shown
+// before any confirmation, says the script edits the shell
 // profile and names the file resolved from $SHELL. The "vendor script" is a
 // local fake served over loopback; no live vendor call is made.
 func TestSetupAgentsAntigravityPlanDisclosesShellProfileEdit(t *testing.T) {
@@ -472,12 +480,16 @@ func TestSetupAgentsAntigravityPlanDisclosesShellProfileEdit(t *testing.T) {
 		"COMMANDEM_AGENT_INSTALL_SCRIPT_URL_ANTIGRAVITY=" + f.srv.URL + "/install.sh",
 	}
 
+	// The fake script is not the reviewed one, so the catalog pin refuses it,
+	// naming the official installer; the plan still carries the disclosure.
 	out, errOut, code := f.run("", env, "setup", "agents", "--agent", "antigravity", "--install", "--plan", "--json")
-	if code != 0 {
-		t.Fatalf("plan: exit %d out=%s err=%s", code, out, errOut)
+	if code != 1 {
+		t.Fatalf("plan of a changed script: exit %d out=%s err=%s", code, out, errOut)
 	}
 	r := parseSetupAgents(t, out)
-	if r.Install == nil || r.Install.Result != "planned" || r.Install.Method != "script" {
+	if r.Install == nil || r.Install.Result != "refused" || r.Install.Method != "script" ||
+		!strings.Contains(r.Install.FailureDetail, "changed since it was reviewed") ||
+		!strings.Contains(r.Install.FailureDetail, "https://antigravity.google/docs/install/") {
 		t.Fatalf("plan result: %s", out)
 	}
 	note := r.Install.PathNote
@@ -500,14 +512,14 @@ func TestSetupAgentsAntigravityPlanDisclosesShellProfileEdit(t *testing.T) {
 	// An unknown shell still discloses, without naming a wrong file.
 	out, _, code = f.run("", []string{"SHELL=/bin/tcsh", "COMMANDEM_AGENT_INSTALL_SCRIPT_URL_ANTIGRAVITY=" + f.srv.URL + "/install.sh"},
 		"setup", "agents", "--agent", "antigravity", "--install", "--plan", "--json")
-	if note := parseSetupAgents(t, out).Install.PathNote; code != 0 || !strings.Contains(note, "edits your shell profile to add") || strings.Contains(note, "(") {
+	if note := parseSetupAgents(t, out).Install.PathNote; code != 1 || !strings.Contains(note, "edits your shell profile to add") || strings.Contains(note, "(") {
 		t.Fatalf("unknown shell: exit %d out=%s", code, out)
 	}
 }
 
 // Proves: a script install into a destination the user cannot write is
 // refused before the script is downloaded or run, with the official link in
-// the error text, and an unreviewed route does not report script_reviewed.
+// the error text, and only a pinned route reports script_reviewed.
 func TestSetupAgentsScriptRefusesUnwritableDestination(t *testing.T) {
 	f := newSetupAgentsFixture(t)
 	local := filepath.Join(f.c.home, ".local")
@@ -535,13 +547,38 @@ func TestSetupAgentsScriptRefusesUnwritableDestination(t *testing.T) {
 		t.Fatal("installer ran despite an unwritable destination")
 	}
 	out, _, _ = f.run("", nil, "setup", "agents", "--json")
-	if strings.Contains(out, "script_reviewed") {
-		t.Fatalf("an unreviewed route reports script_reviewed: %s", out)
+	// Only the pinned route (Antigravity) reports script_reviewed; Muse has no pin.
+	var raw struct {
+		Agents []map[string]any `json:"agents"`
+	}
+	if err := json.Unmarshal([]byte(out), &raw); err != nil {
+		t.Fatalf("agents json: %v %s", err, out)
+	}
+	seen := 0
+	for _, a := range raw.Agents {
+		_, has := a["script_reviewed"]
+		switch a["id"] {
+		case "antigravity":
+			seen++
+			if !has {
+				t.Fatalf("the pinned route does not report script_reviewed: %v", a)
+			}
+		case "muse":
+			seen++
+			if has {
+				t.Fatalf("an unreviewed route reports script_reviewed: %v", a)
+			}
+		}
+	}
+	if seen != 2 {
+		t.Fatalf("antigravity and muse rows not found: %s", out)
 	}
 }
 
 // Proves: an installer that calls sudo gets a refusal, not a prompt, and the
 // failure carries the official link.
+// Uses Muse, a script agent with no reviewed pin, so the fake script runs
+// and the sudo refusal is what fails it (a pinned agent would refuse earlier).
 func TestSetupAgentsScriptCannotUseSudo(t *testing.T) {
 	f := newSetupAgentsFixture(t)
 	f.body = "#!/bin/sh\nsudo true || { echo denied >> \"$HOME/sudo-result\"; exit 7; }\necho allowed >> \"$HOME/sudo-result\"\n"
@@ -549,12 +586,12 @@ func TestSetupAgentsScriptCannotUseSudo(t *testing.T) {
 	if err := os.MkdirAll(tmp, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	env := []string{"COMMANDEM_AGENT_INSTALL_SCRIPT_URL_ANTIGRAVITY=" + f.srv.URL + "/install.sh", "TMPDIR=" + tmp}
-	out, errOut, code := f.run("", env, "setup", "agents", "--agent", "antigravity", "--install", "--yes", "--json")
+	env := []string{"COMMANDEM_AGENT_INSTALL_SCRIPT_URL_MUSE=" + f.srv.URL + "/install.sh", "TMPDIR=" + tmp}
+	out, errOut, code := f.run("", env, "setup", "agents", "--agent", "muse", "--install", "--yes", "--json")
 	r := parseSetupAgents(t, out)
 	if code == 0 || r.Install == nil || r.Install.Result != "failed" ||
 		!strings.Contains(r.Install.FailureDetail, "exit_7") ||
-		!strings.Contains(r.Install.FailureDetail, "https://antigravity.google/docs/install/") {
+		!strings.Contains(r.Install.FailureDetail, "https://dev.meta.ai") {
 		t.Fatalf("exit %d out=%s err=%s", code, out, errOut)
 	}
 	got, _ := os.ReadFile(filepath.Join(f.c.home, "sudo-result"))
