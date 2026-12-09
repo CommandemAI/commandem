@@ -269,7 +269,8 @@ type Member struct {
 	ReadyHead string     `json:"ready_head,omitempty"`
 	ReadyAt   *time.Time `json:"ready_at,omitempty"`
 	// ReadyReport is the rendered ready.v1 accepted for ReadyHead. The beat
-	// stores it on the member. workbench land publishes it outside the chat sandbox.
+	// stores it on the member. workbench land publishes it outside the chat
+	// sandbox only after the lease or commit trailer has already named the Mission.
 	ReadyReport string `json:"ready_report,omitempty"`
 	// StoppedAt and StoppedReason record that the board's close stopped this
 	// member while it was still running or stale (additive).
