@@ -307,6 +307,12 @@ enum NeedsYouCategoryVocab: String, CaseIterable {
     case yourSteps = "your_steps"
 }
 
+/// Mirrors contract/vocab.json owner_step_labels: the words for the owner-step
+/// list and the Admiral entry on every client. Asserted by WireVocabTests.
+enum OwnerStepLabelVocab {
+    static let all: [String: String] = ["your_steps": "Your steps", "admiral": "Admiral"]
+}
+
 /// Mirrors contract/vocab.json owner_step_kinds (Go: rules.StepKindDecision,
 /// rules.StepKindTask). A decision closes on the owner's answer in chat; a task
 /// stays open until Done. Asserted by WireVocabTests.
