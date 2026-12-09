@@ -526,6 +526,15 @@ func installAgentViaScript(ctx context.Context, e agentinstall.Entry, yes, plan 
 		say("  Profile: %s", setupScriptProfileNote(e))
 	}
 	res := &setupAgentInstallResult{Agent: e.ID, Method: "script", Source: address, Result: "cancelled"}
+	// A plan carries the destination and profile disclosure before anything is
+	// downloaded, so a refused plan (a changed vendor script) still says it.
+	if plan && e.ExpectedHomeBinary != "" {
+		if e.EditsShellProfile {
+			res.PathNote = "Installs to ~/" + e.ExpectedHomeBinary + ". " + setupScriptProfileNote(e)
+		} else {
+			res.PathNote = "Installs to ~/" + e.ExpectedHomeBinary + "; no shell profile is edited."
+		}
+	}
 	home, _ := os.UserHomeDir()
 	expected := ""
 	if home != "" && e.ExpectedHomeBinary != "" {
@@ -578,13 +587,6 @@ func installAgentViaScript(ctx context.Context, e agentinstall.Entry, yes, plan 
 	if plan {
 		res.Result = "planned"
 		res.Command = []string{"/bin/sh", "<downloaded " + address + ">"}
-		if e.ExpectedHomeBinary != "" {
-			if e.EditsShellProfile {
-				res.PathNote = "Installs to ~/" + e.ExpectedHomeBinary + ". " + setupScriptProfileNote(e)
-			} else {
-				res.PathNote = "Installs to ~/" + e.ExpectedHomeBinary + "; no shell profile is edited."
-			}
-		}
 		return res, 0
 	}
 	res.Command = []string{"/bin/sh", s.Path}

@@ -87,9 +87,15 @@ func Catalog() []Entry {
 			DocsURL: "https://github.com/google-gemini/gemini-cli", Support: SupportFull,
 			SupportNote: "Chat and approvals work; account status is local configuration only."},
 		{ID: "antigravity", Label: "Antigravity", Binary: "agy", Method: MethodScript,
-			ScriptURL: "https://antigravity.google/cli/install.sh", ExpectedHomeBinary: ".local/bin/agy",
-			EditsShellProfile: true,
-			DocsURL:           "https://antigravity.google/docs/install/?tab=cli", Support: SupportFull,
+			// Reviewed 2026-12-09 (242 lines): no sudo; writes ~/.local/bin/agy and
+			// ~/.cache/antigravity/staging; fetches the latest binary from the vendor
+			// manifest and checks its sha512; clears the quarantine attribute; then
+			// runs "agy install", which edits the shell profile.
+			ScriptURL:          "https://antigravity.google/cli/install.sh",
+			ScriptSHA256:       "62966c07365423bd4dc209355060744058fb30d60f5323e2d360e39de64e5042",
+			ExpectedHomeBinary: ".local/bin/agy",
+			EditsShellProfile:  true,
+			DocsURL:            "https://antigravity.google/docs/install/?tab=cli", Support: SupportFull,
 			SupportNote: "Chat works with Antigravity's native headless permissions; it updates itself."},
 		{ID: "grok", Label: "Grok Build", Binary: "grok", Method: MethodNPM, NPMPackage: "@xai-official/grok", NPMPublisher: "xai-security",
 			DocsURL: "https://x.ai/cli", Support: SupportExperimental,
