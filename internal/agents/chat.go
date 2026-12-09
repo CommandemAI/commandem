@@ -1368,6 +1368,13 @@ func mapClaudeEventForAccount(raw []byte, now time.Time, account string) []ChatE
 				PostTokens:       m.PostTokens,
 				ContinuityReason: ContinuityCompaction}}
 		}
+		// task_progress: a running sub-agent (Task/Agent tool) reports its
+		// latest step. Without this the Agent row sat at "..." for the whole
+		// run (owner report 2026-12-09, ~50 min). Keyed by the Agent
+		// tool_use_id so the window can show it on that row.
+		if head.Subtype == "task_progress" {
+			return mapTaskProgress(raw, ts)
+		}
 		return nil
 
 	case "stream_event":
