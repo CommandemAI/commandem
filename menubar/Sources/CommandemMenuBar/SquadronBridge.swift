@@ -59,6 +59,8 @@ struct SquadronMemberJSON: Decodable, Equatable, Identifiable {
     var dirty: Bool? = nil
     var stop_mode: String? = nil
     var blocked_reason: String? = nil
+    /// Go-decided "needs me" (internal/squadron MemberView.NeedsOwner; additive).
+    var needs_owner: Bool? = nil
     var run_id: String? = nil
     var branch: String? = nil
     var git_branch: String? = nil

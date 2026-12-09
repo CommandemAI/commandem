@@ -217,6 +217,9 @@ struct BridgeSquadronCard: View {
     let now: Date
     let expanded: Bool
     let toggle: () -> Void
+    /// Snapshots only: a frozen filter. Live use holds the filter in `filter`.
+    var previewFilter: SquadronFilter? = nil
+    @State private var filter = SquadronFilter()
     @Environment(\.overviewAppearance) private var appearance
 
     static func tone(_ m: SquadronMemberJSON) -> DashTone {
@@ -242,6 +245,12 @@ struct BridgeSquadronCard: View {
     }
 
     var body: some View {
+        let active = previewFilter ?? filter
+        let filtered = active.apply(to: squadron)
+        return card(filtered.squadron, filteredOut: filtered.hidden, active: active)
+    }
+
+    private func card(_ squadron: BridgeSquadron, filteredOut: Int, active: SquadronFilter) -> some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack(alignment: .top, spacing: Space.md) {
                 Image(systemName: "person.3.fill").font(.system(size: 14))
@@ -280,6 +289,10 @@ struct BridgeSquadronCard: View {
             let progress = squadron.progressSegments
             if !progress.isEmpty {
                 SquadronProgressBar(segments: progress)
+            }
+            if self.squadron.members.count > 1 {
+                SquadronFilterBar(filter: previewFilter == nil ? $filter : .constant(active),
+                                  members: self.squadron.members, hidden: filteredOut)
             }
             let chips = BridgeDoc.squadronChips(squadron)
             let hidden = squadron.members.count - chips.count

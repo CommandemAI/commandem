@@ -2984,12 +2984,13 @@ enum Snapshot {
                 .init(from: formatter.string(from: spanStart.addingTimeInterval(1800)), to: formatter.string(from: spanStart.addingTimeInterval(2700)), status: "blocked"),
             ]
         }
-        func card(_ id: String, _ squadron: SquadronJSON, dark: Bool, expand: Bool = false, height: CGFloat = 320) {
+        func card(_ id: String, _ squadron: SquadronJSON, dark: Bool, expand: Bool = false, height: CGFloat = 320,
+                  filter: SquadronFilter? = nil) {
             let plan = BridgePlan.squadronPlan(squadron, runs: [], stopWithoutAsking: false)
             shot(id, into: dir, size: CGSize(width: 720, height: height)) {
                 OverviewAppearanceBoundary(appearanceOverride: nil) {
                     ScrollView {
-                        BridgeSquadronCard(squadron: plan, now: now, expanded: expand, toggle: {})
+                        BridgeSquadronCard(squadron: plan, now: now, expanded: expand, toggle: {}, previewFilter: filter)
                             .padding(18)
                     }
                 }
@@ -3014,6 +3015,22 @@ enum Snapshot {
         card("84c-squadron-detail-activity-dark", activity, dark: true, expand: true, height: 880)
         for i in activity.members.indices { activity.members[i].track = nil }
         card("84d-squadron-detail-no-track-light", activity, dark: false, expand: true, height: 880)
+
+        // Filters (Mission m-d7edd14b): "Needs me" on and a kind facet, with a nonzero hidden count.
+        var filtered = crowded
+        for i in filtered.members.indices {
+            let m = filtered.members[i]
+            filtered.members[i].needs_owner = m.status == "blocked" || m.status == "waiting_owner" || m.staleness == "stale"
+            filtered.members[i].agent = i % 2 == 0 ? "claude" : "codex"
+        }
+        var needsMe = SquadronFilter()
+        needsMe.needsMe = true
+        card("84j-squadron-filters-needs-me-light", filtered, dark: false, height: 460, filter: needsMe)
+        var byKind = needsMe
+        byKind.kinds = ["codex"]
+        byKind.states = [.blocked, .waitingOwner]
+        card("84k-squadron-filters-kind-state-dark", filtered, dark: true, height: 460, filter: byKind)
+        card("84l-squadron-filters-none-light", filtered, dark: false, height: 460)
 
         var composer = activity
         composer.title = "Beta week lanes"
