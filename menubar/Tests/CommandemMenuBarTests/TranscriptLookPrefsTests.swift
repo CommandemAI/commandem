@@ -43,8 +43,8 @@ final class TranscriptLookPrefsTests: XCTestCase {
             XCTAssertEqual(v.lineSpacing, .standard)
             XCTAssertEqual(v.lineSpacing.points, 2)
             XCTAssertFalse(v.wrapCode)
-            XCTAssertEqual(v.density, .regular)
-            XCTAssertEqual(v.densityScale, 1.0)
+            XCTAssertEqual(v.density, .relaxed)
+            XCTAssertEqual(v.densityScale, 1.25)
             _ = ChatAppearanceMenu.entries(snapshot: .read(in: defaults), dispatch: { _ in })
             XCTAssertTrue((defaults.persistentDomain(forName: suite) ?? [:]).isEmpty,
                           "reading or building the menu must not write")
@@ -72,7 +72,7 @@ final class TranscriptLookPrefsTests: XCTestCase {
             let before = defaults.persistentDomain(forName: suite)! as NSDictionary
             let v = Look.Values.read(from: defaults)
             XCTAssertEqual(v.lineSpacing, .standard)
-            XCTAssertEqual(v.density, .regular)
+            XCTAssertEqual(v.density, .relaxed)
             XCTAssertFalse(v.wrapCode)
             XCTAssertNil(v.family)
             XCTAssertEqual(defaults.persistentDomain(forName: suite)! as NSDictionary, before)
