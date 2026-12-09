@@ -547,7 +547,7 @@ worktree list`, because a chat can plant a fake `.git/worktrees` entry. The
 shared lane stores (`lane_store_grants.go`: announce, acks, named, squadrons,
 slots, workbench-reservations, workbenches, board, receipts) do not include
 Mission evidence. Review and landing receipts are written by `workbench land`,
-which runs outside the chat sandbox. Plan mode grants none of those lane paths.
+which runs outside the chat sandbox. A report stored on the squadron member is published only when that landing already resolved a durable Mission from the lease or the commit trailer; the member file stays lane-writable, so its mission field cannot choose the receipt. Plan mode grants none of those lane paths.
 An unrelated repository's roadmap lock stays refused. Go caches stay writable
 (a cache outside `~/Library/Caches` falls back to a private per-chat directory).
 In a workbench the chat also gets its own git directory, shared objects and its
