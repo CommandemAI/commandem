@@ -252,6 +252,12 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 				cleanup()
 				return ctx, nil, err
 			}
+			if opts.LaneRole == contract.LaneRoleAdmiral {
+				if err := prepared.addAdmiralInstallRoots(home); err != nil {
+					cleanup()
+					return ctx, nil, err
+				}
+			}
 		} else if common, ok := registeredPrimaryCheckout(workspace); ok {
 			// Mission m-f3cedb8a: a chat in a registered project's primary
 			// checkout lands its lanes' work whatever its lane role, so it
@@ -330,6 +336,19 @@ func (p *claudeChatSandbox) addCoordinatorRoots(workspace, home string) error {
 			}
 		}
 	}
+	return nil
+}
+
+// addAdmiralInstallRoots lets the Admiral lane install the CLI and app
+// (owner decision 2026-12-09) and discloses the exact paths at spawn.
+func (p *claudeChatSandbox) addAdmiralInstallRoots(home string) error {
+	gobin, roots, allows, err := sandbox.AdmiralInstallRoots(home)
+	if err != nil {
+		return fmt.Errorf("admiral install floor: %w", err)
+	}
+	p.roots = append(p.roots, roots...)
+	p.allows = append(p.allows, allows...)
+	p.widened = strings.TrimSpace(p.widened + fmt.Sprintf(" Admiral install roots: %s and %s (plus its .old.<pid> swap path).", gobin, sandbox.AdmiralAppBundle))
 	return nil
 }
 
