@@ -63,7 +63,7 @@ func TestParseTrusted(t *testing.T) {
 	if err != nil || len(got) != 4 || got[1] != netip.MustParsePrefix("172.17.0.1/32") || got[3] != netip.MustParsePrefix("10.1.0.0/16") {
 		t.Fatalf("parse: %v %v", got, err)
 	}
-	for _, bad := range []string{"0.0.0.0/0", "::/0", "not-an-address", "10.0.0.0/33", "fe80::1%en0"} {
+	for _, bad := range []string{"0.0.0.0/0", "::/0", "::ffff:0.0.0.0/96", "::ffff:0:0/96", "not-an-address", "10.0.0.0/33", "fe80::1%en0"} {
 		if _, err := ParseTrusted([]string{bad}); err == nil {
 			t.Errorf("%q accepted", bad)
 		}

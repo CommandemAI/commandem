@@ -183,6 +183,7 @@ platforms pass settings. A flag on the command line wins.
 | `--behind-proxy` | `COMMANDEM_SERVER_BEHIND_PROXY` | One of TLS or proxy | One reverse proxy ends TLS in front of the server |
 | `--proxy-ip-header` | `COMMANDEM_SERVER_PROXY_IP_HEADER` | With `--behind-proxy` | The one header that proxy sets with the client address |
 | `--trusted-proxies` | `COMMANDEM_SERVER_TRUSTED_PROXIES` | With `--behind-proxy`, when the proxy is on another host | Comma-separated addresses or networks of that proxy, for example `10.0.0.0/16`. Loopback is always trusted, so a tunnel on the same host needs none |
+| `--allow-insecure-network` | `COMMANDEM_SERVER_ALLOW_INSECURE_NETWORK` | No | With `--behind-proxy`, start on a non-loopback `--listen` address without `--trusted-proxies`. Prints a warning; use it only to read your proxy's address from the log |
 | `--oidc-issuer` | `COMMANDEM_SERVER_OIDC_ISSUER` | Yes | Issuer URL, exactly as the provider publishes it |
 | `--oidc-client-id` | `COMMANDEM_SERVER_OIDC_CLIENT_ID` | Yes | Client ID registered with the provider |
 | `--oidc-client-secret-file` | `COMMANDEM_SERVER_OIDC_CLIENT_SECRET_FILE` or the value in `COMMANDEM_SERVER_OIDC_CLIENT_SECRET` | No | Omit for a public client that relies on PKCE alone |
@@ -254,6 +255,14 @@ Anything that can reach the port directly can write those headers itself.
 In a container, the proxy on the host reaches the server from the Docker
 bridge gateway, not loopback: add that address (often `172.17.0.1`) to
 `--trusted-proxies`.
+
+With `--behind-proxy`, a `--listen` address that is not loopback (such as
+`0.0.0.0:8080`) is refused at startup unless `--trusted-proxies` is set,
+because the server would otherwise speak plain HTTP on a network interface
+with no proxy declared. Not sure of your proxy's address? Start once with
+`--allow-insecure-network`: the server warns at startup, refuses every
+request from a peer other than loopback, and logs the refused peer so you
+can copy it into `--trusted-proxies`. Then remove the flag.
 
 ### Identity provider
 
@@ -395,7 +404,10 @@ values, so the container exits at once or cannot be reached.
 
 Check it: `curl -H 'X-Forwarded-Proto: https' -H 'CF-Connecting-IP: 203.0.113.9' http://127.0.0.1:8080/v1/me`
 answers 401 once the proxy's address is in `COMMANDEM_SERVER_TRUSTED_PROXIES`.
-Until then it answers 403 and the container log names the peer address to add.
+The image listens on `0.0.0.0`, so it will not start without
+`COMMANDEM_SERVER_TRUSTED_PROXIES`. To find the address, start once with
+`COMMANDEM_SERVER_ALLOW_INSECURE_NETWORK=true`: requests then answer 403 and
+the container log names the peer address to add.
 
 Publish the port on `127.0.0.1` only, with the proxy on the same host. The
 image listens in plain HTTP and trusts the proxy's forwarded headers, so

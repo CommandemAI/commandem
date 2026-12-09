@@ -89,7 +89,7 @@ func TestLocalModeIsTheDefaultAndStaysLoopback(t *testing.T) {
 	}
 	for _, flag := range teamOnlyFlags {
 		value := "x"
-		if flag == "behind-proxy" {
+		if flag == "behind-proxy" || flag == "allow-insecure-network" {
 			value = "true"
 		}
 		if flag == "session-ttl" {
@@ -575,5 +575,51 @@ func TestDockerEnvTemplateLeavesPathsToTheImage(t *testing.T) {
 	}
 	if !strings.Contains(string(guide), "deploy/team/docker.env.example") || strings.Contains(string(guide), "--env-file team.env") {
 		t.Error("the deploy guide's docker run must use deploy/team/docker.env.example, not team.env")
+	}
+}
+
+// A team server on a non-loopback address must not speak plain HTTP to the
+// network unless the proxy hop is declared (--trusted-proxies) or the
+// operator says so out loud (--allow-insecure-network, with a warning).
+func TestTeamModeRefusesPlainHTTPOnANetworkAddress(t *testing.T) {
+	proxied := func(listen string) teamOptions {
+		o := teamFixture(t)
+		o.tlsCert, o.tlsKey, o.behindProxy, o.proxyIPHeader, o.listen = "", "", true, "CF-Connecting-IP", listen
+		return o
+	}
+	for _, listen := range []string{"0.0.0.0:0", "[::]:0", ":0", "192.0.2.10:8080", "example.org:8080"} {
+		if handler, _, err := buildTeam(proxied(listen)); err == nil {
+			handler.Close()
+			t.Errorf("%s behind a proxy with no --trusted-proxies: started", listen)
+		} else if !strings.Contains(err.Error(), "--allow-insecure-network") || !strings.Contains(err.Error(), "--trusted-proxies") {
+			t.Errorf("%s: error %q does not name the ways out", listen, err)
+		}
+	}
+	for name, o := range map[string]teamOptions{
+		"loopback proxy":   proxied("127.0.0.1:0"),
+		"localhost proxy":  proxied("localhost:0"),
+		"declared proxies": func() teamOptions { o := proxied("0.0.0.0:0"); o.trustedProxies = "172.17.0.1"; return o }(),
+		"TLS on network":   func() teamOptions { o := teamFixture(t); o.listen = "0.0.0.0:0"; return o }(),
+	} {
+		handler, _, err := buildTeam(o)
+		if err != nil {
+			t.Errorf("%s refused: %v", name, err)
+			continue
+		}
+		handler.Close()
+	}
+	var warned strings.Builder
+	o := proxied("0.0.0.0:0")
+	o.allowInsecureNetwork, o.stderr = true, &warned
+	handler, _, err := buildTeam(o)
+	if err != nil {
+		t.Fatalf("--allow-insecure-network refused: %v", err)
+	}
+	handler.Close()
+	if !strings.Contains(warned.String(), "INSECURE") {
+		t.Errorf("no loud warning: %q", warned.String())
+	}
+	if err := run([]string{"--mode", "team", "--allow-insecure-network"}, io.Discard); err != nil && strings.Contains(err.Error(), "flag provided but not defined") {
+		t.Errorf("--allow-insecure-network is not a flag: %v", err)
 	}
 }
