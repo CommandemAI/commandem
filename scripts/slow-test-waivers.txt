@@ -1,0 +1,5 @@
+# Slow-test waivers (roadmap 1305.49). One line per Go test that must stay
+# over the 5 s budget, with the reason:
+#   <import path> <TestName> # why it cannot be faster yet
+# A waived test is still listed in the gate output and go-test-slow.jsonl,
+# marked waived; nothing here skips or speeds up a test.
