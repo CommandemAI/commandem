@@ -120,13 +120,13 @@ func RecordActed(id, evidence, from string, now time.Time) (ack Ack, created boo
 func ackRecipientMatches(id, from string) bool {
 	routed, routingErr := lookupRoutingReceipt(id)
 	if routingErr == nil && ValidLaneAddress(routed.To) {
-		return routed.Outcome == OutcomeDelivered && routed.MatchingLanes == 1 && routed.To == from
+		return routed.Outcome == OutcomeDelivered && routed.MatchingLanes == 1 && sameRecipientLane(routed.To, from)
 	}
 	if routingErr != nil && !errors.Is(routingErr, os.ErrNotExist) {
 		return false
 	}
 	named, err := lookupNamedRecord(id)
-	if err != nil || named.Outcome != OutcomeDelivered || named.RecipientAddress != from {
+	if err != nil || named.Outcome != OutcomeDelivered || !sameRecipientLane(named.RecipientAddress, from) {
 		return false
 	}
 	return routingErr != nil || (routed.To == "@"+named.Name && routed.Project == named.Project)
@@ -151,4 +151,72 @@ func readAckDocument(path, id string) (Ack, error) {
 		return Ack{}, ErrAckExisting
 	}
 	return ack, nil
+}
+
+// sameRecipientLane reports whether the acking address is the recipient. An
+// address is per-launch, so after an app relaunch the same conversation
+// answers from a new one. The ledger then vouches for the pair only when both
+// addresses name exactly one row each, with the same agent and the same
+// non-empty session id. Anything missing, empty or ambiguous refuses.
+func sameRecipientLane(recipient, from string) bool {
+	if recipient == from {
+		return true
+	}
+	if !ValidLaneAddress(recipient) || !ValidLaneAddress(from) {
+		return false
+	}
+	rows := readLedgerIdentities()
+	a, okA := rows[recipient]
+	b, okB := rows[from]
+	return okA && okB && a.agent != "" && a.session != "" && a == b
+}
+
+type ledgerIdentity struct{ agent, session string }
+
+// readLedgerIdentities maps each address that appears on exactly one ledger
+// row to that row's agent and session. It reads chat_processes.json directly
+// because internal/chatlanes imports this package.
+func readLedgerIdentities() map[string]ledgerIdentity {
+	path := support.InspectionPath("chat_processes.json")
+	if path == "" {
+		return nil
+	}
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 4<<20 {
+		return nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	var rows []struct {
+		Address   *string `json:"address"`
+		Agent     *string `json:"agent"`
+		SessionID *string `json:"session_id"`
+	}
+	if json.Unmarshal(data, &rows) != nil {
+		return nil
+	}
+	out := map[string]ledgerIdentity{}
+	seen := map[string]int{}
+	for _, r := range rows {
+		if r.Address == nil {
+			continue
+		}
+		seen[*r.Address]++
+		id := ledgerIdentity{}
+		if r.Agent != nil {
+			id.agent = *r.Agent
+		}
+		if r.SessionID != nil {
+			id.session = strings.TrimSpace(*r.SessionID)
+		}
+		out[*r.Address] = id
+	}
+	for addr, n := range seen {
+		if n > 1 {
+			delete(out, addr)
+		}
+	}
+	return out
 }
