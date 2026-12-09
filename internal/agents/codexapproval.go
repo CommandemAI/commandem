@@ -488,7 +488,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 		if index < 0 || index >= len(pending) || pending[index].presented {
 			return
 		}
-		recordApproval(pending[index].evidence, "presented", "", "provider", "", "chat")
+		recordEnginePresented(pending[index].evidence, pending[index].card)
 		pending[index].presented = true
 		emit(pending[index].card)
 	}
