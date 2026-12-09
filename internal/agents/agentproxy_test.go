@@ -221,10 +221,17 @@ func TestCodexCommandShape(t *testing.T) {
 	if !contains(plan.Args, "read-only") || contains(plan.Args, "danger-full-access") {
 		t.Errorf("plan mode must run read-only, got: %v", plan.Args)
 	}
-	// bypassPermissions => full-access opt-out (danger-full-access).
+	// bypassPermissions keeps workspace-write unless the owner's explicit
+	// lift is on (owner decision 2026-12-05); with it, danger-full-access.
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	full := a.Command(t.Context(), "/repo", "", "everything", "", "bypassPermissions", "")
-	if !contains(full.Args, "danger-full-access") {
-		t.Errorf("bypassPermissions must lift to danger-full-access, got: %v", full.Args)
+	if contains(full.Args, "danger-full-access") || !contains(full.Args, "workspace-write") {
+		t.Errorf("bypassPermissions without the lift must keep workspace-write, got: %v", full.Args)
+	}
+	writeCodexSandboxLift(t)
+	lifted := a.Command(t.Context(), "/repo", "", "everything", "", "bypassPermissions", "")
+	if !contains(lifted.Args, "danger-full-access") {
+		t.Errorf("bypassPermissions with the explicit lift must use danger-full-access, got: %v", lifted.Args)
 	}
 	// Resume uses the config override for sandbox policy (-s is exec-only).
 	res := a.Command(t.Context(), "/repo", "sess-1", "keep going", "", "", "")
@@ -311,7 +318,7 @@ func TestCodexCommandShape(t *testing.T) {
 func TestCodexResumeCarriesCurrentSandbox(t *testing.T) {
 	for _, mode := range []string{"plan", "default", "bypassPermissions"} {
 		cmd := (codexAgent{}).Command(t.Context(), "/repo", "saved-thread", "continue", "", mode, "")
-		if !hasSeq(cmd.Args, "-c", "sandbox_mode="+codexSandbox(capUnattendedMode(mode))) {
+		if !hasSeq(cmd.Args, "-c", "sandbox_mode="+codexSandbox(capUnattendedMode(mode), "/repo")) {
 			t.Fatalf("resumed mode %s was not propagated: %v", mode, cmd.Args)
 		}
 	}
@@ -595,11 +602,13 @@ func TestCapUnattendedModeDeniesFullAccess(t *testing.T) {
 	}
 	// The cap keeps codex's kernel sandbox ON (network denied, writes confined),
 	// never danger-full-access.
-	if s := codexSandbox(capUnattendedModeFor("bypassPermissions", true)); s != "workspace-write" {
-		t.Errorf("unattended codex sandbox = %q, want workspace-write (sandbox stays on)", s)
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	writeCodexSandboxLift(t)
+	if s := codexSandbox(capUnattendedModeFor("bypassPermissions", true), "/repo"); s != "workspace-write" {
+		t.Errorf("unattended codex sandbox = %q, want workspace-write even with the lift (sandbox stays on)", s)
 	}
-	if s := codexSandbox(capUnattendedModeFor("bypassPermissions", false)); s != "danger-full-access" {
-		t.Errorf("interactive codex bypass = %q, want danger-full-access (human's opt-in preserved)", s)
+	if s := codexSandbox(capUnattendedModeFor("bypassPermissions", false), "/repo"); s != "danger-full-access" {
+		t.Errorf("interactive codex bypass with the explicit lift = %q, want danger-full-access", s)
 	}
 }
 
