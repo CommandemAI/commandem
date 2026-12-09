@@ -115,6 +115,11 @@ func TestMain(m *testing.M) {
 	os.Unsetenv("COMMANDEM_AGENT_RUN")
 	os.Unsetenv("COMMANDEM_DETACHED")
 	os.Unsetenv("COMMANDEM_PLUGIN")
+	// A chat lane marks its agent's processes (B1, d6ba9bac0); a lane running
+	// this suite would otherwise see every in-process chat, ask and autopilot
+	// refused (2026-12-08: 20 failures from a lane's own go test run).
+	os.Unsetenv(chatLaneMarkerEnv)
+	inheritedChatLane = false
 	// Pin the REAL Go caches before HOME moves. A test that runs `go build`
 	// (activity_news_test) otherwise populates a fresh module cache under its
 	// temp HOME: a network download per run, and read-only module files that
