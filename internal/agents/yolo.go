@@ -254,8 +254,7 @@ func (g *permGate) yoloDecide(tool, command, filePath string, eff policy.Effecti
 	q := agentpolicy.ProtectedQuery{
 		PostureQuery: agentpolicy.PostureQuery{SupportDir: support.Dir(), Home: home, Cwd: g.workingDir,
 			Tool: tool, FilePath: filePath, Command: command},
-		ProjectRoot:    g.workingDir,
-		OwnWorkbenches: ownWorkbenches(g.workingDir),
+		ProjectRoot: g.workingDir,
 	}
 	in := agentpolicy.YOLOInput{
 		Hits:            agentpolicy.ClassifyProtected(q),

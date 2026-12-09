@@ -159,10 +159,17 @@ results out. Build on the host first (the Makefile target does). `scripts/vm-loa
   each ran at least one test; a missing share is a harness failure (70).
   Knobs: `BATCH_COHORTS="ordinary relaunch"` (subset), `BATCH_CLASSES='<ERE>'` (scope to
   matching classes).
-  The VM stages tracked Swift sources and tests, shared contracts and fixtures,
-  Go source, and source-guard inputs at their repository-relative paths. The
+  The VM stages tracked macOS and iOS Swift sources, macOS tests, gallery
+  assets, shared contracts and fixtures, Go source, and source-guard inputs
+  at their repository-relative paths. The
   guest temporarily aliases the host checkout path embedded by Swift
   `#filePath` to the staged tree and refuses a conflicting guest path.
+  OCR-dependent checks report an XCTest skip in the guest if Vision cannot
+  recognize the owned warm-up image. The skip records missing coverage.
+  Host calibration failures and guest OCR timeouts still fail. On Tahoe Tart,
+  the Fleet load and menu stream-error checks use Vision's fast recognition
+  after validating the same rendered-text assertions in that mode. Other
+  checks retain accurate recognition, including the privacy canary controls.
   The full ordinary cohort still requires a fresh VM receipt.
   **Planted control:** `make swift-test-batch-vm PLANT_TEST_FAILURE=1` sets
   `COMMANDEM_PLANT_TEST_FAILURE=1`, which makes `PlantedFailureControlTests` fail; the batch

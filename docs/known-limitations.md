@@ -114,9 +114,9 @@ Generated from `docs/known-issues.json` (40 entries, as of 2026-12-04). A **know
 - **KI-008: Gemini can skip your Ask and Deny rules in Ask and Accept edits** (high severity; macOS; status: open; fix: not possible on Gemini CLI 0.66.0 (the CLI skips the request); since 2026-11-22)
   - Symptom: Commands Gemini considers safe, commands you saved as allowed inside Gemini, and its helper agents can run without sending Commandem a request. Confirmed on Gemini CLI 0.66.0.
   - Workaround: Use Claude, Codex or Antigravity for work that depends on your rules. Remove saved allows inside Gemini that you would not want applied silently.
-- **KI-009: In YOLO, Commandem's approval gate is absent for Gemini** (high severity; macOS; status: open; fix: not possible on Gemini CLI 0.66.0; since 2026-11-22)
-  - Symptom: Your Ask and Deny rules are not applied, and Gemini runs another agent's command-line tool without asking.
-  - Workaround: Use Gemini in YOLO only in a project where you would accept any command. Otherwise use Ask, or another agent.
+- **KI-009: In YOLO, Gemini has no Commandem approval card and only shell rules are walled** (high severity; macOS; status: open; fix: not possible on Gemini CLI 0.66.0; since 2026-11-22)
+  - Symptom: Your shell Deny rules and the floor are passed to Gemini as a native wall, and a shell Ask rule is refused (a headless turn cannot answer it). Deny and Ask rules for other tools (web, file, MCP) are not applied, and Gemini runs another agent's command-line tool without asking unless you keep that floor entry. The spawn notice names what is lifted, what still asks and what cannot be walled.
+  - Workaround: Express the rule as a shell command rule, or use Ask, or another agent, for work that depends on non-shell rules.
 - **KI-010: Plan is unavailable for Gemini** (medium severity; macOS; status: open; fix: by design until Gemini can honor read-only; since 2026-11-22)
   - Symptom: Gemini's own plan mode edited a file and ran commands in a live test, so Commandem refuses to start it.
   - Workaround: Plan with Claude, Codex or Antigravity.
