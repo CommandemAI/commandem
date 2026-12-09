@@ -247,7 +247,7 @@ func TestFleetUsageNoProbeIncludesConfiguredGrokAccounts(t *testing.T) {
 		}
 		seen[row.Account] = row.Source
 	}
-	if len(seen) != 2 || seen[agentaccount.DefaultName] != usagefleet.GrokReasonNoCommand ||
+	if len(seen) != 2 || seen[agentaccount.DefaultName] != usagefleet.GrokReasonNotRead ||
 		seen["fixture"] != usagefleet.GrokReasonSignedOut {
 		t.Fatalf("Grok fleet evidence = %v, want one unknown row for each configured account", seen)
 	}
