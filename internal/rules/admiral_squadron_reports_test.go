@@ -88,9 +88,10 @@ func TestAdmiralStillWakesWhenLeadAndSubagentAreSilent(t *testing.T) {
 	q := &snap.Squadrons[0]
 	q.RecentReports = nil
 	q.CoordinatorSilentSeconds = 60 * 60
-	got := admFires(snap, "T3")
-	if len(got) != 2 {
-		t.Fatalf("a silent lead with silent sub-agents (50m, 30m) must still wake; got %d: %+v", len(got), got)
+	// Since 2026-12-09 sub-agents never fire never-beat T3 (see
+	// TestSubagentNeverBeatNeverFiresT3); the silent lead is T7's job.
+	if got := admFires(snap, "T3"); len(got) != 0 {
+		t.Fatalf("sub-agents of a silent lead must not fire T3; got %d: %+v", len(got), got)
 	}
 	// A manual member of a busy lead keeps the old clock.
 	snap = admNoiseFixture()
@@ -98,5 +99,30 @@ func TestAdmiralStillWakesWhenLeadAndSubagentAreSilent(t *testing.T) {
 	snap.Squadrons[0].Members[2].SubAgent = true
 	if got := admFires(snap, "T3"); len(got) != 1 {
 		t.Fatalf("a named (non sub-agent) never-beat member still wakes at twice the threshold: %d", len(got))
+	}
+}
+
+// Admiral, 2026-12-09: in-process sub-agents cannot send beats, so "joined
+// and never beat" says nothing about them, and they flooded the Lookout with
+// one T3 per sub-agent whenever their parent was quiet or was not the
+// coordinator. They never fire never-beat T3; the parent's own silence is
+// T7's job (coordinator) or its own T3 (a named lane).
+func TestSubagentNeverBeatNeverFiresT3(t *testing.T) {
+	snap := admNoiseFixture()
+	snap.Squadrons[0].RecentReports = nil
+	snap.Squadrons[0].CoordinatorSilentSeconds = 60 * 60
+	if got := admFires(snap, "T3"); len(got) != 0 {
+		t.Fatalf("sub-agents of a silent lead fired T3: %+v", got)
+	}
+	// A sub-agent whose parent is not the coordinator: no lead at all.
+	snap = admNoiseFixture()
+	snap.Squadrons[0].Coordinator = ""
+	if got := admFires(snap, "T3"); len(got) != 0 {
+		t.Fatalf("sub-agents with no coordinator fired T3: %+v", got)
+	}
+	// Control: the same silent never-beat member, as a named lane, still wakes.
+	snap.Squadrons[0].Members[1].SubAgent = false
+	if got := admFires(snap, "T3"); len(got) != 1 {
+		t.Fatalf("a named never-beat member must still fire T3 once, got %d", len(got))
 	}
 }
