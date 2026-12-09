@@ -18,6 +18,12 @@ Sources:
             worktree); successful pre-push runs only
 
 Usage: grade_report.py [--support DIR] [--repo DIR] [--week YYYY-Www] [--save]
+       grade_report.py --install | --uninstall
+
+--install writes an opt-in LaunchAgent (<label prefix>.grade-weekly, the
+prefix internal/launchd uses) that runs this script with --save every Monday
+at 06:00 and prints where it lives; --uninstall removes it. Nothing is
+scheduled unless you ask.
 """
 import argparse
 import datetime as dt
@@ -177,6 +183,55 @@ def report(support, week, repo):
     }
 
 
+def label_prefix():
+    return os.environ.get("COMMANDEM_LABEL_PREFIX", "").strip() or "com.scarcrux.commandem"
+
+
+def agents_dir():
+    return Path(os.environ.get("COMMANDEM_GRADE_LAUNCHAGENTS") or Path.home() / "Library/LaunchAgents")
+
+
+def launchctl(*args):
+    if os.environ.get("COMMANDEM_GRADE_NO_LAUNCHCTL") == "1":
+        return
+    subprocess.run(["/bin/launchctl", *args], capture_output=True)
+
+
+def install(support, repo):
+    import plistlib
+    label = label_prefix() + ".grade-weekly"
+    path = agents_dir() / (label + ".plist")
+    log = support / "logs/grade-weekly.log"
+    spec = {
+        "Label": label,
+        "ProgramArguments": ["/usr/bin/python3", str(Path(__file__).resolve()), "--save",
+                             "--support", str(support), "--repo", str(repo)],
+        "StartCalendarInterval": {"Weekday": 1, "Hour": 6, "Minute": 0},
+        "StandardOutPath": str(log),
+        "StandardErrorPath": str(log),
+        "RunAtLoad": False,
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    launchctl("unload", str(path))
+    path.write_bytes(plistlib.dumps(spec))
+    launchctl("load", str(path))
+    print(f"commandem: weekly grade report scheduled (Mondays 06:00): {path}")
+    print(f"  runs: {' '.join(spec['ProgramArguments'])}")
+    print(f"  saves to {support / 'grade'}; remove with: {Path(__file__).name} --uninstall")
+    return 0
+
+
+def uninstall():
+    path = agents_dir() / (label_prefix() + ".grade-weekly.plist")
+    if path.exists():
+        launchctl("unload", str(path))
+        path.unlink()
+        print(f"commandem: weekly grade report removed: {path}")
+    else:
+        print("commandem: no weekly grade report was scheduled")
+    return 0
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--support", type=Path, default=default_support())
@@ -184,7 +239,13 @@ def main(argv):
     today = dt.date.today().isocalendar()
     parser.add_argument("--week", default=f"{today[0]}-W{today[1]:02d}")
     parser.add_argument("--save", action="store_true")
+    parser.add_argument("--install", action="store_true", help="schedule a weekly --save (opt-in LaunchAgent)")
+    parser.add_argument("--uninstall", action="store_true", help="remove the weekly schedule")
     args = parser.parse_args(argv)
+    if args.uninstall:
+        return uninstall()
+    if args.install:
+        return install(args.support.resolve(), args.repo.resolve())
     try:
         grade = report(args.support, args.week, args.repo)
     except ValueError as error:

@@ -72,5 +72,36 @@ class GradeReport(unittest.TestCase):
             self.assertIn("no source", r["push"]["median_minutes"])
 
 
+
+class WeeklySchedule(unittest.TestCase):
+    """Opt-in weekly --save (Admiral 2026-12-09): --install writes a
+    LaunchAgent and says where; --uninstall removes it. The test points the
+    agents dir at a temp dir and disables launchctl."""
+
+    def test_install_and_uninstall_are_explicit_and_disclosed(self):
+        import os
+        import plistlib
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(os.environ, COMMANDEM_GRADE_LAUNCHAGENTS=tmp, COMMANDEM_GRADE_NO_LAUNCHCTL="1",
+                       COMMANDEM_LABEL_PREFIX="test.prefix")
+            out = subprocess.run([sys.executable, str(SCRIPT), "--install", "--support", tmp + "/s", "--repo", tmp],
+                                 capture_output=True, text=True, env=env)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            plist = Path(tmp) / "test.prefix.grade-weekly.plist"
+            self.assertTrue(plist.exists())
+            self.assertIn(str(plist), out.stdout, "install must say where the job lives")
+            spec = plistlib.loads(plist.read_bytes())
+            self.assertEqual(spec["Label"], "test.prefix.grade-weekly")
+            self.assertIn("--save", spec["ProgramArguments"])
+            self.assertEqual(spec["StartCalendarInterval"], {"Weekday": 1, "Hour": 6, "Minute": 0})
+            out = subprocess.run([sys.executable, str(SCRIPT), "--uninstall"], capture_output=True, text=True, env=env)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertFalse(plist.exists())
+            # A plain report run never installs anything.
+            subprocess.run([sys.executable, str(SCRIPT), "--support", tmp + "/s", "--repo", tmp],
+                           capture_output=True, text=True, env=env)
+            self.assertFalse(plist.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
