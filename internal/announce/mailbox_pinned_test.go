@@ -1,10 +1,51 @@
 package announce
 
 import (
+	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
 )
+
+func TestStageNamedPinnedWithReadOnlyNameRegistry(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	dir := namedFixture(t)
+	expected := bindFixture(t, "planner")
+	if err := os.MkdirAll(NamedDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, "announce_names.json.lck")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+
+	other := expected
+	other.Name = "other"
+	if _, err := SetName(other); !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("register must still require a writable lock: %v", err)
+	}
+	other = expected
+	other.PreferenceKey = "Fixture\x01tab:other"
+	other.LaneKey = other.PreferenceKey
+	if _, err := RebindName(other); !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("rebind must still require a writable lock: %v", err)
+	}
+	r := Record{ID: "pinned-read-only", Message: "fixture"}
+	if _, err := StageNamedPinned(other, r, namedNow()); err == nil {
+		t.Fatal("read-only fallback accepted a stale binding")
+	}
+	got, err := StageNamedPinned(expected, r, namedNow())
+	if err != nil || got.PreferenceKey != expected.PreferenceKey {
+		t.Fatalf("read-only registry must still allow exact staging: %+v, %v", got, err)
+	}
+}
 
 func TestStageNamedPinnedRejectsReboundRawKey(t *testing.T) {
 	namedFixture(t)
