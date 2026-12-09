@@ -187,6 +187,27 @@ private struct PaneHoverTracker: NSViewRepresentable {
     }
 }
 
+/// Where the hover button sits. It used to float at the pane's top-trailing
+/// corner and covered the chat header's right-side controls and the checks
+/// icons (owner, 2026-12-08). It now has a reserved spot on the trailing edge,
+/// vertically centered: the top band holds pane headers and the bottom band
+/// holds the composer, so neither is ever covered.
+enum PaneMaximizePlacement {
+    static let side: CGFloat = 24
+    static let margin: CGFloat = 6
+
+    /// The button's frame inside a pane of `paneSize`, in top-left coordinates.
+    static func buttonRect(in paneSize: CGSize) -> CGRect {
+        CGRect(x: paneSize.width - margin - side, y: (paneSize.height - side) / 2,
+               width: side, height: side)
+    }
+
+    /// The previous placement, kept so a test can show it overlapped a header.
+    static func legacyTopTrailingRect(in paneSize: CGSize) -> CGRect {
+        CGRect(x: paneSize.width - margin - side, y: margin, width: side, height: side)
+    }
+}
+
 /// Hover maximize / restore button for one pane. Its own @State keeps pointer
 /// movement out of DraggableSplit's body.
 struct PaneMaximizeOverlay: View {
@@ -196,7 +217,7 @@ struct PaneMaximizeOverlay: View {
 
     var body: some View {
         let isMax = layout.state.maximized == slot
-        ZStack(alignment: .topTrailing) {
+        ZStack(alignment: .trailing) {
             PaneHoverTracker { inside in
                 hovering = inside
                 if inside { layout.focused = slot }
@@ -206,13 +227,13 @@ struct PaneMaximizeOverlay: View {
                     Image(systemName: isMax ? "arrow.down.right.and.arrow.up.left"
                                             : "arrow.up.left.and.arrow.down.right")
                         .font(.system(size: 11, weight: .semibold))
-                        .padding(6)
+                        .frame(width: PaneMaximizePlacement.side, height: PaneMaximizePlacement.side)
                         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 6))
                 }
                 .buttonStyle(.plain)
                 .help(isMax ? "Restore panes" : "Maximize pane")
                 .accessibilityLabel(isMax ? "Restore panes" : "Maximize pane")
-                .padding(6)
+                .padding(PaneMaximizePlacement.margin)
             }
         }
     }
