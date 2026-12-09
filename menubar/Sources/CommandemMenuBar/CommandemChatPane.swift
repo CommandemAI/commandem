@@ -112,6 +112,8 @@ struct ChatPaneView: View {
     // optional saved-history projection is ready. No per-token observation.
     @State private var savedHistoryOwner = ChatHistoryOwnerBox()
     @State private var showingMissionChecks = false
+    /// Raw toggle: the provider's unparsed session lines instead of the formatted chat.
+    @State private var showRawStream = false
     @State private var savedHistoryPresentation: ChatHistoryPresentation? = nil
     @State private var savedActivityTarget: ChatSavedActivityTarget?
     @State private var savedActivityLiveContext: ChatSavedActivityContext?
@@ -727,11 +729,13 @@ struct ChatPaneView: View {
             browseAvailable: savedHistoryPresentation?.isAvailable == true,
             browsing: savedHistoryPresentation?.isBrowsing == true,
             hasCheckScope: chat.checkScopeID != nil,
-            checksDisabled: privacyMode.usesEphemeralRetention)
+            checksDisabled: privacyMode.usesEphemeralRetention,
+            rawShown: showRawStream)
         return Menu {
             ForEach(items, id: \.id) { item in
                 Button(item.title) {
                     if item.id == "browse" { browseSavedHistoryFromOptionalRenderer() }
+                    else if item.id == "raw" { showRawStream.toggle() }
                     else { showingMissionChecks = true }
                 }.disabled(!item.enabled)
             }
@@ -1986,7 +1990,10 @@ struct ChatPaneView: View {
                history.isAvailable || history.failure != nil {
                 ChatSavedHistoryControls(history: history, onLatest: { history.jumpLatest() })
             }
-            if (ChatListView.enabled || AppKitTranscriptView.enabled), savedHistoryPresentation?.isBrowsing == true {
+            if showRawStream {
+                ChatRawStreamPane(agent: chatAgent, sessionID: chat.sessionID,
+                                  account: agentAccount)
+            } else if (ChatListView.enabled || AppKitTranscriptView.enabled), savedHistoryPresentation?.isBrowsing == true {
                 boundedHistoryTranscript
             } else if ChatListView.enabled {
                 // THE VIRTUALIZED LIST (the VS Code shape): real
