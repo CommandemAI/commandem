@@ -65,6 +65,7 @@ func TestClaudeChatFloorSlotGitRefs(t *testing.T) {
 		for _, path := range []string{
 			filepath.Join(common, "packed-refs"),
 			filepath.Join(common, "packed-refs.lock"),
+			filepath.Join(common, "packed-refs.new"),
 			filepath.Join(common, "refs", "heads", "agent", "w-tmp.lock"),
 			filepath.Join(common, "logs", "refs", "heads", "agent", "w-tmp"),
 		} {
