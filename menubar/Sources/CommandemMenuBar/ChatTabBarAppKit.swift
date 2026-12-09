@@ -172,6 +172,39 @@ private struct ChatTabBarRepresentable: NSViewRepresentable {
 /// programmatic `makeFirstResponder`, which is how a focus reset reached it), so it never shows a ring.
 final class ChatTabBarIconButton: NSButton {
     override var acceptsFirstResponder: Bool { false }
+
+    /// Chrome-style flat control: transparent at rest, a subtle theme-aware rounded fill only while
+    /// the pointer is over it. Only a layer color changes per hover event; nothing is persisted.
+    private(set) var isHovering = false
+    private var hoverArea: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverArea { removeTrackingArea(hoverArea) }
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        hoverArea = area
+    }
+    override func mouseEntered(with event: NSEvent) { setHovering(true) }
+    override func mouseExited(with event: NSEvent) { setHovering(false) }
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyHoverFill()
+    }
+
+    func setHovering(_ hovering: Bool) {
+        isHovering = hovering
+        applyHoverFill()
+    }
+
+    private func applyHoverFill() {
+        wantsLayer = true
+        layer?.cornerCurve = .continuous
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = isHovering ? NSColor.labelColor.withAlphaComponent(0.09).cgColor : nil
+        }
+    }
 }
 
 final class ChatTabBarContainerView: NSView {
@@ -224,12 +257,11 @@ final class ChatTabBarContainerView: NSView {
         translatesAutoresizingMaskIntoConstraints = false
         overflowButton.imagePosition = .imageLeading
         overflowButton.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
-        // A visible control, not a bare glyph: the owner could not find the
-        // overflow chevron in the crowded strip (2026-11-25).
-        overflowButton.wantsLayer = true
-        overflowButton.layer?.cornerCurve = .continuous
-        applyOverflowButtonColor()
-        overflowButton.contentTintColor = .labelColor
+        // Flat like Chrome's tab-search control: no resting plate, hover fill only (owner 2026-12-09).
+        (overflowButton as? ChatTabBarIconButton)?.setHovering(false)
+        overflowButton.contentTintColor = .secondaryLabelColor
+        addButton.contentTintColor = .secondaryLabelColor
+        (addButton as? ChatTabBarIconButton)?.setHovering(false)
 
         scrollView.drawsBackground = false
         scrollView.hasHorizontalScroller = false
@@ -278,18 +310,6 @@ final class ChatTabBarContainerView: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    /// The overflow chevron's fill is a fixed CGColor; re-resolve it against this view's own
-    /// appearance, now and whenever the appearance changes.
-    private func applyOverflowButtonColor() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            overflowButton.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.10).cgColor
-        }
-    }
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyOverflowButtonColor()
-    }
 
     deinit { NotificationCenter.default.removeObserver(self) }
 
@@ -370,6 +390,7 @@ final class ChatTabBarContainerView: NSView {
             : .zero
         placeSearchChip()
         overflowButton.layer?.cornerRadius = ToolbarChromeChip.cornerRadius(style: chromeStyle, height: chipH)
+        addButton.layer?.cornerRadius = ToolbarChromeChip.cornerRadius(style: chromeStyle, height: chipH)
         scrollView.frame = NSRect(x: 0, y: 0, width: viewportWidth, height: height)
 
         guard !chips.isEmpty else {
@@ -432,6 +453,8 @@ final class ChatTabBarContainerView: NSView {
     private func updateOverflowChrome() {
         let count = hiddenChips.count
         overflowButton.title = count == 0 ? "" : (count > 999 ? "999+" : String(count))
+        // An empty title with .imageLeading leaves the glyph left of center; image-only centers it.
+        overflowButton.imagePosition = count == 0 ? .imageOnly : .imageLeading
         overflowButton.setAccessibilityLabel(count == 0 ? "Search tabs" : "Search tabs, \(count) hidden")
         placeSearchChip()
         updateFades()
