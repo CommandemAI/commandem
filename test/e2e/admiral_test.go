@@ -320,3 +320,34 @@ func TestAdmiralStaffStartIsNotAvailableYet(t *testing.T) {
 		t.Fatalf("a refused launch must write no staff state: %v", err)
 	}
 }
+
+// Roadmap 1305.12: `admiral resolve <seq> acted|dismissed` records how a wake
+// was handled and reports the measured false-positive rate.
+func TestAdmiralResolveRecordsOutcomeAndRate(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	dir := supportPath(c.home, "admiral")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "state.json"), []byte(`{"schema":1,"state":"watching","seq":3,"delivered_seq":0}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, stderr, code := c.run("admiral", "resolve", "1", "acted", "--json")
+	if code != 0 || !strings.Contains(out, `"admiral_resolve"`) || !strings.Contains(out, `"outcome": "acted"`) {
+		t.Fatalf("resolve 1 acted: code=%d out=%q err=%q", code, out, stderr)
+	}
+	out, _, code = c.run("admiral", "resolve", "2", "dismissed")
+	if code != 0 || out != "Admiral: wake 2 marked dismissed; 1 of 2 resolved wakes dismissed\n" {
+		t.Fatalf("resolve 2 dismissed: code=%d out=%q", code, out)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "wake_outcomes.jsonl")); err != nil || strings.Count(string(b), "\n") != 2 {
+		t.Fatalf("outcomes file: %q %v", b, err)
+	}
+	for _, args := range [][]string{{"admiral", "resolve", "9", "acted"}, {"admiral", "resolve", "1", "maybe"}, {"admiral", "resolve", "1"}, {"admiral", "resolve", "x", "acted"}} {
+		out, stderr, code := c.run(append(args, "--json")...)
+		if code == 0 || out != "" || !strings.HasPrefix(stderr, "commandem: ") {
+			t.Fatalf("%v must fail on stderr: code=%d out=%q err=%q", args, code, out, stderr)
+		}
+	}
+}
