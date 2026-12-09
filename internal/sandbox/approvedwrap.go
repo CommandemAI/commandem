@@ -64,7 +64,7 @@ func WorktreePointerPattern(common string) (string, error) {
 // WrapWithApprovedPatterns is WrapWithApprovedEntries plus regex denials for
 // writes (patterns are built by helpers such as WorktreePointerPattern).
 func WrapWithApprovedPatterns(name string, args, baseline, approved, files, protected, entries, patterns []string, loopbackOnly bool, privateReads ...string) (string, []string, error) {
-	return WrapWithApprovedSockets(name, args, baseline, approved, files, protected, entries, patterns, nil, loopbackOnly, privateReads...)
+	return WrapWithApprovedSockets(name, args, baseline, approved, files, protected, entries, patterns, nil, nil, loopbackOnly, privateReads...)
 }
 
 // WrapWithApprovedSockets is WrapWithApprovedPatterns plus exact unix socket
@@ -72,7 +72,9 @@ func WrapWithApprovedPatterns(name string, args, baseline, approved, files, prot
 // chat's own approval gate: without it the PreToolUse hook cannot reach the
 // gate and every tool call is denied). Only those literal paths are opened;
 // other unix sockets (ssh-agent, docker) stay refused.
-func WrapWithApprovedSockets(name string, args, baseline, approved, files, protected, entries, patterns, sockets []string, loopbackOnly bool, privateReads ...string) (string, []string, error) {
+// allows are regex write allows (Claude's /tmp/claude-* cwd files); they are
+// rendered before the protected denials so those still win.
+func WrapWithApprovedSockets(name string, args, baseline, approved, files, protected, entries, patterns, sockets, allows []string, loopbackOnly bool, privateReads ...string) (string, []string, error) {
 	if !Available() {
 		return "", nil, errors.New("requested sandbox is unavailable; refusing to start without confinement")
 	}
@@ -99,6 +101,12 @@ func WrapWithApprovedSockets(name string, args, baseline, approved, files, prote
 			return "", nil, errors.New("approved writable file must be regular or absent")
 		}
 		fmt.Fprintf(&profile, `(allow file-write* (literal %q))`, file)
+	}
+	for _, allow := range allows {
+		if !strings.HasPrefix(allow, "^/") || strings.ContainsAny(allow, "\"") {
+			return "", nil, errors.New("allowed write pattern must be anchored and quote-free")
+		}
+		profile.WriteString(`(allow file-write* (regex #"` + allow + `"))`)
 	}
 	confined := augmentProfileWithProtectedPaths(profile.String(), protected)
 	var entryRules strings.Builder

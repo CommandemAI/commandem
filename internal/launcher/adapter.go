@@ -15,17 +15,18 @@ import (
 // Floor is the engine-neutral confinement computed once per spawn. Adapters
 // read it; they never widen it.
 type Floor struct {
-	Mode        string   // plan|ask|auto|custom-auto|yolo
-	Roots       []string // canonical writable subpaths
-	Files       []string // exact writable files
-	Protected   []string // write-denied paths
-	Entries     []string // immutable directory entries (.git etc.)
-	Patterns    []string // regex write denies
-	ReadDenials []string // read-denied private paths
-	Network     NetworkPin
-	Lifted      bool // owner lifted the floor (global policy mode = off)
-	Setting     SandboxSetting
-	Temp        string // per-chat scratch dir, TMPDIR points here
+	Mode          string   // plan|ask|auto|custom-auto|yolo
+	Roots         []string // canonical writable subpaths
+	Files         []string // exact writable files
+	Protected     []string // write-denied paths
+	Entries       []string // immutable directory entries (.git etc.)
+	Patterns      []string // regex write denies
+	AllowPatterns []string // regex write allows (claude cwd files in /tmp)
+	ReadDenials   []string // read-denied private paths
+	Network       NetworkPin
+	Lifted        bool // owner lifted the floor (global policy mode = off)
+	Setting       SandboxSetting
+	Temp          string // per-chat scratch dir, TMPDIR points here
 }
 
 // NetworkPin is the per-chat network posture pinned at spawn.

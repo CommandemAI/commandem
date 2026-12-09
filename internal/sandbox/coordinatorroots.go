@@ -1,0 +1,98 @@
+package sandbox
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+// personalDirs are home subdirectories no widened root may contain or sit in.
+var personalDirs = []string{".ssh", ".gnupg", ".aws", ".config/gh", ".netrc", "Library/Keychains", "Documents", "Desktop", "Downloads"}
+
+// CoordinatorLaneRoots returns the extra writable roots and regex write
+// allows a coordinator lane needs (Mission m-f3cedb8a): the lane worktrees,
+// the repository's git common dir, the SwiftPM and Go caches, and Claude
+// Code's /tmp/claude-* cwd files. Every path is resolved through
+// EvalSymlinks. A root that is, contains, or sits inside a personal directory
+// (~/.ssh and the like) or the home itself is refused.
+func CoordinatorLaneRoots(home, gitCommon string) (roots, allows []string, err error) {
+	home, err = filepath.EvalSymlinks(home)
+	if err != nil {
+		return nil, nil, fmt.Errorf("resolve home: %w", err)
+	}
+	var personal []string
+	for _, d := range personalDirs {
+		p := filepath.Join(home, d)
+		if rp, err := filepath.EvalSymlinks(p); err == nil {
+			p = rp
+		}
+		personal = append(personal, p)
+	}
+	within := func(root, path string) bool {
+		return path == root || strings.HasPrefix(path, root+string(filepath.Separator))
+	}
+	add := func(path string, create bool) error {
+		if path == "" {
+			return nil
+		}
+		if create {
+			if err := os.MkdirAll(path, 0o700); err != nil {
+				return err
+			}
+		}
+		rp, err := filepath.EvalSymlinks(path)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if within(rp, home) {
+			return fmt.Errorf("coordinator root %s contains the home directory", rp)
+		}
+		for _, p := range personal {
+			if within(p, rp) || within(rp, p) {
+				return fmt.Errorf("coordinator root %s overlaps personal path %s", rp, p)
+			}
+		}
+		for _, r := range roots {
+			if r == rp {
+				return nil
+			}
+		}
+		roots = append(roots, rp)
+		return nil
+	}
+	goCache := os.Getenv("GOCACHE")
+	if goCache == "" {
+		goCache = filepath.Join(home, "Library", "Caches", "go-build")
+	}
+	goMod := os.Getenv("GOMODCACHE")
+	if goMod == "" {
+		goMod = filepath.Join(home, "go", "pkg", "mod")
+	}
+	for _, c := range []struct {
+		path   string
+		create bool
+	}{
+		{filepath.Join(home, "Code", "worktrees"), false},
+		{gitCommon, false},
+		{filepath.Join(home, "Library", "org.swift.swiftpm"), true},
+		{filepath.Join(home, "Library", "Caches", "org.swift.swiftpm"), true},
+		{goCache, true},
+		{goMod, true},
+	} {
+		if err := add(c.path, c.create); err != nil {
+			return nil, nil, err
+		}
+	}
+	tmp, err := filepath.EvalSymlinks("/tmp")
+	if err != nil {
+		return nil, nil, fmt.Errorf("resolve /tmp: %w", err)
+	}
+	allows = append(allows, "^"+regexp.QuoteMeta(tmp)+"/claude-")
+	return roots, allows, nil
+}
