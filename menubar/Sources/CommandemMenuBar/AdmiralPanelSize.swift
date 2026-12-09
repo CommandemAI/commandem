@@ -137,6 +137,8 @@ struct AdmiralSizeControl: View {
     let setSize: (AdmiralPanelSize) -> Void
     var side: AdmiralPanelSide = .right
     var setSide: (AdmiralPanelSide) -> Void = { _ in }
+    /// Pop out into its own window (nil hides the button and the menu item).
+    var popOut: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 2) {
@@ -154,6 +156,10 @@ struct AdmiralSizeControl: View {
                     Button { setSide(d) } label: { menuCheck(d.title, selected: d == side) }
                     .accessibilityIdentifier("admiral.panel.side.\(d.rawValue)")
                 }
+                if let popOut {
+                    Divider()
+                    Button("Pop out", action: popOut).accessibilityIdentifier("admiral.panel.popout.menu")
+                }
             } label: { Image(systemName: side.systemImage) }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 .foregroundStyle(.secondary)
@@ -161,6 +167,7 @@ struct AdmiralSizeControl: View {
                 .accessibilityIdentifier("admiral.panel.side")
                 .probeLayoutFrame("admiral.panel.side")
                 .help("Dock side: \(side.title). Choose left or right")
+            if let popOut { PopOutButton(kind: .admiral, action: popOut) }
         }
         .accessibilityIdentifier("admiral.panel.size")
     }
