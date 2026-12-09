@@ -1335,6 +1335,8 @@ func (c *classifier) gateGlob(ref pathRef) {
 	}
 }
 
+var statusParamReplacer = strings.NewReplacer("$?", "", "$#", "", "$$", "", "$!", "")
+
 // personalWrite flags a truncating or overwriting write onto a file in the
 // owner's own work outside the workspace (> file, : > file, truncate, cp
 // /dev/null file).
@@ -1346,6 +1348,9 @@ func (c *classifier) personalWrite(ref pathRef) {
 	// Limit the exemption to simple literal commands until a parser can
 	// certify those operations. A quoted heredoc body is not a path operand.
 	command, _ := splitHeredocs(c.q.Command)
+	// $? $# $$ $! name no path, so the common `echo exit=$?` after a build
+	// does not withdraw the exemption; any other expansion still does.
+	command = statusParamReplacer.Replace(command)
 	if !strings.ContainsAny(command, "$`") && !strings.Contains(command, "..") &&
 		!ref.partial && !ref.contents && ref.writeOperand != "" &&
 		workbench.OwnWorkbenchWriteOK(c.q.SupportDir, c.m.home, c.q.ProjectRoot, ref.writeOperand) {

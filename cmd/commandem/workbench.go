@@ -292,6 +292,9 @@ func workbenchLand(base *registry.ProjectConfig, agent string, push, rm bool, re
 		return 1
 	}
 	squadronCoordinatorBeat() // the coordinator landing is alive; best-effort, silent
+	if benches, lerr := workbench.ListFor(base.WorkingDir, base.Name); lerr == nil {
+		backfillOwnWorkbenches(base.WorkingDir, benches)
+	}
 	var remove func(*workbench.State) error
 	if rm {
 		remove = func(fresh *workbench.State) error {
@@ -532,4 +535,13 @@ func workbenchState(repo, agent string) (*workbench.State, int) {
 		return nil, 1
 	}
 	return b, 0
+}
+
+// backfillOwnWorkbenches records write-policy provenance for pool slots made
+// before provenance existed. Best-effort and silent: a slot that cannot be
+// verified simply keeps asking.
+func backfillOwnWorkbenches(repo string, benches []workbench.State) {
+	if home, err := os.UserHomeDir(); err == nil {
+		workbench.BackfillOwnWorkbenches(support.Dir(), home, repo, benches)
+	}
 }

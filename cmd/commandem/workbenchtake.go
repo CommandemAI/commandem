@@ -184,6 +184,7 @@ func workbenchTakeWithInventory(base *registry.ProjectConfig, prov string, store
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
+	backfillOwnWorkbenches(repo, benches)
 	byAgent := map[string]workbench.State{}
 	for _, b := range benches {
 		byAgent[b.Agent] = b
