@@ -445,6 +445,10 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
             if win.titlebarAccessoryViewControllers.contains(where: { $0.identifier == commandemTitlebarBarID }) { return }
             window = win
             win.titleVisibility = .hidden
+            // The native title-bar backing is a separate neutral fill that
+            // showed beside the sidebar's tinted header as a color step;
+            // TitlebarBandFill paints the detail half of the band instead.
+            win.titlebarAppearsTransparent = true
 
             // The starting height matters less than it looks -- layout() runs
             // synchronously below and re-asserts the real, content-driven

@@ -9317,6 +9317,30 @@ enum Snapshot {
         }
         ThemeStore.verificationOverride = priorRowTheme
 
+        // Continuous top band: the sidebar header and the detail column's band
+        // share one fill, with a single hairline under the band (owner report
+        // 2026-12-09: a gray step and corner notch at the join).
+        let priorBandTheme = ThemeStore.verificationOverride
+        for (suffix, dark) in [("midnight", true), ("light", false)] {
+            ThemeStore.verificationOverride = toolbarFixtureThemeForBar(dark: dark)
+            let name = "57g-titlebar-band-\(suffix)"
+            trace(name)
+            shot(name, into: dir, size: CGSize(width: 520, height: 120)) {
+                HStack(spacing: 0) {
+                    Color.clear.frame(width: 180)
+                        .themedSurface(.sidebar, fallback: .bar)
+                    Text("Pathem").font(.headline).padding(.top, 52)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .padding(.leading, 14)
+                        .themedSurface(.base, fallback: Color.clear)
+                        .overlay(alignment: .top) { TitlebarBandFill(heightOverride: 38) }
+                }
+                .themedForeground()
+                .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+        ThemeStore.verificationOverride = priorBandTheme
+
         // Busy composer actions: Send beside Stop, with and without a draft.
         let priorBusyTheme = ThemeStore.verificationOverride
         for (suffix, dark) in [("midnight", true), ("light", false)] {

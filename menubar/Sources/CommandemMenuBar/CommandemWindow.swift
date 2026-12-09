@@ -4182,6 +4182,7 @@ struct CommandemWindowView: View {
             // sidebar stays visible.
             admiralDetail
                 .themedSurface(.base, fallback: Color.clear)
+                .overlay(alignment: .top) { TitlebarBandFill() }
                 // The live-value feed for the pane boxes (PaneLiveValue.swift),
                 // gated on the DISPLAY-FIELD delta: the box is written exactly
                 // when the old volatile key would have REMOUNTED the pane --
