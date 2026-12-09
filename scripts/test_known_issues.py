@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 import unittest
 
@@ -106,6 +107,85 @@ class KnownIssuesTest(unittest.TestCase):
         for name, fn in cases.items():
             with self.subTest(name):
                 self.assertTrue(mutate(fn), f"checker missed: {name}")
+
+
+
+def source_claim_problems(ref36, symptom36, drops_provider_text, ref37, status37, recheck_on_main, cited_on_main):
+    """False sentences about KI-036 and KI-037, checked against what the source does."""
+    out = []
+    if drops_provider_text and "keeps the provider's message" in ref36:
+        out.append("KI-036 says the provider message is kept, but grokRequestError replaces it")
+    if drops_provider_text and "does not recognize these as limits" in symptom36:
+        out.append("KI-036 says limits are not recognized, but grokRequestError classifies them")
+    if recheck_on_main and ("not yet on main" in ref37 or "not landed" in ref37):
+        out.append("KI-037 says the recheck wording is not on main, but the presentation source has it")
+    if recheck_on_main and not str(status37).startswith("fixed"):
+        out.append("KI-037 status is not fixed, but the recheck wording is on main")
+    if recheck_on_main and not cited_on_main:
+        out.append("KI-037 cites no commit that is on main")
+    return out
+
+
+def _repo_root():
+    return Path(__file__).resolve().parents[1]
+
+
+def _ancestor(root, sha):
+    found = subprocess.run(
+        ["git", "-C", str(root), "merge-base", "--is-ancestor", sha, "HEAD"],
+        capture_output=True,
+    )
+    return found.returncode == 0
+
+
+class SourceClaimTest(unittest.TestCase):
+    def test_fix_claims_match_source(self):
+        root = _repo_root()
+        data = json.loads((root / "docs" / "known-issues.json").read_text(encoding="utf-8"))
+        by_id = {entry["id"]: entry for entry in data["entries"]}
+        grok = (root / "internal" / "agents" / "grokacp.go").read_text(encoding="utf-8")
+        drops = 'quota.Detail = "Grok Build usage limit reached' in grok
+        presentation = (root / "menubar" / "Sources" / "CommandemMenuBar" / "ChatUsageLimitPresentation.swift").read_text(encoding="utf-8")
+        recheck = "never worded as a reset" in presentation and "Checking again at" in presentation
+        ref37 = by_id["KI-037"]["fix_ref"]
+        cited = [sha for sha in re.findall(r"\b[0-9a-f]{7,40}\b", ref37) if _ancestor(root, sha)]
+        got = source_claim_problems(
+            by_id["KI-036"]["fix_ref"],
+            by_id["KI-036"]["symptom"],
+            drops,
+            ref37,
+            by_id["KI-037"]["status"],
+            recheck,
+            bool(cited),
+        )
+        self.assertEqual(got, [])
+
+    def test_claim_checker_rejects_the_false_sentences(self):
+        # A gate that only accepts the current file proves nothing: the same
+        # function must still fire when the false sentences are put back.
+        false = source_claim_problems(
+            "the adapter keeps the provider's message",
+            "Commandem does not recognize these as limits",
+            True,
+            "8c4a5a1f9 is not yet on main",
+            "fix in progress",
+            True,
+            False,
+        )
+        self.assertIn("KI-036 says the provider message is kept, but grokRequestError replaces it", false)
+        self.assertIn("KI-036 says limits are not recognized, but grokRequestError classifies them", false)
+        self.assertIn("KI-037 says the recheck wording is not on main, but the presentation source has it", false)
+        self.assertIn("KI-037 status is not fixed, but the recheck wording is on main", false)
+        self.assertIn("KI-037 cites no commit that is on main", false)
+        self.assertEqual(source_claim_problems(
+            "the provider's own message is replaced, not kept",
+            "Commandem recognizes the shape and shows a generic limit line",
+            True,
+            "25d0584f6 on main",
+            "fixed in 1.0.0-beta.1",
+            True,
+            True,
+        ), [])
 
 
 if __name__ == "__main__":

@@ -55,8 +55,8 @@ Generated from `docs/known-issues.json` (40 entries, as of 2026-12-09). A **know
 
 #### agents/grok
 
-- **KI-036: Grok usage-limit and sign-in errors read as generic failures** (medium severity; macOS; status: fix in progress; fix: Landed on main in 0b840f0d74: the adapter keeps the provider's message and recognizes limit and sign-in errors. Not yet confirmed on a live Grok account; inclusion in the 1.0.0-beta.1 build unverified.; since 2026-12-01; reported, not reproduced)
-  - Symptom: When Grok hits a usage limit or needs a new sign-in, the chat shows a generic failure instead of a limit or sign-in message. Commandem does not recognize these as limits, so it does not hold the chat or offer resume or account actions.
+- **KI-036: Grok usage-limit and sign-in errors read as generic failures** (medium severity; macOS; status: fix in progress; fix: Landed on main in 0b840f0d74: limit and sign-in errors are classified. The chat shows a generic limit or sign-in line, and the provider's own message is replaced, not kept. Not yet confirmed on a live Grok account; inclusion in the 1.0.0-beta.1 build was not re-checked.; since 2026-12-01; reported, not reproduced)
+  - Symptom: When Grok hits a usage limit or needs a new sign-in, Commandem recognizes the shape and shows a generic limit or sign-in line. The provider's own wording is replaced, and a live account has not confirmed that the chat is held or that resume is offered.
   - Workaround: Read the error text in the chat. If it mentions a limit, wait for the reset. If it mentions sign-in, run `grok` in a terminal and sign in again, then resend.
 
 #### agents/local
