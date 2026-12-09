@@ -365,8 +365,8 @@ extension Snapshot {
         return (messages, thinking)
     }
 
-    /// Three thinking groups in one chat, to check the timeline line against its dots: one step (a dot and
-    /// no line), three steps (a line from the first dot to the last), and a last step that wraps to several
+    /// Three thinking groups in one chat, to check the timeline line against its dots: one step (plain text,
+    /// no dot, no line), three steps (a line from the first dot to the last), and a last step that wraps to several
     /// lines (the line still stops at that step's dot, not at the bottom of its text).
     @MainActor static func timelineStepCountsFixture() -> [CommandemChat.ChatMessage] {
         let t0 = Date().addingTimeInterval(-10 * 60)
