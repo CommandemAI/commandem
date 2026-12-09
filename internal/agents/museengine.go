@@ -26,6 +26,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/childenv"
@@ -602,6 +603,14 @@ func initializeMuseSession(ctx context.Context, peer *musePeer, opts ChatOpts, r
 	}
 	peer.sid = sid
 	emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: sid})
+	if wantMode == museModePrompt && museAskDisclosed(opts.WorkingDir, sid) {
+		// KI-035: under promptUnmatched Muse settles a write its own rules
+		// match without sending approval/requested, so Commandem cannot card
+		// it. No stricter verified mode exists (onRequest asks less; the
+		// design doc lists the modes' behavior as unverified), so say it at
+		// spawn and report each such write after it runs.
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: museAskWriteNotice})
+	}
 	if replay && resume != "" {
 		if opened.History.Mode == "inline" {
 			emitMuseHistory(opened.History.Items, emit)
@@ -1184,10 +1193,14 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 					failed := it.Status != "completed"
 					// A provider can complete a mutation without sending an approval
 					// event. Disclose the gap without claiming it can be undone.
-					if !failed && (it.Tool == "write_file" || it.Tool == "shell") &&
+					if !failed && (it.Tool == "" || !museReadOnlyTools[it.Tool]) &&
 						!approvalItems[it.ItemID] && !approvalCalls[it.CallID] {
+						name := it.Tool
+						if name == "" {
+							name = "an unnamed tool"
+						}
 						emit(ChatEvent{Event: "notice", Ts: nowRFC(), ToolID: it.ItemID,
-							Text: "Muse ran " + it.Tool + " without asking Commandem"})
+							Text: "Muse ran " + name + " without asking Commandem"})
 					}
 					text := it.VisibleOutput
 					if text == "" && failed {
@@ -1358,4 +1371,19 @@ func loadMuseChatHistory(ctx context.Context, opts ChatOpts, resume string, emit
 		opts.musePeerOwner.peer = peer
 	}
 	return sid, nil
+}
+
+const museAskWriteNotice = "Meta Muse can approve file writes inside the project by its own rules in Ask mode, with no approval card. Commandem reports each completed tool call Muse runs without asking it."
+
+// museReadOnlyTools are the Muse tools known not to change anything. Every
+// other completed toolCall item that never reached Commandem's gate is
+// reported, including one with no tool name (fail closed: an unknown or
+// missing name counts as a possible write, KI-035).
+var museReadOnlyTools = map[string]bool{"read_file": true}
+
+var museAskDisclosedSessions sync.Map
+
+func museAskDisclosed(dir, sid string) bool {
+	_, seen := museAskDisclosedSessions.LoadOrStore(dir+"\x00"+sid, true)
+	return !seen
 }
