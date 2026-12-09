@@ -24,6 +24,19 @@ type squadronWorkbenchFixture struct {
 
 func newSquadronWorkbenchFixture(t *testing.T) squadronWorkbenchFixture {
 	t.Helper()
+	return newSquadronWorkbenchFixtureObserved(t, true)
+}
+
+// newSquadronWorkbenchFixtureUnobserved builds the same lease fixture when
+// this process cannot read its own start time. READY owner matching uses the
+// parent session, so those cases do not need ps. Pid-matching cases still skip.
+func newSquadronWorkbenchFixtureUnobserved(t *testing.T) squadronWorkbenchFixture {
+	t.Helper()
+	return newSquadronWorkbenchFixtureObserved(t, false)
+}
+
+func newSquadronWorkbenchFixtureObserved(t *testing.T, requireIdentity bool) squadronWorkbenchFixture {
+	t.Helper()
 	f, wt := newWorkbenchListFixture(t)
 	// The child CLI already receives f.state, but this test process writes
 	// lease fixtures through store.WriteAtomic too. Its state-sync lookup
@@ -31,7 +44,7 @@ func newSquadronWorkbenchFixture(t *testing.T) squadronWorkbenchFixture {
 	t.Setenv("COMMANDEM_SUPPORT_DIR", f.state)
 	pid := os.Getpid()
 	birth := workbench.ProcessStart(pid)
-	if birth == "" {
+	if birth == "" && requireIdentity {
 		t.Skip("cannot observe test process identity")
 	}
 	out, stderr, code := f.run(t, "", nil, "squadron", "new", "lease-fixture", "--title", "Workspace lease qualification")
@@ -53,7 +66,9 @@ func newSquadronWorkbenchFixture(t *testing.T) squadronWorkbenchFixture {
 		lease: lease, pid: pid, birth: birth,
 	}
 	s.writeLease(t, lease)
-	f.ledger(t, map[string]any{"session_id": "parent-fixture", "pid": pid, "lstart": birth, "state": "busy"})
+	if birth != "" {
+		f.ledger(t, map[string]any{"session_id": "parent-fixture", "pid": pid, "lstart": birth, "state": "busy"})
+	}
 	return s
 }
 
