@@ -250,7 +250,7 @@ func showAnnounceLanes(jsonOut bool) int {
 	if bindings, nameErr := announce.ListNames(); nameErr == nil {
 		for i := range open.Tabs {
 			for _, binding := range bindings {
-				if binding.AliasFor == "" && binding.Project == open.Tabs[i].Project && binding.PreferenceKey == open.Tabs[i].PreferenceKey {
+				if binding.AliasFor == "" && binding.Project == open.Tabs[i].Project && announce.SameLaneKey(binding.PreferenceKey, open.Tabs[i].PreferenceKey) {
 					open.Tabs[i].Names = append(open.Tabs[i].Names, binding.Name)
 				}
 			}

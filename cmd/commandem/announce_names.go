@@ -322,12 +322,13 @@ func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject, 
 	// This is an immediate send. Prove the durable lane still has one
 	// live receiver after confirmation; the queue keeps only the exact
 	// tab identity so an address reused after staging cannot claim it.
-	lane, live := laneid.ResolveLiveLaneKey(binding.LaneKey)
+	resolved := laneid.ResolveLiveLaneKeyDetailed(binding.LaneKey)
+	lane, live := resolved.Lane, resolved.OK
 	if !live {
-		fmt.Fprintf(os.Stderr, "commandem: @%s lane key %q is offline or ambiguous; no note was stored.\n", name, binding.LaneKey)
+		fmt.Fprintln(os.Stderr, announceLaneKeyFailure(name, binding.LaneKey, resolved, announceOpenTabsForFailure()))
 		return 1
 	}
-	if lane.Project == nil || *lane.Project != binding.Project || lane.PreferenceKey == nil || *lane.PreferenceKey != binding.PreferenceKey {
+	if lane.Project == nil || *lane.Project != binding.Project || lane.PreferenceKey == nil || !announce.SameLaneKey(*lane.PreferenceKey, binding.PreferenceKey) {
 		fmt.Fprintf(os.Stderr, "commandem: @%s lane key %q does not match its registered project and tab; no note was stored.\n", name, binding.LaneKey)
 		return 1
 	}
@@ -374,7 +375,7 @@ func attachAnnounceLaneNames(snapshot *chatlanes.Snapshot) string {
 			continue
 		}
 		for _, binding := range bindings {
-			if binding.Project == *lane.Project && binding.PreferenceKey == *lane.PreferenceKey {
+			if binding.Project == *lane.Project && announce.SameLaneKey(binding.PreferenceKey, *lane.PreferenceKey) {
 				lane.Names = append(lane.Names, binding.Name)
 				if binding.AliasFor == "" && (lane.LaneName == "" || binding.Name < lane.LaneName) {
 					lane.LaneName = binding.Name

@@ -227,7 +227,7 @@ func admiralChatSession() string {
 	}
 	for _, l := range ledger.Lanes {
 		if l.Project != nil && l.PreferenceKey != nil && l.SessionID != nil &&
-			*l.Project == b.Project && *l.PreferenceKey == b.PreferenceKey {
+			*l.Project == b.Project && announce.SameLaneKey(*l.PreferenceKey, b.PreferenceKey) {
 			return *l.SessionID
 		}
 	}

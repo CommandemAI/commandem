@@ -37,7 +37,7 @@ func announceWaitingTabs(receipts []announce.Receipt, bindings []announce.NameBi
 				if open.SourceStatus != chatlanes.SourceAvailable {
 					break
 				}
-				if tab.Project == binding.Project && tab.PreferenceKey == binding.PreferenceKey && tab.State == chatlanes.OpenTabStateNotStarted {
+				if tab.Project == binding.Project && announce.SameLaneKey(tab.PreferenceKey, binding.PreferenceKey) && tab.State == chatlanes.OpenTabStateNotStarted {
 					row.State = "waiting-for-tab-start"
 					row.Detail = "Last reported open, chat not started. Waiting for this tab to start; privacy and startup gates still apply."
 					row.ObservedAt = tab.ObservedAt
