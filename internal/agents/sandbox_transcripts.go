@@ -57,8 +57,13 @@ func sandboxTranscriptDir(workingDir string) (string, error) {
 // dir wholesale). claude encodes the cwd string it was given, which may be
 // the unresolved path, so both the absolute and the symlink-resolved
 // encodings are pre-created and allowed; the uid dir itself stays denied.
+// claudeScratchTmp is the base Claude Code writes task output under
+// (<base>/claude-<uid>/<encoded cwd>/...), whatever TMPDIR says. Tests
+// replace it with a temporary stand-in.
+var claudeScratchTmp = "/tmp"
+
 func sandboxClaudeScratchDirs(workingDir string) ([]string, error) {
-	tmp := "/tmp"
+	tmp := claudeScratchTmp
 	if rp, err := filepath.EvalSymlinks(tmp); err == nil {
 		tmp = rp
 	}
