@@ -236,6 +236,20 @@ final class CommandemAccountModelTests: XCTestCase {
         XCTAssertNotNil(m.problem)
     }
 
+    func testDeleteDoesNothingWithoutConfirmation() async {
+        returnsCode()
+        grants()
+        let m = model()
+        await m.signIn(with: .google)
+        let identity = CommandemAccountIdentity(id: "acct1", email: "owner@example.org")
+        remote.requests = []
+        remote.answer = { _ in (Data(), 204) }
+        await m.deleteAccount()
+        XCTAssertEqual(m.state, .signedIn(identity))
+        XCTAssertEqual(store.token, "session-token")
+        XCTAssertTrue(remote.requests.isEmpty, "no delete request without the owner's confirmation")
+    }
+
     func testDeleteOnlySignsOutWhenTheServiceConfirms() async {
         returnsCode()
         grants()
@@ -248,7 +262,7 @@ final class CommandemAccountModelTests: XCTestCase {
                 if status == 0 { throw URLError(.timedOut) }
                 return (Data(), status)
             }
-            await m.deleteAccount()
+            await m.deleteAccount(confirmed: true)
             XCTAssertEqual(m.state, .signedIn(identity), "status \(status)")
             XCTAssertEqual(store.token, "session-token", "status \(status)")
             XCTAssertEqual(m.problem?.contains("only Owner"), status == 409, "status \(status)")
@@ -256,7 +270,7 @@ final class CommandemAccountModelTests: XCTestCase {
 
         remote.requests = []
         remote.answer = { _ in (Data(), 204) }
-        await m.deleteAccount()
+        await m.deleteAccount(confirmed: true)
         XCTAssertEqual(m.state, .signedOut)
         XCTAssertNil(store.token)
         XCTAssertNil(m.problem)
@@ -316,7 +330,7 @@ final class CommandemAccountModelTests: XCTestCase {
         let m = model()
         await m.signIn(with: .google)
         remote.answer = { _ in (Data(), 204) }
-        await m.deleteAccount()
+        await m.deleteAccount(confirmed: true)
         XCTAssertEqual(m.state, .signedOut)
         let text = axText(of: CommandemAccountSection(model: m))
         XCTAssertTrue(text.contains("Optional. One identity"),
@@ -336,12 +350,12 @@ final class CommandemAccountModelTests: XCTestCase {
         XCTAssertNil(m.confirmation)
 
         remote.answer = { _ in (Data(), 500) }
-        await m.deleteAccount()
+        await m.deleteAccount(confirmed: true)
         XCTAssertNil(m.confirmation, "a failed delete confirms nothing")
         XCTAssertEqual(m.problem, "The account was not deleted. Try again.")
 
         remote.answer = { _ in (Data(), 204) }
-        await m.deleteAccount()
+        await m.deleteAccount(confirmed: true)
         XCTAssertEqual(m.state, .signedOut)
         XCTAssertNil(m.problem)
         XCTAssertEqual(m.confirmation, "Your Commandem account is deleted. Its sign-in links no longer work.")
@@ -387,7 +401,7 @@ final class CommandemAccountModelTests: XCTestCase {
 
         // Signing out, deleting and a fresh sign-in against the wrong origin send nothing either.
         await elsewhere.signOut()
-        await elsewhere.deleteAccount()
+        await elsewhere.deleteAccount(confirmed: true)
         XCTAssertTrue(remote.requests.isEmpty)
 
         // A session saved with no origin (an older build) is never trusted.

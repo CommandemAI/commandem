@@ -74,8 +74,8 @@ struct CommandemAccountSection: View {
                 Button("Sign out") { Task { await model.signOut() } }
                 Button("Delete account…", role: .destructive) { confirmDelete = true }
             }
-            .confirmationDialog("Delete your Commandem account?", isPresented: $confirmDelete) {
-                Button("Delete account", role: .destructive) { Task { await model.deleteAccount() } }
+            .confirmationDialog("Delete the Commandem account \(identity.email)?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Delete \(identity.email)", role: .destructive) { Task { await model.deleteAccount(confirmed: true) } }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("This removes the account, its verified email and its sign-in links at once. It cannot be undone. Nothing on this Mac is deleted.")
