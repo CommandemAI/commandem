@@ -29,6 +29,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/wiretime"
 )
 
@@ -375,6 +376,21 @@ func BuildArchive(opt ArchiveOptions) ArchiveReport {
 			par = 8
 		}
 	}
+	// A cold scan parses gigabytes. Concurrent scans of one store (three cold
+	// runs measured 37.5s against 16.7s for one) would each parse everything,
+	// so serialize the load phase across processes on a lock in the cache
+	// dir: a waiter then finds the sidecars written and takes cache hits.
+	releaseScan := func() {}
+	if !opt.CacheOnly && cacheDir != "" {
+		lockPath := filepath.Join(cacheDir, "scan")
+		// Create the lock file private first: the cache dir holds only 0600 files.
+		if f, err := os.OpenFile(lockPath+".lck", os.O_CREATE|os.O_RDWR, 0o600); err == nil {
+			_ = f.Close()
+		}
+		if release, err := store.Lock(lockPath); err == nil {
+			releaseScan = release
+		}
+	}
 	var g errgroup.Group
 	g.SetLimit(par)
 	for i := range refs {
@@ -410,6 +426,7 @@ func BuildArchive(opt ArchiveOptions) ArchiveReport {
 		})
 	}
 	_ = g.Wait()
+	releaseScan()
 
 	rep.Cache = ArchiveCacheInfo{CacheOnly: opt.CacheOnly, FilesTotal: len(refs)}
 	for _, l := range loaded {
