@@ -214,6 +214,7 @@ commandem sessions <pat> --agent grok --view --session ID [--json] # read a save
 commandem sessions <pat> --agent copilot --view --session ID [--json] # read a saved Copilot session from Copilot's own local files (never starts Copilot); chat shows it before ready
 commandem sessions --forget-copy --agent grok|copilot|muse|acp:<name> (--session ID | --all) [--yes] [--json] # delete the Commandem-kept chat copy (not project-scoped, no pattern; prompts unless --yes; the agent's own history is untouched; refused in an unattended run)
 commandem announce --lanes --json # read the persisted chat lane ledger snapshot
+commandem lane ls|start|resume|fresh|stop <project> [<tab>] # Admiral lane control: stage a background tab action for the app, with a receipt (owner or Admiral only; --json key lane)
 commandem announce --history --archived # also list archived (never deleted) note records, content-free
 commandem announce --receipt <id> --json # inspect one retained note by its correlation ID
 commandem announce --ack <id> --evidence "<output>" # receiver marks a note acted on; refused without quoted evidence
