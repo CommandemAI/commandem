@@ -232,7 +232,7 @@ struct MessagingHistoryPane: View {
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     if let url = MessagingHistory.sourceURL(e) {
-                        Button("Reveal source file") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                        Button("Reveal source file") { FileReveal.reveal(url) }
                             .disabled(!FileManager.default.fileExists(atPath: url.path))
                     }
                     Spacer(); Button("Close") { selected = nil }.keyboardShortcut(.cancelAction)
