@@ -5,6 +5,22 @@ import SwiftUI
 // COMMANDEM_SNAPSHOT_ONLY=admiral renders just these.
 
 enum AdmiralSnapshotCatalog {
+    /// Open squadrons for the Admiral strip snapshot (Mission m-d7edd14b).
+    static var stripSquadrons: [SquadronJSON] {
+        func make(_ id: String, _ title: String, _ specs: [(String, String, Bool)]) -> SquadronJSON? {
+            let members = specs.map { BridgeFixtures.squadronMember(id: $0.0, task: "Fixture work", status: $0.1) }
+            return BridgeFixtures.squadron(id: id, title: title, mission: nil, coordinator: specs[0].0,
+                                           members: members, summary: #"{"members":\#(specs.count)}"#)
+        }
+        var out: [SquadronJSON] = []
+        if var a = make("sq-5b7afddb", "Squadron filters and Admiral strip",
+                        [("lane-1", "running", false), ("lane-2", "waiting_owner", true), ("lane-3", "blocked", true), ("lane-4", "done", false)]) {
+            for i in a.members.indices { a.members[i].needs_owner = i == 1 || i == 2 }
+            out.append(a)
+        }
+        if let b = make("sq-a6c541c1", "Beta docs sweep", [("docs-1", "running", false), ("docs-2", "running", false)]) { out.append(b) }
+        return out
+    }
     static let widths = [980, 520]
     /// Window widths for the three panel sizes.
     static let sizeWidths = [980, 1440]
@@ -147,11 +163,16 @@ extension Snapshot {
                         ("watching", .loaded(AdmiralSnapshotCatalog.fixture)),
                         ("unavailable", .unavailable("commandem: unknown command \"admiral\"")),
                     ]
-                    shot("admiral-tab-header-\(w)-\(scheme)", into: dir, size: CGSize(width: CGFloat(w), height: 210)) {
+                    shot("admiral-tab-header-\(w)-\(scheme)", into: dir, size: CGSize(width: CGFloat(w), height: 290)) {
                         VStack(spacing: 0) {
                             AdmiralTabHeader(store: AdmiralStatusStore.fixture(.loaded(AdmiralSnapshotCatalog.fixture)),
                                              deliverer: AdmiralWakeDeliverer.fixture(on: true, undelivered: nil),
                                              commandemPath: nil, deliver: { _ in })
+                            Divider()
+                            AdmiralTabHeader(store: AdmiralStatusStore.fixture(.loaded(AdmiralSnapshotCatalog.fixture)),
+                                             deliverer: AdmiralWakeDeliverer.fixture(on: true, undelivered: nil),
+                                             commandemPath: nil, deliver: { _ in },
+                                             squadrons: AdmiralSnapshotCatalog.stripSquadrons)
                             Divider()
                             AdmiralTabHeader(store: AdmiralStatusStore.fixture(.unavailable("commandem: unknown command \"admiral\"")),
                                              deliverer: AdmiralWakeDeliverer.fixture(on: false, undelivered: nil),
