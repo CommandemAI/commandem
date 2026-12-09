@@ -998,12 +998,23 @@ extension TranscriptDoc {
             }
             add("\n", font: textFont, color: meta)
         }
+        // Owner report 2026-12-09: a lone step behind a dot read as a stray list bullet. One step is plain
+        // text under the header; dots (and so the hairline between them) start at two.
+        let lone = steps.count == 1
+        let plainPara = NSMutableParagraphStyle()
+        plainPara.setParagraphStyle(stepPara)
+        plainPara.headIndent = 0
+        plainPara.tabStops = []
         for (i, step) in drawn.enumerated() {
             let isLast = i == drawn.count - 1
-            curPara = timelineDotPara(stepPara, dot: isLast ? "\u{25CF}" : "\u{2022}",
-                                      font: NSFont.systemFont(ofSize: isLast ? 9 : 6))
-            add(isLast ? "\u{25CF}" : "\u{2022}", font: NSFont.systemFont(ofSize: isLast ? 9 : 6), color: isLast ? labelInk : meta)
-            add("\t", font: textFont, color: meta)
+            if lone {
+                curPara = plainPara
+            } else {
+                curPara = timelineDotPara(stepPara, dot: isLast ? "\u{25CF}" : "\u{2022}",
+                                          font: NSFont.systemFont(ofSize: isLast ? 9 : 6))
+                add(isLast ? "\u{25CF}" : "\u{2022}", font: NSFont.systemFont(ofSize: isLast ? 9 : 6), color: isLast ? labelInk : meta)
+                add("\t", font: textFont, color: meta)
+            }
             let font = isLast ? strongFont : textFont
             let color = isLast ? ink : meta
             if step.streaming, step.clipped { add("\u{2026} ", font: textFont, color: meta) }
