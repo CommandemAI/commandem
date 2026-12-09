@@ -30,7 +30,17 @@ struct ChatRestartRequest: Equatable {
         return busy || queued ? .refuseBusy : .accept
     }
 
-    /// The system line shown in the chat when the restart happens.
+    /// The slim divider after the kept earlier conversation. One line, no em-dash; the document builder
+    /// recognizes it by `isDivider` and draws it as a rule.
+    static func dividerLine(tokens: Int) -> String {
+        "New session from here (context was \(tokens / 1000)k tokens; earlier turns above)"
+    }
+    static func isDivider(_ text: String) -> Bool { text.hasPrefix("New session from here (context was ") }
+
+    /// The injected brief (Go restartbrief.Build opens with this marker).
+    static func isBrief(_ text: String) -> Bool { text.hasPrefix("RESTART BRIEF") }
+
+    /// The system line shown in the chat when the restart happens (kept for callers that want the reason).
     static func disclosure(tokens: Int, reason: String) -> String {
         "Restarted this chat with a short brief instead of compacting again "
             + "(context was \(tokens / 1000)k tokens; reason: \(reason)). The earlier conversation is kept in history."
@@ -52,12 +62,13 @@ extension CommandemChat {
         let restartGeneration = generation  // superseded-restart guard, as restartOnCurrentSettings
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 300_000_000)  // let the stopped process flush its session file
+            restartCarryPending = true  // stop() may have run other starts; the carry belongs to this one
             start(commandemPath: args.commandemPath, project: args.project, mode: args.mode, resume: nil,
                   model: args.model, effort: args.effort, agent: args.agent, account: args.account,
                   workbench: args.workbench, noSeed: true, privacyMode: args.privacyMode,
                   expectedGeneration: restartGeneration)
             messages.append(ChatMessage(role: "system",
-                text: ChatRestartRequest.disclosure(tokens: request.tokens, reason: request.reason)))
+                text: ChatRestartRequest.dividerLine(tokens: request.tokens)))
             // The brief is the whole first turn: automatic, so the privacy gate treats it as non-owner text.
             pendingResend = request.brief
             pendingResendAuthorship = .automatic

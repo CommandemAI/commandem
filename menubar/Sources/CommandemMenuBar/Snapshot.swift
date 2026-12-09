@@ -2069,23 +2069,37 @@ enum Snapshot {
 
     /// The restart divider: what the transcript shows when a chat restarts with a brief instead of
     /// compacting again (the disclosure line, then the automatic brief turn).
+    /// The earlier conversation stays above a slim "New session from here" divider, and the injected restart
+    /// brief folds to one line (expand in place). One document, same as every transcript.
+    static func restartHistoryFixture(now: Date = Date()) -> [CommandemChat.ChatMessage] {
+        [
+            CommandemChat.ChatMessage(role: "user", text: "Land the review fixes, then update the roadmap.",
+                                      timestamp: now.addingTimeInterval(-300)),
+            CommandemChat.ChatMessage(role: "assistant", text: "Landed. The roadmap now names the restart executor as current work.",
+                                      timestamp: now.addingTimeInterval(-240)),
+            CommandemChat.ChatMessage(role: "user", text: "Good. Now check the open Missions for stale tasks.",
+                                      timestamp: now.addingTimeInterval(-200)),
+            CommandemChat.ChatMessage(role: "assistant", text: "Two tasks are stale; I closed one and left one for review.",
+                                      timestamp: now.addingTimeInterval(-160)),
+            CommandemChat.ChatMessage(role: "system", text: ChatRestartRequest.dividerLine(tokens: 430_000),
+                                      timestamp: now.addingTimeInterval(-120)),
+            CommandemChat.ChatMessage(role: "user",
+                text: "RESTART BRIEF (built by Commandem, no model involved). This chat was restarted instead of compacted a second time. Continue from this state.\n\n"
+                    + (1...12).map { "Open item \($0): carried state line." }.joined(separator: "\n"),
+                timestamp: now.addingTimeInterval(-110), automaticReason: .restartBrief),
+            CommandemChat.ChatMessage(role: "assistant", text: "Picked up from the brief. Continuing with the stale-task review.",
+                                      timestamp: now.addingTimeInterval(-100)),
+        ]
+    }
+
     static func renderChatRestartDividerSamples(into dir: String) {
         let noop = ChatRowActions(
             copy: { _ in }, reply: { _ in }, editRewind: { _ in },
             copyToComposer: { _ in }, resend: { _ in }, retry: {},
             toggleTool: { _ in }, openFile: { _ in })
-        let now = Date()
-        let messages: [CommandemChat.ChatMessage] = [
-            CommandemChat.ChatMessage(role: "user", text: "Land the review fixes, then update the roadmap.",
-                                      timestamp: now.addingTimeInterval(-300)),
-            CommandemChat.ChatMessage(role: "assistant", text: "Landed. The roadmap now names the restart executor as current work.",
-                                      timestamp: now.addingTimeInterval(-240)),
-            CommandemChat.ChatMessage(role: "system",
-                text: ChatRestartRequest.disclosure(tokens: 312_000, reason: "second compaction since the last restart"),
-                timestamp: now.addingTimeInterval(-120)),
-        ]
+        let messages = restartHistoryFixture()
         for (suffix, dark) in [("light", false), ("dark", true)] {
-            shot("chat-restart-divider-\(suffix)", into: dir, size: CGSize(width: 640, height: 260)) {
+            shot("chat-restart-history-\(suffix)", into: dir, size: CGSize(width: 640, height: 420)) {
                 AppKitTranscriptView(messages: messages, fontSizeName: "100", fontDesignName: "System",
                                      newMarker: nil, actions: noop, canRetry: false,
                                      windowBase: messages.count, onShowAllHistory: {})

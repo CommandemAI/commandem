@@ -690,6 +690,16 @@ enum TranscriptDoc {
                                               attributes: bodyAttrs))
             }
 
+        case "system" where ChatRestartRequest.isDivider(m.text):
+            // The kept earlier conversation ends here; a slim rule line, not a row of its own look.
+            let p = NSMutableParagraphStyle()
+            p.alignment = .center
+            p.paragraphSpacingBefore = 12
+            p.paragraphSpacing = 12
+            out.append(NSAttributedString(string: "\u{2500}\u{2500} " + m.text + " \u{2500}\u{2500}\n", attributes: [
+                .font: style.chrome, .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: p,
+            ]))
+
         case "system":
             out.append(NSAttributedString(string: String(m.text.prefix(2000)) + "\n", attributes: [
                 .font: NSFont.systemFont(ofSize: 10),
@@ -720,16 +730,18 @@ enum TranscriptDoc {
             let routeSplit = ReplyRoute.split(presentation.body)
             let displayText = routeSplit.body
             // A resume-injected context summary stays collapsed until opened.
-            if isUser, Self.isCarriedSummary(m.text) {
+            let isBrief = isUser && ChatRestartRequest.isBrief(m.text)
+            if isUser, Self.isCarriedSummary(m.text) || isBrief {
                 out.append(NSAttributedString(
-                    string: "\u{27F2} Context carried from a previous session\n",
+                    string: isBrief ? "\u{27F2} Restart brief (context carried into this new session)\n"
+                                    : "\u{27F2} Context carried from a previous session\n",
                     attributes: [
                         .font: NSFont.systemFont(ofSize: max(style.bodySize - 2, 10),
                                                  weight: .semibold),
                         .foregroundColor: NSColor.secondaryLabelColor,
                         .paragraphStyle: para(before: grouped ? 8 : 14, spacing: 4),
                     ]))
-                let disclosure = expandedBody ? "Show less" : "Show summary"
+                let disclosure = expandedBody ? "Show less" : (isBrief ? "Show brief" : "Show summary")
                 out.append(NSAttributedString(
                     string: disclosure + "\n",
                     attributes: [

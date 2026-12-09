@@ -116,8 +116,8 @@ final class ChatRestartLiveSmokeTests: XCTestCase {
         XCTAssertTrue(gone, "the old proxy's claude process (pid \(oldPID)) stopped")
         XCTAssertEqual(lines.filter { $0.hasPrefix("START") }.count, 2, "exactly one restart")
         XCTAssertEqual(chat.restartedFromSessions, ["fake-session-1"], "the old session id is kept for history")
-        XCTAssertTrue(chat.messages.contains { $0.role == "system" && $0.text.hasPrefix("Restarted this chat with a short brief") },
-                      "the disclosure line is in the transcript")
+        XCTAssertTrue(chat.messages.contains { $0.role == "system" && ChatRestartRequest.isDivider($0.text) },
+                      "the new-session divider is in the transcript")
         XCTAssertTrue(chat.messages.contains { $0.text.contains("first prompt") }, "the earlier transcript stays on screen")
 
         if let out = ProcessInfo.processInfo.environment["COMMANDEM_SMOKE_EVIDENCE"] {

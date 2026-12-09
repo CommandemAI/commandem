@@ -742,6 +742,9 @@ final class CommandemChat {
     /// Sessions this chat was restarted away from by a restart brief, oldest first. Their transcripts stay in history.
     private(set) var restartedFromSessions: [String] = []
     func noteRestartedFrom(_ session: String) { restartedFromSessions.append(session) }
+    /// Set by handleRestartRequest just before its fresh start: the next prepareTranscriptForStart keeps the
+    /// rows on screen (the earlier conversation stays above the new-session divider) and clears this.
+    var restartCarryPending = false
     /// The session this tab paused for a Terminal handoff; nil when it is not paused (ChatTerminalHandoff).
     var terminalHandoffSession: String? = nil
 
@@ -8857,7 +8860,9 @@ final class CommandemChat {
         // account's history is admitted; 2026-11-19 a switch to an account with
         // no matching history blanked a live chat that looked like data loss.
         // Never when the owner picked another conversation or forked.
-        let keepAcrossAccountSwitch = accountSwitch && sameProvider && !fork && !messages.isEmpty
+        let carryRestart = restartCarryPending
+        restartCarryPending = false
+        let keepAcrossAccountSwitch = ((accountSwitch && sameProvider) || carryRestart) && !fork && !messages.isEmpty
             && !pickedCached && !keepAcrossRestart
         // A restart that CONTINUES the conversation already live in this
         // process (a model/mode/Profile switch, a capacity retry) must never
