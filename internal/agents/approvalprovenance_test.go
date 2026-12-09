@@ -128,7 +128,9 @@ func TestApprovalProvenancePublishedBeforeClaudeDecision(t *testing.T) {
 }
 
 func TestApprovalProvenancePublishedForAntigravityGateControl(t *testing.T) {
-	g, decisions, events := newTestAntigravityGate(t, "bypassPermissions")
+	// Default (Ask) mode: Full denies this call without a card (owner rule
+	// 2026-12-09), so the card and its provenance are measured in Default.
+	g, decisions, events := newTestAntigravityGate(t, "default")
 	command := "git -C " + strconv.Quote(g.workingDir) + " -c core.hooksPath=x commit -m fixture"
 	// Submit the actual classified tool request only. No command is executed.
 	forward, _ := targetDraftForward(t, g, "run_command", map[string]any{"CommandLine": command})

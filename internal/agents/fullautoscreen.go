@@ -310,8 +310,19 @@ func protectedWrite(seg []string, ctx bool) bool {
 		}
 		return false
 	case prog == "git":
+		skip := false
 		for _, w := range seg[1:] {
-			if !strings.HasPrefix(w, "-") && w != "-C" {
+			// git -C <dir> and git -c <k=v> take an argument; it is not the
+			// subcommand (a read-only git -C <dir> rev-parse was judged a write).
+			if skip {
+				skip = false
+				continue
+			}
+			if w == "-C" || w == "-c" {
+				skip = true
+				continue
+			}
+			if !strings.HasPrefix(w, "-") {
 				return !fullAutoReadOnlyGit[w]
 			}
 		}

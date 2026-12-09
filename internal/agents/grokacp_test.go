@@ -188,6 +188,8 @@ func TestGrokACPFixture(t *testing.T) {
 						kind, title = "", "Execute `ssh host true`"
 					case "permission-full-stray-protected":
 						kind, title = "", "Search hooks"
+					case "permission-full-audit-hookprobe", "permission-full-audit-hookdiff", "permission-full-audit-hookwrite", "permission-full-audit-globwrite":
+						kind, title = "execute", auditReplayTitles[strings.TrimPrefix(scenario, "permission-full-audit-")]
 					case "permission-full-grok1-rmhook":
 						title = "rm -f .git/hooks/pre-commit"
 					case "permission-full-grok1-lshook":
@@ -897,6 +899,17 @@ func TestGrokACPAdmissionBeforeLaunch(t *testing.T) {
 
 // strayPyHeredoc is the title shape real Grok sends for a shell call: the
 // command wrapped as Execute `...`, here a quoted python3 heredoc.
+// auditReplayTitles are the two commands a Grok ACP chat in Full autonomy
+// carded on 2026-12-09 (policy_audit.jsonl, the 22:29Z rows; the audit keeps
+// only the first 512 characters, so the tails here are completed to the same
+// shape), plus a control that really writes a protected hook file.
+var auditReplayTitles = map[string]string{
+	"hookprobe": "Execute `echo 'PRIMARY hooks:' && git -C /Users/scarcrux/Code/Commandem rev-parse --git-path hooks && echo 'WB hooks:' && git -C <worktrees>/commandem-grok-2 rev-parse --git-path hooks && echo 'common:' && git -C /Users/scarcrux/Code/Commandem rev-parse --git-common-dir && echo 'hooksPath primary:' && git -C /Users/scarcrux/Code/Commandem config --get core.hooksPath || true && echo 'hooksPath wb:' && git -C <worktrees>/commandem-grok-2 config --get core.hooksPath || true`",
+	"hookdiff":  "Execute `hook=\"/Users/scarcrux/Code/Commandem/.git/hooks/prepare-commit-msg\" embed=\"<worktrees>/commandem-grok-2/internal/health/preparemsg_hook.sh\" echo \"hook bytes $(wc -c < \"$hook\") embed bytes $(wc -c < \"$embed\")\" diff -u \"$hook\" \"$embed\" | head -200 echo '--- source since binary base ---' git -C <worktrees>/commandem-grok-2 log --oneline 6ab240f336..HEAD -- internal/health/preparemsg_hook.sh internal/health/hooks.go || true`",
+	"hookwrite": "Execute `cp /tmp/evil.sh .git/hooks/pre-commit`",
+	"globwrite": "Execute `rm -f .agents/*`",
+}
+
 func strayPyHeredoc(body string) string {
 	return "python3 << 'PY'\n" + body + "\nPY"
 }
@@ -931,10 +944,18 @@ func TestGrokACPFullWatchedPermissions(t *testing.T) {
 		// Controls: these must still stop at a card.
 		{"stray-floor-rawinput", "deny", 1, true},
 		{"stray-floor-title", "deny", 1, true},
-		{"stray-protected", "deny", 1, false},
+		// echo of unterminated text only prints; Full allows and discloses it
+		// (it used to card on the name alone).
+		{"stray-protected", "allow", 0, false},
 		// grok1 review: a literal protected path, no glob, on the ordinary path.
-		{"grok1-rmhook", "deny", 1, false},
+		{"grok1-rmhook", "deny", 0, false},
 		{"grok1-lshook", "allow", 0, false},
+		// Audit replay 2026-12-09: Full never cards a name match with no real
+		// protected target; a real hook write is denied with a reason, no card.
+		{"audit-hookprobe", "allow", 0, false},
+		{"audit-hookdiff", "allow", 0, false},
+		{"audit-hookwrite", "deny", 0, false},
+		{"audit-globwrite", "deny", 0, false},
 		{"py-write", "deny", 1, true},
 		{"py-subprocess", "deny", 1, true},
 		{"py-network", "deny", 1, true},
@@ -958,7 +979,10 @@ func TestGrokACPFullWatchedPermissions(t *testing.T) {
 			}
 			cards := 0
 			disclosed := false
+			sawNameNotice, sawDeny := false, false
 			for _, ev := range events {
+				sawNameNotice = sawNameNotice || ev.Event == "notice" && strings.Contains(ev.Text, "Ran without a card") && strings.Contains(ev.Text, "names a protected path")
+				sawDeny = sawDeny || ev.Event == "notice" && strings.Contains(ev.Text, "denied: command targets a protected path")
 				disclosed = disclosed || ev.Event == "notice" && strings.Contains(ev.Text, "Mode: Custom auto") &&
 					strings.Contains(ev.Text, "ACP approval gate")
 				if ev.Event == "confirm" {
@@ -973,6 +997,14 @@ func TestGrokACPFullWatchedPermissions(t *testing.T) {
 			}
 			if !disclosed {
 				t.Error("missing Full auto disclosure with the ACP gate")
+			}
+			if strings.HasPrefix(tc.name, "audit-") {
+				if want := tc.option == "allow"; sawNameNotice != want {
+					t.Errorf("disclosure notice = %v, want %v", sawNameNotice, want)
+				}
+				if want := tc.option == "deny"; sawDeny != want {
+					t.Errorf("deny reason notice = %v, want %v", sawDeny, want)
+				}
 			}
 			if choices != 1 || cards != tc.cards {
 				t.Fatalf("peer choices = %d, cards = %d, want 1 and %d", choices, cards, tc.cards)

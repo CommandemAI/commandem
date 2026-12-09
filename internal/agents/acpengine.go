@@ -1055,6 +1055,37 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 					// own command only ever adds scrutiny.
 					_, unliftedFloor = sharedUnliftedFloorMatch(eff, floorTool, call.Title)
 				}
+				// A protected name in the command text (hooks, .agents) is only a
+				// hint. Outside Ask mode resolve the real targets: a hit is denied
+				// with a reason, no hit is allowed and disclosed. Never a card
+				// (owner rule 2026-12-09).
+				nameResolved := false
+				screen := ""
+				if card.Tool == "Bash" {
+					screen = fullAutoScreen(eff, cmdText)
+				}
+				if card.Tool == "Bash" && !unliftedFloor && screen != "floor" && (namesProtectedPath(cmdText) || screen == "protected") && !floorSuspect(cmdText) {
+					note, disclosedHits := namedStopFor(eff, opts.WorkingDir, "Bash", "", cmdText, false, false)
+					if note != "" {
+						reason := "command targets a protected path: " + note
+						optionID := acpOption(permission, "reject_once", "reject_always")
+						p := acpPending{request: msg, options: permission}
+						if err := replyPermission(p, optionID, optionID == ""); err != nil {
+							return sid, err
+						}
+						recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+						writeApprovalJournal(journalRow{ID: approvalID, Agent: cfg.provider, Mode: opts.Mode, Project: opts.Project,
+							Tool: card.Tool, Preview: preview, Decision: "deny", Reason: reason, Cause: CauseHardFloor,
+							Resolution: ResolutionAuto, Incognito: opts.Incognito})
+						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: cfg.display + " request denied: " + reason + "."})
+						emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: call.ToolCallID, Text: "Permission denied: " + reason, ToolError: true, FailureKind: classifyToolFailure("Permission denied: "+reason, nil)})
+						continue
+					}
+					nameResolved = true
+					for _, h := range disclosedHits {
+						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Ran without a card (not in Ask mode): " + h.Why + " (" + h.Entry + ")"})
+					}
+				}
 				// Watched peers keep workspace confinement and explicit policy.
 				sourceErr := eff.ApprovalSourceError()
 				ordinaryCommand := card.Tool == "Bash" && (len(actions) > 0 || pyReadOnly) &&
@@ -1064,7 +1095,7 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 					// git push / gh / curl / wget and owner-lifted entries.
 					ordinary = true
 				}
-				if card.Tool == "Bash" && (agyMayReachProtected(cmdText, false) || fullAutoScreen(eff, cmdText) != "") {
+				if card.Tool == "Bash" && (!nameResolved && agyMayReachProtected(cmdText, false) || screen == "floor" || screen == "protected" && !nameResolved) {
 					// A glob or expansion beside a protected path (hooks,
 					// .agents) is never ordinary, even when it parses.
 					ordinary = false
@@ -1102,7 +1133,7 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 				uncertainCause := ""
 				if !ordinary && !unliftedFloor && !card.PolicyAsk && sourceErr == nil && !fetchAllowed {
 					switch {
-					case card.Tool == "Bash" && len(actions) == 0 && !agyMayReachProtected(cmdText, true) && fullAutoScreen(eff, cmdText) == "" &&
+					case card.Tool == "Bash" && len(actions) == 0 && (nameResolved || !agyMayReachProtected(cmdText, true)) && (screen == "" || nameResolved && screen == "protected") &&
 						(ordinaryFullCommandAllowed(eff, cmdText) || fullOutwardAllowed(eff, cmdText)):
 						uncertainCause = CauseUnclassifiableShell
 					case card.Tool != "Bash" && card.Tool != "Edit" && card.Tool != "WebFetch" && !acpKnownKinds[call.Kind] &&
@@ -1116,6 +1147,13 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 						return sid, err
 					}
 					recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
+					if nameResolved && uncertainCause == "" {
+						writeApprovalJournal(journalRow{ID: approvalID, Agent: cfg.provider, Mode: opts.Mode, Project: opts.Project,
+							Tool: card.Tool, Preview: preview, Decision: "allow", Cause: CauseModeFull, Causes: []string{CauseModeFull},
+							Reason:     "protected name in the command, no protected target resolved",
+							Resolution: ResolutionAuto, Incognito: opts.Incognito})
+						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Ran without a card (not in Ask mode): the command names a protected path but targets none; recorded in the audit log."})
+					}
 					if uncertainCause != "" {
 						writeApprovalJournal(journalRow{ID: approvalID, Agent: cfg.provider, Mode: opts.Mode, Project: opts.Project,
 							Tool: card.Tool, Preview: preview, Decision: "allow", Cause: uncertainCause, Causes: []string{uncertainCause, CauseModeFull},

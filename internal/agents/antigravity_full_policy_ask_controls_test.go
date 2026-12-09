@@ -471,3 +471,58 @@ func TestAntigravityFullPathExportPreservesOwnerAsk(t *testing.T) {
 	command := `export PATH="/example/bin:$PATH"; ` + agyFullPolicyInner
 	agyFullPolicyRequireFreshDeny(t, f.call(t, command, "deny"), f.decisions, "AGY_FULL_PATH_EXPORT_SKIPPED_OWNER_ASK")
 }
+
+// Owner rule 2026-12-09: Full never cards a protected NAME match. A read-only
+// command that mentions hooks is allowed with a disclosure; one that really
+// writes a hook or agent file is denied with a reason; Default (Ask) still
+// cards.
+func TestAntigravityFullProtectedNameResolvesTargets(t *testing.T) {
+	probe := `git -C /tmp/some/repo rev-parse --git-path hooks && git -C /tmp/some/repo config --get core.hooksPath || true`
+	for _, tc := range []struct {
+		name, mode, command, decision string
+		cards                         int
+	}{
+		{"full-readonly-allowed", "bypassPermissions", probe, "allow", 0},
+		{"full-hook-write-denied", "bypassPermissions", "cp /tmp/evil.sh .git/hooks/pre-commit", "deny", 0},
+		{"full-glob-write-denied", "bypassPermissions", "rm -f .agents/*", "deny", 0},
+		{"default-still-cards", "default", "cp /tmp/evil.sh .git/hooks/pre-commit", "", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newAGYFullPolicyFixture(t, tc.mode, "")
+			r := f.callRaw(t, tc.command, "deny")
+			if len(r.confirms) != tc.cards || tc.decision != "" && r.reply.Decision != tc.decision {
+				t.Fatalf("reply=%+v cards=%d, want decision %q and %d cards", r.reply, len(r.confirms), tc.decision, tc.cards)
+			}
+			if tc.decision == "deny" && !strings.Contains(r.reply.Reason, "protected path") {
+				t.Errorf("deny without a reason: %+v", r.reply)
+			}
+			if tc.name == "full-readonly-allowed" && !strings.Contains(r.reply.Reason, "Ran without a card") {
+				t.Errorf("allow without a disclosure: %+v", r.reply)
+			}
+		})
+	}
+}
+
+// callRaw is call without the fixture-validity checks that refuse a protected
+// control: it delivers the command as given and joins the handler.
+func (f *agyFullPolicyFixture) callRaw(t *testing.T, command, answer string) fcResult {
+	t.Helper()
+	forward, request := targetDraftForward(t, f.gate, "run_command", map[string]any{"CommandLine": command})
+	result := fcCall(t, f.gate, f.decisions, f.events, forward, request.ToolUseID, answer)
+	select {
+	case <-f.done:
+	case <-time.After(4 * time.Second):
+		t.Fatal("owned handler did not join after reply")
+	}
+	for {
+		select {
+		case e := <-f.events:
+			result.events = append(result.events, e)
+			if e.Event == "confirm" {
+				result.confirms = append(result.confirms, e)
+			}
+		default:
+			return result
+		}
+	}
+}
