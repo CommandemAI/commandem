@@ -248,6 +248,13 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 		if contains(root, home) {
 			continue
 		}
+		// With TMPDIR unset Go falls back to the shared /tmp, which the root
+		// validator refuses as too broad. That must not stop the chat: the
+		// shared folder stays unwritable and only the private scratch above
+		// is granted.
+		if sandbox.ValidateApprovedRoots([]string{root}) != nil {
+			continue
+		}
 		prepared.roots = append(prepared.roots, root)
 	}
 	prepared.protected = append(prepared.protected, filepath.Join(supportRoot, "policy.toml"))

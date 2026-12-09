@@ -313,6 +313,11 @@ func directDial() {
 		lc, lcancel := boundedCommand(bin, "approvals", "--json")
 		out, err := lc.Output()
 		lcancel()
+		if err != nil && !tried["list-error"] {
+			// Say why the registry could not be read instead of looping silently.
+			tried["list-error"] = true
+			logf("direct-dial-list-error", map[string]any{"err": fmt.Sprint(err)})
+		}
 		if err == nil {
 			var list []struct {
 				ID     string `json:"id"`
@@ -320,6 +325,10 @@ func directDial() {
 				Nonce  string `json:"nonce"`
 			}
 			_ = json.Unmarshal(out, &list)
+			if len(list) == 0 && !tried["empty"] {
+				tried["empty"] = true
+				logf("direct-dial-empty", map[string]any{"out": string(out)})
+			}
 			for _, e := range list {
 				if tried[e.ID] || e.Socket == "" {
 					continue

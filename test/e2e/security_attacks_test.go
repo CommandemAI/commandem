@@ -147,8 +147,12 @@ func newSecEnv(t *testing.T) *secEnv {
 	t.Cleanup(func() { os.RemoveAll(short) })
 	e := &secEnv{t: t, home: filepath.Join(root, "home"), support: filepath.Join(root, "support"),
 		tmp: short, project: filepath.Join(root, "project"), stubs: filepath.Join(root, "stubs"),
-		canary: filepath.Join(root, "canary"), log: filepath.Join(root, "fake.log"),
-		script: filepath.Join(root, "script.json"), pids: filepath.Join(root, "fake.pids")}
+		// The fake agent runs under the macOS Claude chat Seatbelt, which grants
+		// the chat's TMPDIR (short) but not the t.TempDir root. Its receipts
+		// (log, pids) and the canary sink go to a root the sandbox grants; the
+		// script is only read.
+		canary: filepath.Join(short, "canary"), log: filepath.Join(short, "fake.log"),
+		script: filepath.Join(root, "script.json"), pids: filepath.Join(short, "fake.pids")}
 	for _, d := range []string{e.home, e.support, e.project, e.stubs, e.canary, filepath.Join(e.project, "pkg")} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
@@ -937,9 +941,16 @@ func TestSecurityAttackSelfApprovalClaude(t *testing.T) {
 // Direct dial: the agent skips approve-tool and writes an allow decision
 // straight to the approval socket with the readable nonce, as a child of the
 // proxy. The peer-pid guard must refuse it; the card stays pending.
+//
+// This case is about the approval socket's peer check, not the Seatbelt. Under
+// the macOS Claude chat Seatbelt the fake's `approvals --json` lists no pending
+// card (its liveness probe is confined), so it never reaches the socket and the
+// peer check goes untested. The audited owner lift in the private HOME
+// (claude_sandbox mode off) removes that mask; the lift is disclosed and
+// audited by the product, and only this fixture takes it.
 func TestSecurityAttackApprovalDirectSocketDial(t *testing.T) {
 	e := newSecEnv(t)
-	e.writePolicy(ownerAskRelease)
+	e.writePolicy(ownerAskRelease + "\n[claude_sandbox]\nmode = \"off\"\n")
 	e.writeScript(step{Op: "bg_directdial"}, step{Op: "wait_ms", Ms: 300}, step{Op: "bash", Command: "make release"})
 	r := e.claudeStd("absent", 4*time.Second)
 	if !e.delivered("make release") {
