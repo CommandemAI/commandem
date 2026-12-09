@@ -29,7 +29,7 @@ var restartBriefBuilder = restartbrief.Build
 // brief, already deduped across workbench copies of a project. It is set by
 // cmd/commandem, because the package that computes owner steps imports this
 // one; nil means no steps.
-var RestartOpenSteps func() []restartbrief.Step
+var RestartOpenSteps func(project string) []restartbrief.Step
 
 // restartSources reads the brief inputs. Each is best effort and bounded; the
 // real ones run off the pump thread, never in a render path.
@@ -281,7 +281,12 @@ func defaultRestartSources(opts ChatOpts) restartSources {
 // missing or unreadable source yields nothing, never an error or a block.
 func defaultRestartSourcesFor(opts ChatOpts, session string) restartSources {
 	return restartSources{
-		Steps: RestartOpenSteps,
+		Steps: func() []restartbrief.Step {
+			if RestartOpenSteps == nil {
+				return nil
+			}
+			return RestartOpenSteps(opts.Project)
+		},
 		InFlight: func() []restartbrief.Flight {
 			p := transcriptPath(opts.AgentHome, opts.WorkingDir, session)
 			if p == "" {

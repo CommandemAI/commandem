@@ -6,25 +6,24 @@ import (
 	"github.com/CommandemAI/commandem/internal/registry"
 )
 
-func TestBaseProjectsCollapsesWorkbenchCopiesToTheirBase(t *testing.T) {
-	configs := []registry.ProjectConfig{
-		{Name: "AgenticBot", WorkingDir: "/c/AgenticBot"},
-		{Name: "AgenticBot-claude", WorkingDir: "/w/agenticbot-claude", Tags: []string{"agent-worktree"}},
-		{Name: "AgenticBot-claude-2", WorkingDir: "/w/agenticbot-claude-2", Tags: []string{"agent-worktree"}},
-		{Name: "Orphan-codex", WorkingDir: "/w/orphan-codex", Tags: []string{"agent-worktree"}},
-		{Name: "Pathem", WorkingDir: "/c/Pathem"},
-	}
-	var names []string
-	for _, c := range baseProjects(configs) {
-		names = append(names, c.Name)
-	}
-	want := []string{"AgenticBot", "Orphan-codex", "Pathem"}
-	if len(names) != len(want) {
-		t.Fatalf("three AgenticBot copies must collapse to one; got %v", names)
-	}
-	for i := range want {
-		if names[i] != want[i] {
-			t.Fatalf("got %v want %v", names, want)
+func TestRestartStepsUseOnlyTheRegisteredBaseProject(t *testing.T) {
+	alpha, beta := ownerStepFixture(t)
+	addOwnerStep(t, "stepalpha", alpha, "Alpha owner step", "")
+	addOwnerStep(t, "stepbeta", beta, "Beta owner step", "")
+	for _, name := range []string{"stepalpha-codex", "stepalpha-codex-2"} {
+		if _, err := registry.Register(registry.ProjectConfig{
+			Name: name, WorkingDir: t.TempDir(), Tags: []string{"agent-worktree"},
+		}); err != nil {
+			t.Fatal(err)
 		}
+	}
+	for _, project := range []string{"stepalpha", "stepalpha-codex", "stepalpha-codex-2"} {
+		got := restartOpenSteps(project)
+		if len(got) != 1 || got[0].Project != project || got[0].Text != "Alpha owner step" {
+			t.Fatalf("steps for %q = %+v", project, got)
+		}
+	}
+	if got := restartOpenSteps("stepalpha-unregistered"); len(got) != 0 {
+		t.Fatalf("unregistered prefix selected another project's steps: %+v", got)
 	}
 }
