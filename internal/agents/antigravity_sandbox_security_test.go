@@ -188,6 +188,11 @@ func TestAntigravitySeatbeltUsesLaneStoreGrants(t *testing.T) {
 			t.Errorf("lane store grant %s missing from writable roots %v", want, sb.writable)
 		}
 	}
+	for _, path := range sb.writable {
+		if filepath.Base(path) == "missions" {
+			t.Errorf("Antigravity writable roots include missions/: %s", path)
+		}
+	}
 	if err := exec.Command("sandbox-exec", "-p", "(version 1)(allow default)", "/usr/bin/true").Run(); err != nil {
 		t.Skipf("nested sandbox-exec unavailable here (%v); writable-root assertions above ran", err)
 	}
@@ -209,5 +214,15 @@ func TestAntigravitySeatbeltUsesLaneStoreGrants(t *testing.T) {
 	confined := confineAntigravityCommand(ctx, raw)
 	if out, err := confined.CombinedOutput(); err == nil {
 		t.Errorf("policy.toml write must be denied (%s)", out)
+	}
+	missionLock := filepath.Join(supportDir, "missions", "m-001abced", "evidence", "index.json.lck")
+	if err := os.MkdirAll(filepath.Dir(missionLock), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	raw = exec.CommandContext(ctx, "/bin/sh", "-c", "echo x > "+missionLock)
+	raw.Dir = bench
+	confined = confineAntigravityCommand(ctx, raw)
+	if out, err := confined.CombinedOutput(); err == nil {
+		t.Errorf("Antigravity wrote mission evidence (%s)", out)
 	}
 }

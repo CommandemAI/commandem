@@ -181,6 +181,33 @@ func TestBeatNoOpWithinWindow(t *testing.T) {
 	}
 }
 
+func TestBeatReadyReportRejectsDifferentBytesForTheSameHead(t *testing.T) {
+	s := New("t", "P", t0)
+	if _, err := s.Join(JoinInput{ID: "a"}, t0); err != nil {
+		t.Fatal(err)
+	}
+	head := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	report := "ready-one\n"
+	changed, _, err := s.Beat(BeatInput{ID: "a", ReadyHead: &head, ReadyReport: &report}, t0.Add(time.Minute))
+	if err != nil || !changed || s.Member("a").ReadyHead != head || s.Member("a").ReadyReport != report {
+		t.Fatalf("first report: changed=%v err=%v", changed, err)
+	}
+	if _, _, err := s.Beat(BeatInput{ID: "a", ReadyHead: &head, ReadyReport: &report}, t0.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	other := "ready-two\n"
+	if _, _, err := s.Beat(BeatInput{ID: "a", ReadyHead: &head, ReadyReport: &other}, t0.Add(3*time.Minute)); err == nil || !strings.Contains(err.Error(), "different bytes") {
+		t.Fatalf("same-head conflict = %v", err)
+	}
+	if s.Member("a").ReadyReport != report {
+		t.Fatalf("conflict replaced the stored report: %q", s.Member("a").ReadyReport)
+	}
+	head2 := "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	if _, _, err := s.Beat(BeatInput{ID: "a", ReadyHead: &head2, ReadyReport: &other}, t0.Add(4*time.Minute)); err != nil || s.Member("a").ReadyHead != head2 || s.Member("a").ReadyReport != other {
+		t.Fatalf("new head: err=%v report=%q", err, s.Member("a").ReadyReport)
+	}
+}
+
 func TestBeatUnknownMemberNamesJoin(t *testing.T) {
 	s := New("t", "P", t0)
 	_, _, err := s.Beat(BeatInput{ID: "ghost"}, t0)

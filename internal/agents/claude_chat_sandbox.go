@@ -483,66 +483,88 @@ func (p *claudeChatSandbox) addPrimaryCheckoutRoots(workspace, common, home stri
 	return nil
 }
 
-// claudeChatRoadmapLockFiles is one lock file per worktree of repoPath,
-// including the primary. The roadmap verb opens
-// RoadmapLockTarget(named project)+".lck". That hash differs when the chat
-// workspace and the named project are different worktrees of one repository.
-// Each extra file is a new support write. Antigravity does not receive these
-// files; it uses laneStoreGrantList only. An unrelated repository is not listed.
+// claudeChatRoadmapLockFiles grants the chat directory's own roadmap lock and
+// the lock of every registered project whose git common dir equals this
+// repository's. The registry is the source, not `git worktree list`: a chat
+// can plant .git/worktrees/*/gitdir. Antigravity does not receive these files.
+// An unrelated repository is not listed.
 func claudeChatRoadmapLockFiles(repoPath, supportRoot string) ([]string, error) {
 	lockDir := filepath.Join(supportRoot, "roadmap_locks")
 	seen := map[string]bool{}
 	var files []string
-	for _, dir := range repoWorktreePaths(repoPath) {
+	add := func(dir string) error {
+		dir = strings.TrimSpace(dir)
+		if dir == "" {
+			return nil
+		}
 		lock, err := registry.RoadmapLockTarget(dir)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		file := lock + ".lck"
 		if filepath.Dir(file) != lockDir {
 			file = filepath.Join(lockDir, filepath.Base(lock)+".lck")
 		}
 		if seen[file] {
-			continue
+			return nil
 		}
 		seen[file] = true
 		files = append(files, file)
+		return nil
+	}
+	if err := add(repoPath); err != nil {
+		return nil, err
+	}
+	common, err := claudeChatGitCommonDir(repoPath)
+	if err != nil {
+		return files, nil
+	}
+	projects, err := registry.Load()
+	if err != nil {
+		return files, nil
+	}
+	for _, project := range projects {
+		if strings.TrimSpace(project.WorkingDir) == "" {
+			continue
+		}
+		other, err := claudeChatGitCommonDir(project.WorkingDir)
+		if err != nil || other != common {
+			continue
+		}
+		if err := add(project.WorkingDir); err != nil {
+			return nil, err
+		}
 	}
 	return files, nil
 }
 
-// repoWorktreePaths lists the chat directory and every linked worktree git
-// reports for it, including the primary. A git failure keeps the chat directory.
-func repoWorktreePaths(repoPath string) []string {
+// claudeChatGitCommonDir is this checkout's git common dir. Inherited GIT_*
+// settings are discarded so a chat cannot redirect the comparison.
+func claudeChatGitCommonDir(repoPath string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	out, err := safegit.CommandWithoutInheritedGitEnv(ctx, repoPath, "worktree", "list", "--porcelain").Output()
-	seen := map[string]bool{}
-	var trees []string
-	add := func(path string) {
-		path = strings.TrimSpace(path)
-		if path == "" || seen[path] {
-			return
-		}
-		seen[path] = true
-		trees = append(trees, path)
-	}
-	add(repoPath)
+	out, err := safegit.CommandWithoutInheritedGitEnv(ctx, repoPath, "rev-parse", "--git-common-dir").Output()
 	if err != nil {
-		return trees
+		return "", err
 	}
-	for _, line := range strings.Split(string(out), "\n") {
-		if path, ok := strings.CutPrefix(line, "worktree "); ok {
-			add(path)
-		}
+	dir := strings.TrimSpace(string(out))
+	if dir == "" {
+		return "", fmt.Errorf("empty git common dir")
 	}
-	return trees
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(repoPath, dir)
+	}
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
+	return dir, nil
 }
 
 func (p *claudeChatSandbox) addLanePaths(repoPath, workspace, home, supportRoot string) error {
-	// The roadmap writer hashes the registered manifest path. Grant that
-	// exact file for every worktree of this repository, not only the chat
-	// workspace. orchestration/evidence stays the other reviewed directory.
+	// The roadmap writer hashes the registered manifest path. Grant the
+	// chat directory's lock and the lock of each registered project that
+	// shares this repository. orchestration/evidence stays the other
+	// reviewed directory. Mission evidence is not granted.
 	locks, err := claudeChatRoadmapLockFiles(repoPath, supportRoot)
 	if err != nil {
 		return err

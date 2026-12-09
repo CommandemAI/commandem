@@ -254,6 +254,30 @@ func quarantineIndex(file string, empty index, cause error) (index, error) {
 	return empty, nil
 }
 
+// LstatMission checks the Mission directory before an outside-sandbox verb
+// writes into it. A missing directory is allowed, because Write creates it.
+// A symlink, a non-directory, or a directory writable by group or other is refused.
+func (s Store) LstatMission(missionID string) error {
+	if !missionIDPattern.MatchString(missionID) {
+		return fmt.Errorf("invalid Mission evidence ID %q, want m- followed by eight lowercase hex digits", missionID)
+	}
+	if !filepath.IsAbs(s.root) {
+		return errors.New("Mission evidence needs an absolute support directory")
+	}
+	dir := filepath.Join(filepath.Clean(s.root), "missions", missionID)
+	fi, err := os.Lstat(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !fi.IsDir() || excessivePermissions(fi.Mode(), 0o022) {
+		return fmt.Errorf("unsafe Mission evidence directory %s: expected a real directory writable only by its owner", dir)
+	}
+	return nil
+}
+
 func (s Store) directory(missionID string, create bool) (string, error) {
 	if !filepath.IsAbs(s.root) {
 		return "", errors.New("Mission evidence needs an absolute support directory")

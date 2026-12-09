@@ -192,6 +192,53 @@ func TestEvidenceLinkRefusesSymlink(t *testing.T) {
 	}
 }
 
+func TestLstatMissionRefusesSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink mode bits differ on Windows")
+	}
+	root := t.TempDir()
+	s := missionevidence.New(root)
+	if err := s.LstatMission(mission); err != nil {
+		t.Fatalf("missing Mission directory: %v", err)
+	}
+	if err := s.LstatMission("not-a-mission"); err == nil {
+		t.Fatal("LstatMission accepted an invalid Mission id")
+	}
+
+	missions := filepath.Join(root, "missions")
+	if err := os.MkdirAll(missions, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	fileID := "m-11111111"
+	if err := os.WriteFile(filepath.Join(missions, fileID), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.LstatMission(fileID); err == nil {
+		t.Fatal("LstatMission accepted a file where the Mission directory should be")
+	}
+
+	wideID := "m-22222222"
+	wide := filepath.Join(missions, wideID)
+	if err := os.MkdirAll(wide, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(wide, 0o770); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.LstatMission(wideID); err == nil {
+		t.Fatal("LstatMission accepted a group-writable Mission directory")
+	}
+
+	outside := t.TempDir()
+	link := filepath.Join(missions, mission)
+	if err := os.Symlink(outside, link); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	if err := s.LstatMission(mission); err == nil {
+		t.Fatal("LstatMission accepted a symlink Mission directory")
+	}
+}
+
 func TestConcurrentWritesAndImmutableRetries(t *testing.T) {
 	root := t.TempDir()
 	s := missionevidence.New(root)

@@ -540,20 +540,23 @@ mode = "off"
 ```
 
 **Writes.** Provider state, a private scratch directory, the workspace (not in
-Plan), the orchestration evidence directory, one roadmap lock file per worktree
-of the chat repository, and the shared lane stores
-(`lane_store_grants.go`: announce, acks, named, squadrons, slots,
-workbench-reservations, workbenches, board, missions, receipts). Plan mode
-grants none of those lane paths. The missions directory is the Mission evidence
-store, so a lane can publish or replace any Mission's evidence. An unrelated
-repository's roadmap lock stays refused. Go caches stay writable (a cache
-outside `~/Library/Caches` falls back to a private per-chat directory). In a
-workbench the chat also gets its own git directory, shared objects and its branch ref. In an
-ordinary repository `.git` is writable except `hooks`, `config` and
-`packed-refs`. Provider `settings.json`, `settings.local.json`, `hooks/`, `scripts/`,
-`CLAUDE.md`, `agents/` and `.claude.json` are protected, and so are the files
-that choose which git config and hooks run (`.git/commondir`, `.git/gitdir`,
-the worktree `.git` file, and the `.git` directory entry itself).
+Plan), the orchestration evidence directory, the chat's own roadmap lock, and
+one roadmap lock for each registered project whose git common dir is this
+repository's. Those locks come from the project registry, not from `git
+worktree list`, because a chat can plant a fake `.git/worktrees` entry. The
+shared lane stores (`lane_store_grants.go`: announce, acks, named, squadrons,
+slots, workbench-reservations, workbenches, board, receipts) do not include
+Mission evidence. Review and landing receipts are written by `workbench land`,
+which runs outside the chat sandbox. Plan mode grants none of those lane paths.
+An unrelated repository's roadmap lock stays refused. Go caches stay writable
+(a cache outside `~/Library/Caches` falls back to a private per-chat directory).
+In a workbench the chat also gets its own git directory, shared objects and its
+branch ref. In an ordinary repository `.git` is writable except `hooks`,
+`config` and `packed-refs`. Provider `settings.json`, `settings.local.json`,
+`hooks/`, `scripts/`, `CLAUDE.md`, `agents/` and `.claude.json` are protected,
+and so are the files that choose which git config and hooks run
+(`.git/commondir`, `.git/gitdir`, the worktree `.git` file, and the `.git`
+directory entry itself).
 
 **Reads.** Open in every mode (Plan included), except terminal-session
 records, `~/.ssh`, `~/.codex/auth.json`, `~/.aws/credentials`,

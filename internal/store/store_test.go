@@ -231,6 +231,33 @@ func TestLockBlocksUntilRelease(t *testing.T) {
 	}
 }
 
+// A symlink at the lock path must not be followed. Opening it used to
+// replace the symlink target, so a planted roadmap lock can write wherever
+// that link points.
+func TestLockRefusesSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("O_NOFOLLOW is not available on Windows")
+	}
+	dir := t.TempDir()
+	target := filepath.Join(dir, "secret")
+	if err := os.WriteFile(target, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(dir, "roadmap.lck")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Lock(filepath.Join(dir, "roadmap")); err == nil {
+		t.Fatal("Lock followed a symlink lock file")
+	}
+	got, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "keep" {
+		t.Fatalf("symlink target changed: %q", got)
+	}
+}
+
 func TestQuarantineCorrupt(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "state.json")

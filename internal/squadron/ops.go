@@ -97,6 +97,9 @@ type BeatInput struct {
 	ChatAddress *string
 	// ReadyHead marks the member READY at this head (a verified READY report).
 	ReadyHead *string
+	// ReadyReport is the rendered ready.v1 for ReadyHead. A second report for
+	// the same head with different bytes is refused. Nil leaves the stored report alone.
+	ReadyReport *string
 }
 
 func cleanList(in []string) []string {
@@ -343,9 +346,24 @@ func (s *Squadron) Beat(in BeatInput, now time.Time) (changed bool, warns []Clai
 	if in.SessionID != nil && *in.SessionID != m.SessionID {
 		m.SessionID, changed = *in.SessionID, true
 	}
+	prevHead, prevReport := m.ReadyHead, m.ReadyReport
 	if in.ReadyHead != nil && *in.ReadyHead != "" && *in.ReadyHead != m.ReadyHead {
 		t := now.UTC()
 		m.ReadyHead, m.ReadyAt, changed = *in.ReadyHead, &t, true
+	}
+	if in.ReadyReport != nil {
+		nextHead := prevHead
+		if in.ReadyHead != nil && *in.ReadyHead != "" {
+			nextHead = *in.ReadyHead
+		}
+		// A new head is a new artifact. Only a second body for the same head conflicts.
+		if nextHead == prevHead && prevHead != "" && prevReport != "" && *in.ReadyReport != prevReport {
+			return false, nil, fmt.Errorf("READY report already identifies different bytes")
+		}
+		if *in.ReadyReport != m.ReadyReport {
+			m.ReadyReport = *in.ReadyReport
+			changed = true
+		}
 	}
 	var c1, c2 bool
 	m.Claims, c1 = mergeList(m.Claims, claims)
