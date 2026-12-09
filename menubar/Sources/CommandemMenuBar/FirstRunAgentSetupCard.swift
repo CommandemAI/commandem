@@ -6,6 +6,7 @@ struct FirstRunAgentSetupCard: View {
     private let preview: Bool
     private let previewWaitingForPath: Bool
     private let onInstalled: (([AgentInstallWire.Row]) -> Void)?
+    private let previewRowStates: [RowState]
     @State private var wizard: AgentInstallModel
     private static let defaultSelection = ["claude", "codex", "antigravity"].joined(separator: ",")
     @AppStorage("firstRun.selectedAgents") private var savedSelection = FirstRunAgentSetupCard.defaultSelection
@@ -19,6 +20,7 @@ struct FirstRunAgentSetupCard: View {
         case fresh
         case checking
         case git
+        case prerequisite(String)
         case installing(String)
         case failed(String, String)
         case vendor(String)
@@ -27,11 +29,54 @@ struct FirstRunAgentSetupCard: View {
         case complete
     }
 
+    /// One selected agent's visible state while a batch runs.
+    struct RowState: Equatable {
+        enum Kind: Equatable { case installed, installing, failed, waiting, skipped }
+        let label: String
+        let kind: Kind
+
+        var text: String {
+            switch kind {
+            case .installed: return "Installed"
+            case .installing: return "Installing"
+            case .failed: return "Needs attention"
+            case .waiting: return "Waiting"
+            case .skipped: return "Skipped"
+            }
+        }
+
+        var symbol: String {
+            switch kind {
+            case .installed: return "checkmark.circle.fill"
+            case .installing: return "arrow.down.circle"
+            case .failed: return "exclamationmark.triangle.fill"
+            case .waiting: return "circle"
+            case .skipped: return "minus.circle"
+            }
+        }
+    }
+
+    /// Pure: which state each selected agent shows for the current phase.
+    static func rowStates(rows: [AgentInstallWire.Row], selected: Set<String>, skipped: Set<String>,
+                          phase: Phase) -> [RowState] {
+        rows.filter { selected.contains($0.id) }.map { row in
+            if skipped.contains(row.id) { return RowState(label: row.label, kind: .skipped) }
+            if row.installed { return RowState(label: row.label, kind: .installed) }
+            switch phase {
+            case .installing(let id) where id == row.id: return RowState(label: row.label, kind: .installing)
+            case .failed(let id, _) where id == row.id: return RowState(label: row.label, kind: .failed)
+            case .vendor(let id) where id == row.id: return RowState(label: row.label, kind: .failed)
+            default: return RowState(label: row.label, kind: .waiting)
+            }
+        }
+    }
+
     let commandemPath: String?
 
-    init(commandemPath: String?, previewPhase: Phase? = nil, previewWaitingForPath: Bool = false,
+    init(commandemPath: String?, previewPhase: Phase? = nil, previewRowStates: [RowState] = [], previewWaitingForPath: Bool = false,
          onInstalled: (([AgentInstallWire.Row]) -> Void)? = nil, addProject: @escaping () -> Void) {
         self.commandemPath = commandemPath
+        self.previewRowStates = previewRowStates
         self.addProject = addProject
         self.onInstalled = onInstalled
         preview = previewPhase != nil
@@ -75,14 +120,17 @@ struct FirstRunAgentSetupCard: View {
                     FirstRunAgentSelectionRow(label: ChatAgentPrefs.label("gemini"), installMethod: "npm",
                                               installed: false, skipped: false, selected: .constant(false))
                 }
+                if let need = missingPrerequisite {
+                    Text(FirstRunPrerequisites.message(for: need)).font(.caption).foregroundStyle(.secondary)
+                }
                 if let error = wizard.lastError {
                     Text(error).foregroundStyle(StatusPalette.bad)
                 }
             }
             if phase != .fresh {
-                ForEach(wizard.rows.filter { selected.contains($0.id) && verified($0) }) { row in
-                    Label(row.label, systemImage: "checkmark.circle.fill")
-                        .font(.callout).foregroundStyle(StatusPalette.good)
+                ForEach(Array(visibleRowStates.enumerated()), id: \.offset) { _, state in
+                    Label("\(state.label): \(state.text)", systemImage: state.symbol)
+                        .font(.callout).foregroundStyle(Self.color(state.kind))
                 }
             }
             status
@@ -108,6 +156,25 @@ struct FirstRunAgentSetupCard: View {
         }
     }
 
+    private var missingPrerequisite: String? {
+        FirstRunPrerequisites.firstMissing(
+            selected: selected, skipped: skipped,
+            rows: wizard.rows.map { .init(id: $0.id, installed: $0.installed, prerequisite: $0.prerequisite) })
+    }
+
+    private var visibleRowStates: [RowState] {
+        preview ? previewRowStates
+            : Self.rowStates(rows: wizard.rows, selected: selected, skipped: skipped, phase: phase)
+    }
+
+    private static func color(_ kind: RowState.Kind) -> Color {
+        switch kind {
+        case .installed: return StatusPalette.good
+        case .failed: return StatusPalette.bad
+        default: return .secondary
+        }
+    }
+
     @ViewBuilder private var status: some View {
         switch phase {
         case .fresh:
@@ -119,6 +186,15 @@ struct FirstRunAgentSetupCard: View {
         case .git:
             Text("Finish installing Apple’s Command Line Tools, then recheck Git.")
             Button("Recheck Git") { perform { await advance() } }.disabled(busy)
+        case .prerequisite(let need):
+            Text(FirstRunPrerequisites.message(for: need))
+            if need == "npm", let url = FirstRunDependency.nodeInstaller("commandem: npm not found on PATH.") {
+                LinkOpenWebLink(url: url) { Text("Download Node.js") }
+            }
+            HStack {
+                Button("Recheck") { perform { await advance() } }.disabled(busy)
+                Button("Add a project", action: addProject)
+            }
         case .installing(let id):
             ProgressView("Installing \(label(id))…").controlSize(.small)
         case .failed(let id, let diagnostic):
@@ -208,6 +284,10 @@ struct FirstRunAgentSetupCard: View {
         await wizard.refresh()
         guard wizard.lastError == nil else {
             phase = .failed("", wizard.lastError ?? "Could not check agent setup.")
+            return
+        }
+        if let need = missingPrerequisite {
+            phase = .prerequisite(need)
             return
         }
         let ids = wizard.rows.map(\.id).filter { selected.contains($0) && !skipped.contains($0) }
