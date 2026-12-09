@@ -1378,6 +1378,12 @@ func mapClaudeEventForAccount(raw []byte, now time.Time, account string) []ChatE
 		if head.Subtype == "task_progress" {
 			return mapTaskProgress(raw, ts)
 		}
+		// api_retry, hook_started and hook_response show as one compact line
+		// (chat_system_events.go); anything else stays dropped but is counted.
+		if evs := mapSystemNote(head.Subtype, raw, ts); evs != nil {
+			return evs
+		}
+		noteDroppedSystemSubtype(head.Subtype)
 		return nil
 
 	case "stream_event":
