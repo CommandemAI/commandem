@@ -188,8 +188,12 @@ var extraModules = []extraModule{
 			"lander, the floor fixer, the reviewer), not by an id, a tab address or a model name. Say what " +
 			"you asked it to do and what came back. Speak in the first person about work you did yourself; " +
 			"do not narrate it as if someone else did it.\n\n" +
-			"Why: ids and addresses change when the app relaunches, and the owner cannot tell which helper " +
-			"a bare id refers to.",
+			"- Say the role, never just \"my sub-agent\" or \"a sub-agent\": \"the Lander\", \"the piece f builder\", " +
+			"\"the Coordinator\".\n" +
+			"- Give each sub-agent that name when you start it, and join it to the squadron under the same " +
+			"name (`commandem squadron join <project> --squadron <id> --as <name>`).\n\n" +
+			"Why: on 2026-12-08 the owner found third-person self-references and unnamed sub-agents " +
+			"confusing; ids and addresses also change when the app relaunches, so a bare id says nothing.",
 	},
 	{
 		ID: "name-things-not-ids", Heading: "Name things by what they are, not by their id", DefaultOn: true,

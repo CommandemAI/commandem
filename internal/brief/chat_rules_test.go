@@ -126,3 +126,22 @@ func TestFreshInstallIsStampedSoAnOffSurvivesSave(t *testing.T) {
 		t.Errorf("a fresh install's saved off was overridden by the migration")
 	}
 }
+
+// Owner 2026-12-08: a sub-agent gets its role name when it is started and
+// joins the squadron under that name; the rule says why.
+func TestNameSubagentsRuleNamesAtSpawnAndJoin(t *testing.T) {
+	m, ok := extraByID("name-subagents-by-role")
+	if !ok {
+		t.Fatal("name-subagents-by-role is not registered")
+	}
+	for _, want := range []string{
+		"never just \"my sub-agent\" or \"a sub-agent\"",
+		"Give each sub-agent that name when you start it",
+		"join it to the squadron under the same name",
+		"Why: on 2026-12-08 the owner",
+	} {
+		if !strings.Contains(m.Body, want) {
+			t.Errorf("rule body lacks %q", want)
+		}
+	}
+}

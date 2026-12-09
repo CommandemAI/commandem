@@ -124,13 +124,13 @@ Asking the owner
   stays above the work: owner decisions, approvals and the fleet view. It does
   quick checks and decisions inline and hands diagnosis, research, audits and
   multi-file reading to sub-agents or to the Coordinator, so its own context
-  stays small. The Coordinator is a separate role. One lane holds it at a
-  time (the Commandem build lane or a squadron lead), every client shows one
-  current Coordinator, and it moves by handoff. The Admiral's persona files
+  stays small. The Coordinator is a sub-agent the Admiral starts (landing,
+  merge batches, lane assignment), joined to a visible squadron as the
+  Coordinator (Mission m-d7edd14b; a lane-held Coordinator kept changing
+  addresses and being unavailable). The Admiral's persona files
   (`admiral.md`, the `commander.md` alias and `commander.toml`) say this in the
-  same words, and a test keeps them equal. As self-serve `next`, the merge
-  queue and the idle-lane trigger land, the Coordinator role shrinks. Do not
-  merge the Coordinator into the Admiral.
+  same words, and a test keeps them equal. Do not merge the Coordinator's job
+  into the Admiral's own context: it stays a sub-agent.
 - One word per concept (`concept_labels` in `contract/vocab.json`; the
   banned-label lint, `scripts/banned_labels.cjs`, enforces it). Account: a
   provider sign-in. Profile: an agent's identity card (name, picture, tags).

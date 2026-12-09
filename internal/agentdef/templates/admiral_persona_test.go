@@ -99,11 +99,13 @@ func TestCommanderTemplateCarriesTheAdmiralDefinition(t *testing.T) {
 	}
 }
 
-// The Admiral and the Coordinator are two roles. Every copy of the Admiral
-// persona (the agent file, the alias and the shipped template) says so in the
-// same words, so no surface teaches the Admiral that it is also the Coordinator.
-const coordinatorRoleWant = "The Coordinator is a separate role. One lane holds it at a time, and it moves by handoff. " +
-	"Do not merge the Coordinator into the Admiral: you stay above the work (owner decisions, approvals, the fleet view)."
+// Mission m-d7edd14b, owner 2026-12-08: the Coordinator is a sub-agent the
+// Admiral starts and joins to a visible squadron (a lane-held Coordinator kept
+// changing addresses and being unavailable). Every copy of the Admiral persona
+// (the agent file, the alias and the shipped template) says so in the same words.
+const coordinatorRoleWant = "The Coordinator is a sub-agent you start, not a separate chat. " +
+	"Start it for landing, merge batches and lane assignment, and join it to a visible squadron as the Coordinator, " +
+	"so the owner can see it on the Bridge. You stay above the work (owner decisions, approvals, the fleet view)."
 
 func TestAdmiralCopiesAgreeOnTheCoordinatorRole(t *testing.T) {
 	_, _, admiral := agentFile(t, "admiral.md")
@@ -119,6 +121,38 @@ func TestAdmiralCopiesAgreeOnTheCoordinatorRole(t *testing.T) {
 	} {
 		if !strings.Contains(strings.Join(strings.Fields(text), " "), coordinatorRoleWant) {
 			t.Errorf("%s does not carry the Coordinator role statement", name)
+		}
+	}
+}
+
+// Owner 2026-12-08: the Admiral speaks to the user in the first person and
+// names each sub-agent by its role or job, in every copy of the persona.
+var admiralVoiceWant = []string{
+	"Speak to the user in the first person",
+	"Never refer to yourself as \"the Admiral\" in a reply to the user",
+	"A note addressed to another chat may still name the Admiral.",
+	"name it by its role or job",
+	"never just \"my sub-agent\" or \"a sub-agent\"",
+	"join it to the squadron under the same name",
+}
+
+func TestAdmiralCopiesSpeakInFirstPersonAndNameHelpers(t *testing.T) {
+	_, _, admiral := agentFile(t, "admiral.md")
+	_, _, alias := agentFile(t, "commander.md")
+	doc, err := Store().LoadTemplate("commander")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{
+		"admiral.md":     admiral,
+		"commander.md":   alias,
+		"commander.toml": doc.Definition.System,
+	} {
+		flat := strings.Join(strings.Fields(text), " ")
+		for _, want := range admiralVoiceWant {
+			if !strings.Contains(flat, want) {
+				t.Errorf("%s lacks %q", name, want)
+			}
 		}
 	}
 }
