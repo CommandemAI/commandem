@@ -5284,6 +5284,12 @@ final class CommandemChat {
                                               images: images, wire: wire, roadmapRef: roadmapRef,
                                               messageID: bubble.id) {
             for (key, value) in control { payload[key] = value }
+            if automaticReason == .operatorNote, let observation = announceObservation,
+               observation.requestsActedAck {
+                let id = AnnounceWatch.shellArgument(observation.noteID)
+                payload["text"] = providerRequestText + "\n\nAfter acting on this note, record the result with "
+                    + "commandem announce --ack \(id) --evidence \"<verifying output>\"."
+            }
         }
         if !images.isEmpty { payload["images"] = images }
         if let roadmapRef, !roadmapRef.isEmpty { payload["roadmap_ref"] = roadmapRef }

@@ -176,10 +176,14 @@ final class NamedAnnouncePipelineTests: XCTestCase {
         let lines = received.split(separator: 0x0A)
         XCTAssertEqual(lines.count, 1)
         let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: received) as? [String: Any])
-        XCTAssertEqual(payload["text"] as? String, "⟳ commandem automatic v1: operator_note\n\n" + expected)
+        let providerText = try XCTUnwrap(payload["text"] as? String)
+        XCTAssertTrue(providerText.hasPrefix("⟳ commandem automatic v1: operator_note\n\n" + expected + "\n\n"))
         // The target is mid-turn, so the note is a steer and the durable record
         // stays claimed (uncertain) until the provider accepts it into the turn.
         XCTAssertEqual(payload["type"] as? String, "steer")
+        XCTAssertTrue(providerText.contains(
+            "commandem announce --ack \(record.id) --evidence"
+        ), "the busy Codex recipient must receive the exact acted receipt command")
         let steerID = try XCTUnwrap(payload["id"] as? String)
         var terminalBytes = try Data(contentsOf: recordURL)
         XCTAssertEqual(try JSONDecoder().decode(NamedAnnounceRecord.self, from: terminalBytes).outcome, .uncertain)
