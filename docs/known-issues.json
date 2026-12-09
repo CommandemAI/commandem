@@ -707,9 +707,9 @@
         "macOS"
       ],
       "symptom": "When a limit error carried no reset time that Commandem could read (seen with Codex), the hold fell back to a 30-minute recheck, and the notice, dock and banner presented that recheck time as if it were the provider's reset. A reset time the provider did state was not shown.",
-      "workaround": "Treat the time as a recheck, not the true reset. Check the account's real reset in Usage, and use Resume once the limit has actually cleared.",
-      "status": "fix in progress",
-      "fix_ref": "8c4a5a1f9 (the notice records where the resume time came from and shows a provider-stated time first) is on branch agent/claude-4-usage-limit-reset and not yet on main.",
+      "workaround": "If your build predates the fix, treat the time as a recheck, not the true reset. Check the account's real reset in Usage, and use Resume once the limit has actually cleared.",
+      "status": "fixed in 1.0.0-beta.1",
+      "fix_ref": "25d0584f6 on main (the notice records where the resume time came from and shows a provider-stated time first; same patch as 8c4a5a1f9).",
       "since": "2026-11-30",
       "verification": "reported, not reproduced"
     },

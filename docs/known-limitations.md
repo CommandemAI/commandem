@@ -67,9 +67,9 @@ Generated from `docs/known-issues.json` (40 entries, as of 2026-12-09). A **know
 
 #### accounts
 
-- **KI-037: The usage-limit notice could show the 30-minute recheck as a reset time** (medium severity; macOS; status: fix in progress; fix: 8c4a5a1f9 (the notice records where the resume time came from and shows a provider-stated time first) is on branch agent/claude-4-usage-limit-reset and not yet on main.; since 2026-11-30; reported, not reproduced)
+- **KI-037: The usage-limit notice could show the 30-minute recheck as a reset time** (medium severity; macOS; status: fixed in 1.0.0-beta.1; fix: 25d0584f6 on main (the notice records where the resume time came from and shows a provider-stated time first; same patch as 8c4a5a1f9).; since 2026-11-30; reported, not reproduced)
   - Symptom: When a limit error carried no reset time that Commandem could read (seen with Codex), the hold fell back to a 30-minute recheck, and the notice, dock and banner presented that recheck time as if it were the provider's reset. A reset time the provider did state was not shown.
-  - Workaround: Treat the time as a recheck, not the true reset. Check the account's real reset in Usage, and use Resume once the limit has actually cleared.
+  - Workaround: If your build predates the fix, treat the time as a recheck, not the true reset. Check the account's real reset in Usage, and use Resume once the limit has actually cleared.
 
 #### cli
 
