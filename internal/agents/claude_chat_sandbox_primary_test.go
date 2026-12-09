@@ -85,7 +85,7 @@ func TestClaudeChatFloorPrimaryCheckoutRoots(t *testing.T) {
 			t.Fatalf("wrap: %v", err)
 		}
 		cmd := exec.Command(name, argv...)
-		cmd.Env = append(os.Environ(), env...)
+		cmd.Env = append(os.Environ(), append([]string{"TMPDIR=" + p.temp}, env...)...)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			return fmt.Errorf("%v: %s", err, out)
 		}
@@ -131,7 +131,7 @@ func TestClaudeChatFloorPrimaryCheckoutRoots(t *testing.T) {
 		if nested {
 			return covered(p, path)
 		}
-		return run(p, nil, "/bin/sh", "-c", `printf x > "$1"`, "sh", path)
+		return run(p, nil, "/bin/sh", "-c", floorWriteProbe, "sh", path)
 	}
 	heredoc := func(p claudeChatSandbox, prefix string) error {
 		if nested {
