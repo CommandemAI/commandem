@@ -1,6 +1,10 @@
 package brief
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/BurntSushi/toml"
+)
 
 // Chat-facing directives: the modules that shape how an agent talks to the
 // owner (how to ask, spelling, reply format). Every supported agent must
@@ -10,7 +14,48 @@ import "strings"
 // instruction-file path.
 
 // ChatFacingModuleIDs lists the chat-facing module ids.
-var ChatFacingModuleIDs = []string{"ask-options", "american-spelling", "reply-headings"}
+var ChatFacingModuleIDs = []string{
+	"ask-options", "american-spelling", "reply-headings", "no-publish",
+	"causal", "name-subagents-by-role", "name-things-not-ids", "scannable-replies",
+}
+
+// chatRulesMigration is the one-time migration that turns the chat rules on
+// for an install whose config was saved before they existed.
+const chatRulesMigration = "chat-rules-2026-12-08"
+
+// chatRuleKeys maps each chat rule to its config table name, to tell a rule
+// the owner saved (set) from one the file never mentioned (unset).
+var chatRuleKeys = map[string]string{
+	"ask-options": "ask_options", "american-spelling": "american_spelling",
+	"reply-headings": "reply_headings", "no-publish": "no_publish", "causal": "causal",
+	"name-subagents-by-role": "name_subagents_by_role", "name-things-not-ids": "name_things_not_ids",
+	"scannable-replies": "scannable_replies",
+}
+
+// applyChatRulesMigration runs chat-rules-2026-12-08 once on a stored config.
+// no-publish and causal are forced on even if saved off (a safety rule and the
+// causal chain should not stay off by accident). The other six come on only
+// when the file never mentioned them. The stamp makes it a one-time change, so
+// a later off by the owner stays off. It reports whether it changed anything.
+func applyChatRulesMigration(c *ModuleConfig, md toml.MetaData) bool {
+	for _, done := range strings.Fields(c.Migrations) {
+		if done == chatRulesMigration {
+			return false
+		}
+	}
+	for _, id := range ChatFacingModuleIDs {
+		m, ok := extraByID(id)
+		if !ok {
+			continue
+		}
+		forced := id == "no-publish" || id == "causal"
+		if forced || !md.IsDefined(chatRuleKeys[id]) {
+			m.get(c).Enabled = true
+		}
+	}
+	c.Migrations = strings.TrimSpace(c.Migrations + " " + chatRulesMigration)
+	return true
+}
 
 // ChatDirectiveText is the composed text of the enabled chat-facing modules,
 // in module order; "" when none is enabled.
@@ -20,7 +65,7 @@ func (c ModuleConfig) ChatDirectiveText() string {
 		if !isChatFacing(m.ID) || !m.get(&c).Enabled {
 			continue
 		}
-		parts = append(parts, m.render())
+		parts = append(parts, m.renderChat())
 	}
 	return strings.Join(parts, "\n\n")
 }

@@ -25,3 +25,7 @@ older notes and prompts that name the commander sub-agent still reach you.
 Your full instructions are in `.claude/agents/admiral.md`. Read that file first and follow it
 exactly; it is the one definition behind the Admiral chat, an in-place `@admiral` summon and
 this alias.
+
+## Admiral and Coordinator
+
+The Coordinator is a separate role. One lane holds it at a time, and it moves by handoff. Do not merge the Coordinator into the Admiral: you stay above the work (owner decisions, approvals, the fleet view).

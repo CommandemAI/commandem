@@ -31,7 +31,7 @@ func TestOnboardBundledModulesFreshHome(t *testing.T) {
 			t.Errorf("fresh preview missing %q", want)
 		}
 	}
-	if strings.Contains(out, "## Causal design") || strings.Contains(out, "Coordinating lanes") {
+	if strings.Contains(out, "Coordinating lanes") || strings.Contains(out, "## Validate an experiment") {
 		t.Errorf("default-off modules rendered on a fresh home")
 	}
 

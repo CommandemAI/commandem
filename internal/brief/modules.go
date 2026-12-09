@@ -48,6 +48,15 @@ type ModuleConfig struct {
 	AmericanSpelling Toggle `toml:"american_spelling"`
 	ReplyHeadings    Toggle `toml:"reply_headings"`
 	FanOut           Toggle `toml:"fan_out"`
+
+	// The three chat rules added with migration chat-rules-2026-12-08.
+	NameSubagents    Toggle `toml:"name_subagents_by_role"`
+	NameThings       Toggle `toml:"name_things_not_ids"`
+	ScannableReplies Toggle `toml:"scannable_replies"`
+
+	// Migrations lists the one-time config migrations already applied
+	// (space separated; a string keeps ModuleConfig comparable).
+	Migrations string `toml:"migrations"`
 }
 
 // Toggle is a plain on/off module.
@@ -85,6 +94,8 @@ func DefaultModuleConfig() ModuleConfig {
 	for _, m := range extraModules {
 		m.get(&c).Enabled = m.DefaultOn
 	}
+	// A fresh install already has every default, so it needs no migration.
+	c.Migrations = chatRulesMigration
 	return c
 }
 
@@ -99,6 +110,7 @@ func existingInstallConfig() ModuleConfig {
 	for _, m := range extraModules {
 		m.get(&c).Enabled = false
 	}
+	c.Migrations = ""
 	return c
 }
 
@@ -118,9 +130,14 @@ func loadStoredModuleConfig() ModuleConfig {
 		return DefaultModuleConfig()
 	}
 	c := existingInstallConfig()
-	if _, err := toml.Decode(string(b), &c); err != nil {
+	md, err := toml.Decode(string(b), &c)
+	if err != nil {
 		_, _ = store.QuarantineCorrupt(p)
 		return DefaultModuleConfig()
+	}
+	if applyChatRulesMigration(&c, md) {
+		// Persist the stamp so a later "off" by the owner stays off.
+		_ = SaveModuleConfig(c)
 	}
 	return c
 }

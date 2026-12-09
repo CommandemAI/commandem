@@ -19,6 +19,12 @@ var chatHeadings = map[string]string{
 	"ask-options":       "Ask with options, never prose questions",
 	"american-spelling": "Use American spelling",
 	"reply-headings":    "Format longer replies with headings",
+
+	"no-publish":             "Repository visibility: never publish without approval",
+	"causal":                 "Causal design: every change explains itself",
+	"name-subagents-by-role": "Name sub-agents by their role",
+	"name-things-not-ids":    "Name things by what they are, not by their id",
+	"scannable-replies":      "Structure replies so they can be scanned",
 }
 
 func registeredAgents() []string {
@@ -38,7 +44,8 @@ func registeredAgents() []string {
 }
 
 func TestChatFacingModulesAreTheExpectedSet(t *testing.T) {
-	want := []string{"ask-options", "american-spelling", "reply-headings"}
+	want := []string{"ask-options", "american-spelling", "reply-headings", "no-publish", "causal",
+		"name-subagents-by-role", "name-things-not-ids", "scannable-replies"}
 	if strings.Join(brief.ChatFacingModuleIDs, ",") != strings.Join(want, ",") {
 		t.Fatalf("chat-facing modules = %v, want %v", brief.ChatFacingModuleIDs, want)
 	}

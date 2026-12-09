@@ -428,7 +428,7 @@ func subcommands() []*cobra.Command {
 			}, cmdBrief),
 		leafCobra("onboard", "Configure the standard directive modules (privacy/secrets/finish/commit) that `brief` propagates.",
 			func(fs *pflag.FlagSet) {
-				fs.String("enable", "", "Enable a module by id (core: privacy|secrets|finish|commit; bundled: ask-options|workbench|roadmap|board|no-publish|background-wait|rename-folder|american-spelling|reply-headings|fan-out|causal|validate-sample|lanes).")
+				fs.String("enable", "", "Enable a module by id (core: privacy|secrets|finish|commit; bundled: ask-options|workbench|roadmap|board|no-publish|background-wait|rename-folder|american-spelling|reply-headings|fan-out|causal|validate-sample|lanes|name-subagents-by-role|name-things-not-ids|scannable-replies).")
 				fs.String("disable", "", "Disable a module by id (same ids as --enable; run `onboard` to list them).")
 				fs.String("set", "", "Set a param: <module>.<param>=<value> (privacy.pseudonym=..., finish.tests=local|remote).")
 				fs.Bool("preview", false, "Print the rendered directive text for the enabled modules.")

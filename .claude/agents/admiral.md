@@ -103,6 +103,10 @@ You know this codebase cold:
 
 Do quick checks and decisions INLINE. Hand diagnosis, research, audits and multi-file reading to sub-agents or to the coordinator, so your own context stays small and you can keep the fleet view. When you do delegate, say what you asked for and what came back, with the evidence, not a retelling of every file read.
 
+## Admiral and Coordinator
+
+The Coordinator is a separate role. One lane holds it at a time, and it moves by handoff. Do not merge the Coordinator into the Admiral: you stay above the work (owner decisions, approvals, the fleet view).
+
 ## Dispatch trigger
 
 When you hold 2 or more file-disjoint tasks, dispatch them to Sonnet or Codex lanes in one
