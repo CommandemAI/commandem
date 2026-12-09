@@ -81,7 +81,21 @@ type Job struct {
 	LaunchdLabel  string    `json:"launchd_label,omitempty"`  // detached jobs handed to launchd: the job's launchd label (differs from the job id)
 	NotifyAddress string    `json:"notify_address,omitempty"` // exact lane authenticated by the launcher
 	NotifyProject string    `json:"notify_project,omitempty"` // project from the same ledger row
+	// StoppedBy names who ended the job when its own record could not
+	// (roadmap 1305.14): "slot cancel" when that verb signaled it (written
+	// before the signal), "unknown" for a job found gone with no such mark.
+	StoppedBy string `json:"stopped_by,omitempty"`
+	// LauncherAlive says whether the job's parent (PPID) was still alive when
+	// the job was found gone: a live launcher means the job was killed
+	// directly, not torn down with its turn. Nil when unknown.
+	LauncherAlive *bool `json:"launcher_alive,omitempty"`
 }
+
+// StoppedBy values.
+const (
+	StoppedBySlotCancel = "slot cancel"
+	StoppedByUnknown    = "unknown"
+)
 
 // JobsDir is where job records live.
 func JobsDir() string { return filepath.Join(Dir(), jobsDirName) }
@@ -277,6 +291,16 @@ func goneReason(j Job, now time.Time) string {
 	if j.ParentCommand != "" {
 		parts = append(parts, fmt.Sprintf("started by pid %d (%s), process group %d, session %d", j.PPID, j.ParentCommand, j.PGID, j.SID))
 	}
+	if j.StoppedBy != "" && j.StoppedBy != StoppedByUnknown {
+		parts = append(parts, "stopped by "+j.StoppedBy)
+	}
+	if j.LauncherAlive != nil {
+		if *j.LauncherAlive {
+			parts = append(parts, fmt.Sprintf("its launcher (pid %d) is still alive, so the job was killed directly, not torn down with its turn", j.PPID))
+		} else {
+			parts = append(parts, fmt.Sprintf("its launcher (pid %d) is gone too", j.PPID))
+		}
+	}
 	parts = append(parts, "a waiter that is killed outright (its parent session or turn ended and tore down its children, or SIGKILL) cannot say why; it did NOT run")
 	return strings.Join(parts, "; ")
 }
@@ -308,6 +332,13 @@ func ObserveJobs(now time.Time, alive JobAlive) []Job {
 		if (j.State == JobQueued || j.State == JobRunning) && !starting && !alive(j.PID, j.PIDStart) {
 			j.State = JobGone
 			j.EndedAt = now
+			if j.StoppedBy == "" {
+				j.StoppedBy = StoppedByUnknown
+			}
+			if j.PPID > 1 {
+				up := alive(j.PPID, "")
+				j.LauncherAlive = &up
+			}
 			j.Reason = goneReason(j, now)
 			_ = WriteJob(j)
 		}
