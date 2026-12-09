@@ -43,6 +43,7 @@ enum AdmiralSnapshotCatalog {
             out.append("admiral-alerts-five-\(scheme).png")
             out.append("admiral-alerts-expanded-\(scheme).png")
             out.append("admiral-alerts-hide-menu-\(scheme).png")
+            out.append("admiral-hide-arrow-\(scheme).png")
             out.append("admiral-shortcut-settings-\(scheme).png")
             out.append("admiral-shortcut-menu-\(scheme).png")
             out.append("admiral-steps-settings-\(scheme).png")
@@ -450,6 +451,18 @@ extension Snapshot {
             .padding(Space.md)
             .themedSurface(.base, fallback: Color.clear).themedForeground()
             .tint(Color(hex: theme.accent))
+            .preferredColorScheme(dark ? .dark : .light)
+        }
+        shot("admiral-hide-arrow-\(scheme)", into: dir, size: CGSize(width: 160, height: 50)) {
+            HStack(spacing: Space.md) {
+                ForEach(AdmiralPanelSide.allCases, id: \.self) { side in
+                    Image(systemName: side.hideSystemImage)
+                        .accessibilityLabel(AdmiralHotkeyHelp.close)
+                }
+            }
+            .foregroundStyle(.secondary)
+            .padding(Space.md)
+            .themedSurface(.base, fallback: Color.clear)
             .preferredColorScheme(dark ? .dark : .light)
         }
         shot("admiral-badge-sizes-\(scheme)", into: dir, size: CGSize(width: 260, height: 90)) {

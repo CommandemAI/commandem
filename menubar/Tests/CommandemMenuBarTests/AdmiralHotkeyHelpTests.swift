@@ -21,7 +21,7 @@ final class AdmiralHotkeyHelpTests: XCTestCase {
     }
 
     func testCloseHelpNamesOnlyTheInWindowToggle() {
-        XCTAssertEqual(AdmiralHotkeyHelp.close, "Close (Cmd-Shift-.)")
+        XCTAssertEqual(AdmiralHotkeyHelp.close, "Hide Admiral (Cmd-Shift-.)")
     }
 
     @MainActor func testReloadTabBumpsTheReloadNonce() {
