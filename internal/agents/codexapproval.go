@@ -142,6 +142,15 @@ func (w *codexStderr) Write(p []byte) (int, error) {
 // stdin remains available for request responses while generation is in flight.
 func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt string, emit func(ChatEvent), images ...[]byte) (sid string, retErr error) {
 	sid = resume
+	if compact := opts.codexCompaction; compact != nil {
+		publish := emit
+		emit = func(event ChatEvent) {
+			if event.Event == "tool" || event.Event == "tool_result" {
+				compact.tracker.Observe(event)
+			}
+			publish(event)
+		}
+	}
 	// Mirrors chat.go's COMMANDEM_CHAT_TIMING instrumentation for Claude's
 	// resume-per-turn path (Mission 663): the watched Codex app-server turn
 	// has no equivalent phase visibility, so a cross-agent steering/resume
@@ -557,6 +566,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	inputTokens, outputTokens := 0, 0
 	var cachedTokens *int
 	usageReported := false
+	providerCompacted := false
 	for {
 		var msg codexRPC
 		if len(backlog) > 0 {
@@ -1081,6 +1091,8 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 		case "item/completed":
 			item := p.Item
 			switch item.Type {
+			case "contextCompaction":
+				providerCompacted = true
 			case "agentMessage":
 				emit(ChatEvent{Event: "message", Ts: nowRFC(), Role: "assistant", Text: item.Text})
 			case "commandExecution":
@@ -1138,7 +1150,15 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				return sid, failure
 			}
 			tlog("turn/completed")
-			emit(ChatEvent{Event: "result", Ts: nowRFC(), Session: sid, UsageReported: &usageReported, PromptTokens: inputTokens, OutputTokens: outputTokens, CachedTokens: cachedTokens, ActualModel: actualModel})
+			result := ChatEvent{Event: "result", Ts: nowRFC(), Session: sid, UsageReported: &usageReported, PromptTokens: inputTokens, OutputTokens: outputTokens, CachedTokens: cachedTokens, ActualModel: actualModel}
+			if compact := opts.codexCompaction; compact != nil {
+				if providerCompacted {
+					compact.tracker.Observe(ChatEvent{Event: "result"})
+				} else {
+					compact.afterTurn(ctx, result, turnID, rpc, &backlog, incoming, emit)
+				}
+			}
+			emit(result)
 			return sid, nil
 		}
 	}

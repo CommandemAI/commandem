@@ -66,6 +66,31 @@ func TestCodexSteeringProviderFixture(t *testing.T) {
 			if len(params.Input) != 1 {
 				os.Exit(4)
 			}
+			if strings.HasPrefix(scenario, "compact-") {
+				tokens := 900000
+				if scenario == "compact-low" {
+					tokens = 1000
+				}
+				note("thread/tokenUsage/updated", map[string]any{
+					"threadId": "steering-thread", "turnId": "active",
+					"tokenUsage": map[string]any{
+						"last":  map[string]int{"inputTokens": tokens},
+						"total": map[string]int{"inputTokens": 999999},
+					},
+				})
+				note("thread/tokenUsage/updated", map[string]any{
+					"threadId": "other-thread", "turnId": "active",
+					"tokenUsage": map[string]any{"last": map[string]int{"inputTokens": 999999}},
+				})
+				if scenario == "compact-provider-already-did" {
+					note("item/completed", map[string]any{
+						"threadId": "steering-thread", "turnId": "active",
+						"item": map[string]string{"type": "contextCompaction", "id": "provider-compaction"},
+					})
+				}
+				complete()
+				continue
+			}
 			if params.Input[0].Text != "BASELINE" {
 				answer = params.Input[0].Text
 				complete()
@@ -80,6 +105,23 @@ func TestCodexSteeringProviderFixture(t *testing.T) {
 				continue
 			}
 			send(map[string]any{"id": 77, "method": "item/commandExecution/requestApproval", "params": map[string]string{"threadId": "steering-thread", "turnId": "active", "itemId": "tool", "command": "git push origin fixture", "cwd": "/fixture"}})
+		case "thread/compact/start":
+			var params struct {
+				ThreadID string `json:"threadId"`
+			}
+			if active || json.Unmarshal(request.Params, &params) != nil || params.ThreadID != "steering-thread" {
+				os.Exit(7)
+			}
+			response(map[string]any{})
+			note("item/completed", map[string]any{
+				"threadId": "steering-thread", "turnId": "compaction",
+				"item": map[string]string{"type": "contextCompaction", "id": "compaction-item"},
+			})
+			status := "completed"
+			if scenario == "compact-failed" {
+				status = "failed"
+			}
+			note("turn/completed", map[string]any{"threadId": "steering-thread", "turn": map[string]string{"id": "compaction", "status": status}})
 		case "turn/steer":
 			if !active {
 				send(map[string]any{"id": request.ID, "error": map[string]any{"code": -32600, "message": "no active turn"}})

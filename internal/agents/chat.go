@@ -509,6 +509,7 @@ type ChatOpts struct {
 	approvalTimeout   time.Duration
 	approvalSession   func() string
 	codexSteers       <-chan codexSteerRequest
+	codexCompaction   *codexCompaction
 	// AllowElevated opts this session into ELEVATED approval: the liftable
 	// RiskyToolDenylist entries (git push / gh / curl / wget / WebFetch) are
 	// dropped from --disallowedTools so they reach the interactive gate for a
