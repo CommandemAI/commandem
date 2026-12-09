@@ -215,7 +215,7 @@ enum IntentDispatchAction: Equatable {
         switch self {
         case .acknowledge(let project): "Acknowledged \(project) in Commandem."
         case .snooze(let project): "Snoozed \(project) in Commandem."
-        case .stopAll: "Stopped local Commandem agent runs and paused the local runner."
+        case .stopAll: "Stopped local Commandem agent work and paused the local runner."
         }
     }
 
@@ -223,7 +223,7 @@ enum IntentDispatchAction: Equatable {
         switch self {
         case .acknowledge: "Commandem could not acknowledge that project."
         case .snooze: "Commandem could not snooze that project."
-        case .stopAll: "Commandem could not stop the local agent runs."
+        case .stopAll: "Commandem could not stop the local agent work."
         }
     }
 }
@@ -301,14 +301,14 @@ struct ReviewInboxSummaryIntent: AppIntent {
 }
 
 struct AgentQueueSummaryIntent: AppIntent {
-    static var title: LocalizedStringResource = "Commandem Agent Runs"
+    static var title: LocalizedStringResource = "Commandem Agent Work"
     static var description = IntentDescription(
-        "Summarize active, waiting, and failed agent runs")
+        "Summarize active, waiting, and failed agent work")
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
         let summary = await runIntentSummary(
             arguments: ["queue", "--json"],
-            unavailable: "Commandem agent runs are unavailable right now.",
+            unavailable: "Commandem agent work is unavailable right now.",
             decode: decodeQueueSummary)
         return .result(value: summary)
     }
@@ -384,15 +384,15 @@ struct SnoozeProjectIntent: AppIntent {
 }
 
 struct StopAllAgentRunsIntent: AppIntent {
-    static var title: LocalizedStringResource = "Stop Commandem Agent Runs"
+    static var title: LocalizedStringResource = "Stop Commandem Agent Work"
     static var description = IntentDescription(
-        "Stop local agent runs and pause the local Commandem runner after confirmation")
+        "Stop local agent work and pause the local Commandem runner after confirmation")
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
         try await requestCommandemConfirmation(
-            "Stop every local Commandem agent run and pause the local runner? Remote Outposts are not affected.",
+            "Stop all local Commandem agent work and pause the local runner? Remote Outposts are not affected.",
             actionName: .custom(
-                acceptLabel: "Stop Runs",
+                acceptLabel: "Stop Work",
                 acceptAlternatives: ["Stop All"],
                 denyLabel: "Cancel",
                 denyAlternatives: ["Keep Running"],
@@ -434,9 +434,10 @@ struct CommandemShortcuts: AppShortcutsProvider {
             intent: AgentQueueSummaryIntent(),
             phrases: [
                 "What are my agents doing in \(.applicationName)",
+                "Show \(.applicationName) agent work",
                 "Show \(.applicationName) agent runs",
             ],
-            shortTitle: "Agent Runs",
+            shortTitle: "Agent Work",
             systemImageName: "bolt.horizontal.circle")
         AppShortcut(
             intent: OpenProjectIntent(),
@@ -462,9 +463,10 @@ struct CommandemShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: StopAllAgentRunsIntent(),
             phrases: [
+                "Stop all agent work in \(.applicationName)",
                 "Stop all agent runs in \(.applicationName)",
             ],
-            shortTitle: "Stop Agent Runs",
+            shortTitle: "Stop Agent Work",
             systemImageName: "stop.circle")
     }
 }

@@ -127,7 +127,7 @@ final class CommandemIntentsTests: XCTestCase {
         let failure = await performIntentDispatch(.stopAll) { _ in
             CommandemExec.Result(ok: false, output: "", stderr: "credential detail", exitCode: 1)
         }
-        XCTAssertEqual(failure, "Commandem could not stop the local agent runs.")
+        XCTAssertEqual(failure, "Commandem could not stop the local agent work.")
         XCTAssertFalse(failure.contains("credential"))
     }
 

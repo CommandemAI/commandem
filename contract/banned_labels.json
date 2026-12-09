@@ -6,6 +6,9 @@
     "crew role",
     "legacy Gemini",
     "active swarms",
+    "commandem agent runs",
+    "stop agent runs",
+    "\"stop runs\"",
     "Gemini \\(API key, legacy\\)"
   ],
   "account_words": "\\b(accounts?|sign[- ]?in|sign[- ]?out|log ?in|provider)\\b",
