@@ -834,6 +834,14 @@ struct AppKitTranscriptView: NSViewRepresentable {
             // (copyToComposer) rather than sent outright -- the directive is
             // "select OR EDIT in one tap", and silently sending a turn on a
             // single click is not a decision the user confirmed.
+            // RUN IN TERMINAL on an owner-run card: prefill a terminal prompt, never execute.
+            if url.scheme == "commandem-chat", url.host == "runterminal",
+               let token = url.pathComponents.filter({ $0 != "/" }).first,
+               let text = TranscriptDoc.runPayload(token: token) {
+                if let run = actions?.runInTerminal { run(text) }
+                else { actions?.flash?("This view cannot open a terminal.") }
+                return true
+            }
             if url.scheme == "commandem-chat", url.host == "option",
                let i = Int(url.pathComponents.filter({ $0 != "/" }).first ?? ""),
                let text = TranscriptDoc.copyPayload(i) {

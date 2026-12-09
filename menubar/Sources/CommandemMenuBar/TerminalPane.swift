@@ -123,6 +123,61 @@ final class TerminalRegistry {
         return true
     }
 
+    // Test seams. The defaults are the real pty checks and writes.
+    /// True when the session's shell is the foreground process group of its pty, i.e. the prompt is what
+    /// reads the keyboard. A running program (a server, an editor, a REPL, a password prompt) is not.
+    var shellIsForeground: (LocalProcessTerminalView) -> Bool = { tv in
+        guard let p = tv.process else { return false }
+        guard p.running, p.childfd >= 0, p.shellPid > 0 else { return false }
+        // forkpty makes the child a session leader, so its pgid is its pid.
+        return tcgetpgrp(p.childfd) == p.shellPid
+    }
+    var writeToSession: (LocalProcessTerminalView, String) -> Void = { $0.send(txt: $1) }
+
+    /// Types an owner-run command at the session's prompt WITHOUT Return (Mission m-a169a43c). The text is
+    /// sanitized again here, at the pty boundary, whoever asked; a rejected, unselected or busy session
+    /// (something other than the shell holds the foreground) writes nothing.
+    @discardableResult
+    func prefill(project: String, session: Int, raw: String) -> OwnerRunCommand.Verdict {
+        let verdict = OwnerRunCommand.sanitize(raw)
+        guard let command = verdict.command else { return verdict }
+        guard selectedByProject[project] == session,
+              let tab = store[project]?.first(where: { $0.id == session }) else {
+            return .rejected("No terminal session is ready.")
+        }
+        guard shellIsForeground(tab.view) else {
+            return .rejected("A program is running in this terminal.")
+        }
+        writeToSession(tab.view, command)
+        return verdict
+    }
+
+    func isShellForeground(project: String, session: Int) -> Bool {
+        guard let tab = store[project]?.first(where: { $0.id == session }) else { return false }
+        return shellIsForeground(tab.view)
+    }
+
+    /// Prefill `session` when its shell has the foreground; otherwise open a NEW session (`open`) and type
+    /// there once its shell is up. Never types into a busy session. Suspends rather than blocks.
+    @MainActor
+    func prefillOrOpen(project: String, session: Int, raw: String,
+                       open: () async -> Int?, readyTimeout: TimeInterval = 3) async -> OwnerRunCommand.Verdict {
+        let verdict = OwnerRunCommand.sanitize(raw)
+        guard verdict.command != nil else { return verdict }
+        if isShellForeground(project: project, session: session) {
+            return prefill(project: project, session: session, raw: raw)
+        }
+        guard let fresh = await open(), fresh != session else {
+            return .rejected("A program is running in the terminal and a new one could not be started.")
+        }
+        let deadline = Date().addingTimeInterval(readyTimeout)
+        while !isShellForeground(project: project, session: fresh), Date() < deadline {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        select(fresh, for: project)
+        return prefill(project: project, session: fresh, raw: raw)
+    }
+
     // Borrow a session's view (detached from any prior SwiftUI host so it can
     // be re-parented). nil if the id no longer exists.
     func view(project: String, session id: Int) -> LocalProcessTerminalView? {
@@ -327,7 +382,40 @@ struct TerminalTabView: View {
             seedPreview()
             await sync()
             await openIfNeeded()
+            await deliverOwnerRun()
         }
+        .onReceive(NotificationCenter.default.publisher(for: OwnerRunPrefill.requested)) { note in
+            guard (note.object as? String) == project else { return }
+            Task { await deliverOwnerRun() }
+        }
+    }
+
+    /// A queued owner-run command from the chat: wait for a live session (the open path may still be
+    /// starting one), then type the command at its prompt. Never presses Return. The request is taken only
+    /// once a session is ready, so a second caller cannot deliver it twice.
+    @MainActor private func deliverOwnerRun() async {
+        guard !isSnapshotting, project != PersistentTerminal.fleet, OwnerRunPrefill.hasPending(project: project) else { return }
+        if sessionIDs.isEmpty, commandemPath != nil, !operationBusy {
+            await addSession(restore: false)
+        }
+        var waited = 0
+        while selected == nil, waited < 40, !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            waited += 1
+        }
+        guard let session = selected, let raw = OwnerRunPrefill.take(project: project) else {
+            if OwnerRunPrefill.take(project: project) != nil {
+                holderMessage = "A terminal could not be started, so the command was not typed. Use Copy instead."
+            }
+            return
+        }
+        // A busy session (a program holds the pty foreground) is never typed into: open a new one.
+        let verdict = await TerminalRegistry.shared.prefillOrOpen(project: project, session: session, raw: raw) {
+            let before = Set(sessionIDs)
+            await addSession(restore: false)
+            return selected.flatMap { before.contains($0) ? nil : $0 }
+        }
+        if let why = verdict.reason { holderMessage = "The command was not typed. " + why }
     }
 
     /// The chat tab strip itself (one shared look), with the working
@@ -471,7 +559,8 @@ struct ShellTab: View {
     let project: String
     let workingDir: String
     let model: CommandemModel
-    @AppStorage("commandem.shellMode") private var mode = "terminal"
+    static let modeKey = "commandem.shellMode"
+    @AppStorage(ShellTab.modeKey) private var mode = "terminal"
 
     var body: some View {
         VStack(spacing: 0) {

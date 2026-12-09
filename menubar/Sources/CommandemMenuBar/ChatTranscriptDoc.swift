@@ -99,6 +99,30 @@ enum TranscriptDoc {
         return h
     }
 
+    /// Run in Terminal links carry an opaque random token, never the content-hash index. A token is minted
+    /// when the card's chip is drawn and maps to that block's text only; an agent cannot write a working
+    /// link because it cannot know a token (security review, Mission m-a169a43c).
+    private static var runTokens: [String: String] = [:]
+    private static var runTokenOrder: [String] = []
+
+    static func registerRunToken(_ command: String) -> String {
+        let token = UUID().uuidString
+        copyLock.lock(); defer { copyLock.unlock() }
+        runTokens[token] = command
+        runTokenOrder.append(token)
+        // Old renders' tokens go on a bounded FIFO; only on-screen cards need a live one.
+        if runTokenOrder.count > 512 {
+            for old in runTokenOrder.prefix(128) { runTokens.removeValue(forKey: old) }
+            runTokenOrder.removeFirst(128)
+        }
+        return token
+    }
+
+    static func runPayload(token: String) -> String? {
+        copyLock.lock(); defer { copyLock.unlock() }
+        return runTokens[token]
+    }
+
     static func copyPayload(_ i: Int) -> String? {
         copyLock.lock(); defer { copyLock.unlock() }
         return copyPayloads[i]
@@ -363,7 +387,9 @@ enum TranscriptDoc {
             let link: URL?
             switch linkPolicy {
             case .message:
-                link = run.link
+                // Agent text can never carry a Run in Terminal link: only the card's own chip may.
+                if let authored = run.link, authored.scheme == "commandem-chat",
+                   authored.host?.lowercased() == "runterminal" { link = nil } else { link = run.link }
             case .note(let root):
                 if let authored = run.link {
                     // Temporary: the note's bare-reference pass must not turn a
@@ -1452,7 +1478,7 @@ enum TranscriptDoc {
                 // meant BOTH no syntax colouring AND an empty top-left corner,
                 // since the header row then carried nothing but a right-floating
                 // Copy chip. Inferring the language fixes both at once.
-                let effLang = lang ?? TranscriptDoc.inferFenceLanguage(s)
+                let effLang = OwnerRunCommand.isOwnerRun(lang: lang) ? "bash" : (lang ?? TranscriptDoc.inferFenceLanguage(s))
                 // The control flips to a checkmark (or an error mark) for ~1.5s
                 // after a click, matching the live-tail CodeBlockView. State is
                 // keyed by content hash so it survives the rebuild that paints
@@ -1469,7 +1495,15 @@ enum TranscriptDoc {
                 // layer is on; the fixed system colours when it is off).
                 // The chip is tinted over the card it sits on (a diff keeps the neutral card, see below).
                 let chipSurface = pal.map { ["diff", "patch"].contains(effLang?.lowercased() ?? "") ? $0.cardBackground : $0.codeCardFill(level) }
-                let copyChip = TranscriptDoc.copyChip(payload: s, index: copyIndex, noun: nil, style: style, on: chipSurface)
+                let copyChip = NSMutableAttributedString(attributedString:
+                    TranscriptDoc.copyChip(payload: s, index: copyIndex, noun: nil, style: style, on: chipSurface))
+                // OWNER-RUN: only this fence tag gets Run in Terminal, placed before Copy (one document, link runs).
+                if OwnerRunCommand.isOwnerRun(lang: lang) {
+                    let run = NSMutableAttributedString(attributedString: TranscriptDoc.runChip(
+                        command: s, style: style, on: chipSurface))
+                    run.append(NSAttributedString(string: " "))
+                    copyChip.insert(run, at: 0)
+                }
                 // The isDark overload, guarded: xctest has no NSApplication
                 // (the documented reason SyntaxHighlightTests use it too).
                 let isDark = (NSApp as NSApplication?)?.effectiveAppearance
@@ -1499,7 +1533,7 @@ enum TranscriptDoc {
                 // A MULTI-line block still gets the header bar, where the row
                 // costs no extra height relative to the block and reads as a
                 // title (language left, copy right) the way every editor draws it.
-                if let oneLine = TranscriptDoc.oneLineFence(s) {
+                if !OwnerRunCommand.isOwnerRun(lang: lang), let oneLine = TranscriptDoc.oneLineFence(s) {
                     let code = highlighted(oneLine)
                     code.append(NSAttributedString(string: "\u{00A0}\u{00A0}"))
                     code.append(copyChip)
@@ -1795,6 +1829,36 @@ enum TranscriptDoc {
             .backgroundColor: fill,
             .link: URL(string: "commandem-chat://copyblock/\(index)")!,
         ])
+    }
+
+    /// The Run in Terminal control of an `owner-run` card: a link run beside Copy, from the same chip colours.
+    /// It prefills a terminal prompt and never executes (the owner's Return is the approval). A block the
+    /// sanitizer rejects gets an inert chip (no link) whose tooltip names the reason, so Copy stays the way out.
+    static func runChip(command: String, style: Style, on surface: NSColor? = nil) -> NSAttributedString {
+        let verdict = OwnerRunCommand.sanitize(command)
+        let enabled = verdict.command != nil
+        let label = "\u{25B6}\u{00A0}Run\u{00A0}in\u{00A0}Terminal"
+        let fill: NSColor, ink: NSColor
+        if style.colour == .off {
+            fill = enabled ? NSColor.controlAccentColor.withAlphaComponent(0.9) : NSColor.tertiaryLabelColor.withAlphaComponent(0.25)
+            ink = enabled ? .white : .secondaryLabelColor
+        } else {
+            let pal = style.palette
+            let chip = copyChipColours(pal, token: enabled ? .you : .meta, on: surface ?? pal.background)
+            fill = chip.fill; ink = chip.ink
+        }
+        var attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 10.5, weight: .semibold),
+            .foregroundColor: ink,
+            .backgroundColor: fill,
+        ]
+        if enabled {
+            attrs[.link] = URL(string: "commandem-chat://runterminal/\(registerRunToken(command))")!
+            attrs[.toolTip] = "Type this at a Commandem terminal prompt without running it. You press Return."
+        } else {
+            attrs[.toolTip] = verdict.reason ?? "This command cannot be prefilled."
+        }
+        return NSAttributedString(string: "\u{00A0}" + label + "\u{00A0}", attributes: attrs)
     }
 
     static let copyChipTint: CGFloat = 0.20
@@ -5567,6 +5631,7 @@ struct TranscriptDocView: NSViewRepresentable {
         var onNoteAction: ((String, UUID) -> Bool)?
         /// A file reference in a note ("AppUpdateWatch.swift:140").
         var onOpenFileRef: ((String) -> Void)?
+        var onRunInTerminal: ((String) -> Void)?
         /// "Open full table" (message id, table ordinal within that message).
         var onOpenTable: ((UUID, Int) -> Void)?
         /// Says why a link was refused (the pane's flash). nil in fixtures.
@@ -5592,6 +5657,7 @@ struct TranscriptDocView: NSViewRepresentable {
             .init(dismantled: dismantled, toggleRun: onToggleRun, toggleFold: onToggleFold,
                   openRoadmapRef: onOpenRoadmapRef, openSquadron: onOpenSquadron, openFile: onOpenFile,
                   openPath: onOpenPath, noteAction: onNoteAction, openFileRef: onOpenFileRef, openTable: onOpenTable,
+                  runInTerminal: onRunInTerminal,
                   copyToComposer: onCopyToComposer, optionsSelectionChanged: onOptionsSelectionChanged,
                   rebuild: { [weak self] in self?.rebuild?() }, flash: onFlash,
                   projectRoots: onProjectRoots)
@@ -5804,6 +5870,7 @@ struct TranscriptDocView: NSViewRepresentable {
             // without it opens nothing rather than a path it cannot check.
             noteActions?.openFileRef?(ref)
         }
+        context.coordinator.onRunInTerminal = noteActions?.runInTerminal
         context.coordinator.onOpenTable = { id, ordinal in
             guard let m = msgs.first(where: { $0.id == id }),
                   let table = TranscriptDoc.tableAt(m.text, ordinal: ordinal) else { return }

@@ -41,6 +41,8 @@ struct MarkdownText: View {
     /// SAME pane closures the document renderer's links reach, so a short
     /// chat's choices behave exactly like the settled document's.
     var options: ChatOptionActions? = nil
+    /// Run in Terminal for an `owner-run` fence (prefills a prompt, never executes). nil on every non-chat surface.
+    var runInTerminal: ((String) -> Void)? = nil
 
     @ViewBuilder private func withMenu<V: View>(_ v: V) -> some View {
         if let menu {
@@ -90,7 +92,7 @@ struct MarkdownText: View {
                     if let options, let multi = Self.optionsFenceKind(lang) {
                         ChatOptionChoices(body: s, multi: multi, actions: options)
                     } else {
-                        CodeBlockView(code: s, language: lang)
+                        CodeBlockView(code: s, language: lang, runInTerminal: runInTerminal)
                     }
 
                 case .table(let tbl):
@@ -560,9 +562,13 @@ struct MarkdownText: View {
         private var codeMenuTestContext: CodeContextMenu.TestContext?
         #endif
 
-        init(code: String, language: String?) {
+        /// Set only by chat rows; consulted only when the fence is tagged `owner-run`.
+        let runInTerminal: ((String) -> Void)?
+
+        init(code: String, language: String?, runInTerminal: ((String) -> Void)? = nil) {
             self.code = code
             self.language = language
+            self.runInTerminal = runInTerminal
         }
 
         #if DEBUG
@@ -618,6 +624,17 @@ struct MarkdownText: View {
                         .kerning(0.6)
                         .lineLimit(1)
                     Spacer(minLength: 4)
+                    if OwnerRunCommand.isOwnerRun(lang: language), let runInTerminal {
+                        let verdict = OwnerRunCommand.sanitize(code)
+                        Button { runInTerminal(code) } label: {
+                            Label("Run in Terminal", systemImage: "play.fill")
+                                .labelStyle(.titleAndIcon).font(.caption2.weight(.semibold))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(verdict.command == nil ? Color.secondary : Color.accentColor)
+                        .disabled(verdict.command == nil)
+                        .help(verdict.reason ?? "Type this at a Commandem terminal prompt without running it. You press Return.")
+                    }
                     Button { expandCode() } label: {
                         Image(systemName: "arrow.up.left.and.arrow.down.right").font(.caption2)
                             .foregroundStyle(.secondary)

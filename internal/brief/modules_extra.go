@@ -66,7 +66,11 @@ var extraModules = []extraModule{
 			"renders them as tappable chips:\n\n" +
 			"```options\nAdd tests now\nRefactor the tokenizer first\nRefactor, then tests\n```\n\n" +
 			"When several answers can apply at once, use ```options-multi instead (rendered as checkboxes). " +
-			"Emit a block only for a real choice, not for open-ended questions that need a typed answer.",
+			"Emit a block only for a real choice, not for open-ended questions that need a typed answer.\n\n" +
+			"When the owner must run a command themselves (outside your sandbox), put it in a fenced " +
+			"```owner-run block: a single line, no escape or control characters. Commandem shows Run in " +
+			"Terminal and Copy buttons; Run in Terminal only types the command at the prompt and the owner " +
+			"presses Return, so it never executes on its own. Commands in plain sh or bash blocks get Copy only.",
 	},
 	{
 		ID: "workbench", Heading: "Isolate concurrent repository work in a small pool of workbenches", DefaultOn: true,

@@ -91,6 +91,7 @@ struct TranscriptFragmentHost: NSViewRepresentable {
         var onToggleTool: ((UUID) -> Void)?
         var onNoteAction: ((String, UUID) -> Bool)?
         var onOpenFileRef: ((String) -> Void)?
+        var onRunInTerminal: ((String) -> Void)?
         var onOpenRoadmapRef: ((TranscriptDoc.RoadmapRef) -> Void)?
         var onOpenSquadron: ((String) -> Bool)?
         /// What a refused link says (the pane's flash).
@@ -111,6 +112,7 @@ struct TranscriptFragmentHost: NSViewRepresentable {
             .init(toggleRun: onToggleRun, toggleFold: onToggleFold, toggleTool: onToggleTool,
                   openRoadmapRef: onOpenRoadmapRef, openSquadron: onOpenSquadron, openPath: onOpenPath,
                   noteAction: onNoteAction, openFileRef: onOpenFileRef, openTable: onOpenTable,
+                  runInTerminal: onRunInTerminal,
                   copyToComposer: onCopyToComposer, optionsSelectionChanged: onOptionsSelectionChanged,
                   rebuild: { [weak self] in self?.rebuild?() }, flash: onFlash,
                   projectRoots: onProjectRoots)
@@ -399,6 +401,7 @@ struct TranscriptFragmentHost: NSViewRepresentable {
         // A file reference has ONE opener (NoteFileRefs.open, through the pane): a host without it cannot
         // check the project boundary, so it opens nothing.
         coordinator.onOpenFileRef = { ref in noteActions?.openFileRef?(ref) }
+        coordinator.onRunInTerminal = noteActions?.runInTerminal
         coordinator.onOpenPath = noteActions?.openFile
         coordinator.onProjectRoots = noteActions?.linkRoute?.ownProjectRoots
         coordinator.onOpenRoadmapRef = noteActions?.openRoadmapRef

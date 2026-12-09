@@ -187,3 +187,20 @@ func TestWorkbenchModuleTeachesPoolWorkflow(t *testing.T) {
 		t.Errorf("old per-task wording survived:\n%s", sec)
 	}
 }
+
+// Mission m-a169a43c: agents wrap owner-run commands in an owner-run fence so the
+// chat can offer "Run in Terminal". The directive must teach exactly that tag,
+// and must tell agents that plain sh blocks get no button.
+func TestAskOptionsModuleTeachesOwnerRunFence(t *testing.T) {
+	var body string
+	for _, m := range extraModules {
+		if m.ID == "ask-options" {
+			body = m.Body
+		}
+	}
+	for _, want := range []string{"```owner-run", "Run in Terminal", "single line", "never execute"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("ask-options directive lost %q", want)
+		}
+	}
+}

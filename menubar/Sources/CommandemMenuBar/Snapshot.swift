@@ -1530,6 +1530,34 @@ enum Snapshot {
         }
     }
 
+    /// Mission m-a169a43c: a plain bash block (Copy only), an owner-run block (Run in Terminal + Copy) and a
+    /// rejected multi-command owner-run block (Run disabled), on the short-chat row path.
+    static func renderOwnerRunSample(into dir: String) {
+        var actions = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            toggleTool: { _ in }, openFile: { _ in })
+        actions.runInTerminal = { _ in }
+        let msgs = [
+            CommandemChat.ChatMessage(role: "assistant", text: "Example only, no button:\n\n```bash\nmake test\n```\n"),
+            CommandemChat.ChatMessage(role: "assistant",
+                text: "Run this outside the sandbox:\n\n```owner-run\nsudo launchctl kickstart -k system/com.commandem.helper\n```\n"),
+            CommandemChat.ChatMessage(role: "assistant",
+                text: "Two commands, so Copy only:\n\n```owner-run\nmake install-native\nmake relaunch\n```\n"),
+        ]
+        shot("chat-owner-run-block", into: dir, size: CGSize(width: 560, height: 420)) {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(msgs) { m in
+                    ChatMessageRow(message: m, bubbleColorName: "Blue",
+                                   fontDesignName: "System", fontSizeName: "100",
+                                   densityName: "regular", busy: false, toolExpanded: false,
+                                   userIndex: nil, contextTurn: nil, actions: actions)
+                }
+                Spacer()
+            }.padding(12)
+        }
+    }
+
     static func renderShortChatOptionsSample(into dir: String) {
         let noop = ChatRowActions(
             copy: { _ in }, reply: { _ in }, editRewind: { _ in },
@@ -3337,6 +3365,7 @@ enum Snapshot {
         renderOptionsMultiComposerSample(into: dir)
         renderMentionSuggestionSamples(into: dir)
         renderShortChatOptionsSample(into: dir)
+        renderOwnerRunSample(into: dir)
         renderLogOutcomeSamples(into: dir)
         renderLocalModelLabelSample(into: dir)
         renderInferredOptionChipsSample(into: dir)

@@ -99,6 +99,9 @@ struct ChatRowActions {
     /// A file reference in a note was clicked ("AppUpdateWatch.swift:140"): resolve it inside the project
     /// and open it, or say it could not be found. nil in fixtures (the plain path opener is used instead).
     var openFileRef: ((String) -> Void)? = nil
+    /// An `owner-run` block's Run in Terminal: the pane sanitizes, switches to the Terminal tab and prefills
+    /// the prompt. Never executes. nil in fixtures.
+    var runInTerminal: ((String) -> Void)? = nil
     /// The chat's project directory: a note's file reference is a link only when it resolves inside it.
     var projectRoot: String? = nil
     /// Puts text at the START of the composer draft, keeping what is already typed (a note's Reply).
@@ -804,7 +807,8 @@ struct ChatMessageRow: View, Equatable {
                                      menu: { AnyView(self.menuItems) },
                                      options: ChatOptionActions(
                                         load: actions.copyToComposer,
-                                        selectionChanged: actions.onOptionsSelectionChanged))
+                                        selectionChanged: actions.onOptionsSelectionChanged),
+                                     runInTerminal: actions.runInTerminal)
                             .font(chatFont)
                             .padding(EdgeInsets(top: Space.sm * look.densityScale, leading: Space.md,
                                                 bottom: Space.sm * look.densityScale, trailing: Space.md))
@@ -2676,6 +2680,15 @@ extension ChatPaneView {
             openSenderTab: { openSenderTab($0) },
             openFileRef: { ref in
                 NoteFileRefs.open(ref, project: project, model: model, paneKey: chatNamespace)
+            },
+            runInTerminal: { raw in
+                // Prefill only: the sanitizer runs here and again at the pty write; Return stays the owner's.
+                switch OwnerRunPrefill.request(project: project, raw: raw) {
+                case .rejected(let why): model.flash(why)
+                case .queued:
+                    UserDefaults.standard.set("terminal", forKey: ShellTab.modeKey)
+                    ChatRegistry.shared.viewState(for: project).tab = .shell
+                }
             },
             projectRoot: model.projects.first(where: { $0.name == project })?.workingDir,
             prefixComposer: { prefix in
