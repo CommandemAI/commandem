@@ -1196,7 +1196,7 @@ func subcommands() []*cobra.Command {
 				fs.String("by", "", "With set: who parked the lane, such as the coordinator or the Admiral.")
 				fs.Bool("json", false, "Emit a named JSON object, lane_park for set and clear, lane_parks for ls.")
 			}, cmdLanePark),
-		withProjectCompletion(leafCobra("squadron [new|fanout|join|beat|leave|ls|show|stop|close|link|rename|handoff|bind|claim|done|queue|release] [<project>] [<id>]", "A group of agent lanes working one job. Fan out disjoint slices from a checked plan, report progress, claim tasks, and stop through scoped controls.",
+		withProjectCompletion(leafCobra("squadron [new|fanout|join|beat|leave|ls|show|stop|close|link|rename|handoff|bind|claim|done|queue|release|messages] [<project>] [<id>]", "A group of agent lanes working one job. Fan out disjoint slices from a checked plan, report progress, claim tasks, and stop through scoped controls.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit a named JSON object (squadron, squadrons, member, stop, queue, binding or squadron_fanout).")
 				fs.String("title", "", "With new: the squadron's title. With rename: the new title (the handle follows).")
@@ -1251,6 +1251,7 @@ func subcommands() []*cobra.Command {
 				fs.String("slices", "", "With fanout: path to the versioned JSON slice plan.")
 				fs.Bool("execute", false, "With fanout: take pooled slots and run the planned agents.")
 				fs.Bool("yes", false, "With stop --all: skip the confirmation.")
+				fs.Int("limit", 0, "With messages: keep the newest N messages (default 200).")
 			}, cmdSquadron)),
 		leafCobra("queue", "List queued/in-flight/finished runner runs.",
 			func(fs *pflag.FlagSet) {

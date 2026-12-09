@@ -105,8 +105,10 @@ func cmdSquadron(cmd *cobra.Command, args []string) int {
 		return squadronClaimOrDone(cmd, rest, action == "done")
 	case "queue", "release":
 		return squadronQueueControl(cmd, rest, action == "release")
+	case "messages":
+		return squadronMessages(cmd, rest)
 	}
-	return squadronUsage(fmt.Sprintf("unknown squadron action %q (new, fanout, join, beat, leave, ls, show, stop, close, link, rename, handoff, bind, claim, done, queue, release)", action))
+	return squadronUsage(fmt.Sprintf("unknown squadron action %q (new, fanout, join, beat, leave, ls, show, stop, close, link, rename, handoff, bind, claim, done, queue, release, messages)", action))
 }
 
 // squadronBaseName resolves a project pattern to its BASE project name: a
