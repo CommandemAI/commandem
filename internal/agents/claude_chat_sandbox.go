@@ -483,10 +483,67 @@ func (p *claudeChatSandbox) addPrimaryCheckoutRoots(workspace, common, home stri
 	return nil
 }
 
+// claudeChatRoadmapLockFiles is one lock file per worktree of repoPath,
+// including the primary. The roadmap verb opens
+// RoadmapLockTarget(named project)+".lck". That hash differs when the chat
+// workspace and the named project are different worktrees of one repository.
+// Each extra file is a new support write. Antigravity does not receive these
+// files; it uses laneStoreGrantList only. An unrelated repository is not listed.
+func claudeChatRoadmapLockFiles(repoPath, supportRoot string) ([]string, error) {
+	lockDir := filepath.Join(supportRoot, "roadmap_locks")
+	seen := map[string]bool{}
+	var files []string
+	for _, dir := range repoWorktreePaths(repoPath) {
+		lock, err := registry.RoadmapLockTarget(dir)
+		if err != nil {
+			return nil, err
+		}
+		file := lock + ".lck"
+		if filepath.Dir(file) != lockDir {
+			file = filepath.Join(lockDir, filepath.Base(lock)+".lck")
+		}
+		if seen[file] {
+			continue
+		}
+		seen[file] = true
+		files = append(files, file)
+	}
+	return files, nil
+}
+
+// repoWorktreePaths lists the chat directory and every linked worktree git
+// reports for it, including the primary. A git failure keeps the chat directory.
+func repoWorktreePaths(repoPath string) []string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := safegit.CommandWithoutInheritedGitEnv(ctx, repoPath, "worktree", "list", "--porcelain").Output()
+	seen := map[string]bool{}
+	var trees []string
+	add := func(path string) {
+		path = strings.TrimSpace(path)
+		if path == "" || seen[path] {
+			return
+		}
+		seen[path] = true
+		trees = append(trees, path)
+	}
+	add(repoPath)
+	if err != nil {
+		return trees
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		if path, ok := strings.CutPrefix(line, "worktree "); ok {
+			add(path)
+		}
+	}
+	return trees
+}
+
 func (p *claudeChatSandbox) addLanePaths(repoPath, workspace, home, supportRoot string) error {
-	// Keep support grants on the two reviewed subpaths. The roadmap writer
-	// hashes the original registered manifest spelling, so use the same key.
-	lock, err := registry.RoadmapLockTarget(repoPath)
+	// The roadmap writer hashes the registered manifest path. Grant that
+	// exact file for every worktree of this repository, not only the chat
+	// workspace. orchestration/evidence stays the other reviewed directory.
+	locks, err := claudeChatRoadmapLockFiles(repoPath, supportRoot)
 	if err != nil {
 		return err
 	}
@@ -498,7 +555,7 @@ func (p *claudeChatSandbox) addLanePaths(repoPath, workspace, home, supportRoot 
 		}
 	}
 	p.roots = append(p.roots, evidence)
-	p.files = append(p.files, filepath.Join(lockDir, filepath.Base(lock))+".lck")
+	p.files = append(p.files, locks...)
 	stores, err := laneStoreGrantList()
 	if err != nil {
 		return err
@@ -507,7 +564,8 @@ func (p *claudeChatSandbox) addLanePaths(repoPath, workspace, home, supportRoot 
 	p.files = append(p.files, stores.Files...)
 	// Name what the support grant exposes for the spawn notice (finding 6).
 	p.supportStores = nil
-	for _, path := range append(append([]string{evidence, filepath.Join(lockDir, filepath.Base(lock)) + ".lck"}, stores.Dirs...), stores.Files...) {
+	notice := append(append([]string{evidence}, locks...), stores.Dirs...)
+	for _, path := range append(notice, stores.Files...) {
 		if strings.HasSuffix(path, ".lck") && !strings.HasPrefix(path, lockDir) {
 			continue
 		}
