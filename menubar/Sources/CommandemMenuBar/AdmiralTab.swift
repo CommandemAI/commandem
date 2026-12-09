@@ -159,8 +159,17 @@ struct AdmiralTabHeader: View {
     @ObservedObject var steps: AdmiralStepsStore = .shared
     /// Snapshot seam: the strip's problem detail already open.
     var startShowingProblems = false
+    /// Snapshot seam: squadrons to list instead of the store's.
+    var squadrons: [SquadronJSON]? = nil
 
     var body: some View {
+        VStack(spacing: 0) {
+            headerBody
+            AdmiralSquadronStrip(rows: SquadronStripRow.rows(squadrons ?? SquadronStore.shared.openSquadrons))
+        }
+    }
+
+    private var headerBody: some View {
         Group {
             if compact {
                 // The side panel: the title row, then ONE status strip carrying the
@@ -237,6 +246,45 @@ struct AdmiralTabHeader: View {
     }
 }
 
+/// One line per open squadron under the Admiral header: title, members running
+/// of total, how many need the owner. Click opens it on the Bridge. Reads rows
+/// built from the model's existing refresh; nothing here shells out.
+struct AdmiralSquadronStrip: View {
+    let rows: [SquadronStripRow]
+
+    var body: some View {
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(rows.prefix(SquadronStripRow.maxRows)) { row in
+                    Button {
+                        SquadronFocus.shared.request = row.id
+                        AdmiralWakeWiring.openBridge()
+                    } label: {
+                        HStack(spacing: Space.sm) {
+                            Image(systemName: "person.3.fill").font(.system(size: 10)).foregroundStyle(.secondary)
+                            Text(row.title).font(.caption.weight(.medium)).lineLimit(1)
+                            Spacer(minLength: Space.sm)
+                            Text(row.line).font(.caption)
+                                .foregroundStyle(row.needsMe > 0 ? Color.orange : Color.secondary).lineLimit(1)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Open this squadron on the Bridge")
+                    .accessibilityIdentifier("admiral.squadronStrip.row")
+                }
+                if rows.count > SquadronStripRow.maxRows {
+                    Text("+\(rows.count - SquadronStripRow.maxRows) more on the Bridge")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("admiral.squadronStrip")
+        }
+    }
+}
+
 /// The tile's extra lines under the escalation summary.
 struct AdmiralTileLines: View {
     let lines: [String]
@@ -265,6 +313,7 @@ enum AdmiralWakeWiring {
         }
         hostProjects = { model.projects.map(\.name) }
         openPanel = { model.pendingWindowCommand = AdmiralTab.windowCommand }
+        openBridgeHook = { model.pendingWindowCommand = "home" }
         AdmiralStatusStore.shared.startPolling(commandemPath: { model.commandemPath })
         d.send = { text, seq in await sendToAdmiralChat(text, seq: seq, projects: model.projects.map(\.name)) }
         d.start()
@@ -283,6 +332,9 @@ enum AdmiralWakeWiring {
 
     static var hostProjects: @MainActor () -> [String] = { [] }
     static var openPanel: @MainActor () -> Void = {}
+    /// Set by the app wiring; opens the Bridge (the "home" window command).
+    static var openBridgeHook: @MainActor () -> Void = {}
+    static func openBridge() { openBridgeHook() }
 
     static func chat(projects: [String]) -> CommandemChat? {
         guard let host = AdmiralTab.hostProject(in: projects) else { return nil }
