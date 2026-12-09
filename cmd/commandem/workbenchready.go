@@ -12,6 +12,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/readyreport"
 	"github.com/CommandemAI/commandem/internal/reviewreceipt"
 	"github.com/CommandemAI/commandem/internal/roadmap"
+	"github.com/CommandemAI/commandem/internal/squadron"
 	"github.com/CommandemAI/commandem/internal/wblease"
 	"github.com/CommandemAI/commandem/internal/workbench"
 )
@@ -102,6 +103,57 @@ func storeReady(store missionevidence.Store, report readyreport.Report) (string,
 	return store.Write(report.Mission, readyArtifact(report.Head), data)
 }
 
+// publishReady is the outside-sandbox write. It refuses a symlinked or
+// otherwise unsafe Mission directory before any evidence bytes are stored.
+func publishReady(store missionevidence.Store, report readyreport.Report) (string, error) {
+	if err := store.LstatMission(report.Mission); err != nil {
+		return "", err
+	}
+	return storeReady(store, report)
+}
+
+// readyReportFromSquadron returns the ready.v1 a beat stored on the member
+// whose workbench is this landing. The beat does not write Mission evidence.
+func readyReportFromSquadron(project string, state workbench.State, refs workbench.LandingRefs, mission string) (*readyreport.Report, error) {
+	list, _, err := squadron.Open().ListReadOnly()
+	if err != nil {
+		return nil, err
+	}
+	var (
+		found  string
+		report *readyreport.Report
+	)
+	for _, sq := range list {
+		if sq == nil || sq.Project != project {
+			continue
+		}
+		for _, member := range sq.Members {
+			if member.ReadyHead != refs.Head || strings.TrimSpace(member.ReadyReport) == "" {
+				continue
+			}
+			memberInfo, memberErr := os.Stat(member.WorkbenchDir)
+			stateInfo, stateErr := os.Stat(state.Dir)
+			if memberErr != nil || stateErr != nil || !os.SameFile(memberInfo, stateInfo) {
+				continue
+			}
+			parsed, err := readyreport.Parse([]byte(member.ReadyReport))
+			if err != nil {
+				return nil, err
+			}
+			if err := checkReadySubject(&parsed, refs, project, mission); err != nil {
+				return nil, err
+			}
+			if found != "" && found != member.ReadyReport {
+				return nil, fmt.Errorf("READY report already identifies different bytes")
+			}
+			found = member.ReadyReport
+			copied := parsed
+			report = &copied
+		}
+	}
+	return report, nil
+}
+
 func readStoredReady(store missionevidence.Store, project, mission string, refs workbench.LandingRefs) (*readyreport.Report, error) {
 	if mission == "" {
 		return nil, nil
@@ -144,7 +196,7 @@ func recordWorkbenchLandingReview(project string, state workbench.State, lease *
 			err = checkReadySubject(&submitted, source, project, mission)
 		}
 		if err == nil {
-			_, err = storeReady(store, submitted)
+			_, err = publishReady(store, submitted)
 		}
 		if err != nil {
 			warn("READY could not be recorded: %v", err)
@@ -165,9 +217,30 @@ func recordWorkbenchLandingReview(project string, state workbench.State, lease *
 		if err != nil {
 			warn("previous READY could not be used: %v", err)
 		}
+		// A beat stores the report on the member. Land, outside the chat
+		// sandbox, is what publishes it. A rebased head does not reuse a
+		// source report: the member head has to be this result.
+		if report == nil && err == nil && readyFile == "" {
+			report, err = readyReportFromSquadron(project, state, result, mission)
+			if err != nil {
+				warn("previous READY could not be used: %v", err)
+			} else if report != nil {
+				if _, err = publishReady(store, *report); err != nil {
+					warn("previous READY could not be used: %v", err)
+					report = nil
+				}
+			}
+		}
+	}
+	if report != nil && mission == "" {
+		mission = report.Mission
 	}
 	if mission == "" {
 		warn("review receipt missing for landing head %s. No durable Mission could be resolved for this landing.", result.Head)
+		return
+	}
+	if err := store.LstatMission(mission); err != nil {
+		warn("review receipt missing: %v", err)
 		return
 	}
 	subject := reviewreceipt.LandingSubject{

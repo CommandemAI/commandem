@@ -58,7 +58,7 @@ import (
 // failure to open the lock file; callers may proceed best-effort on err.
 func TryLock(path string) (release func(), ok bool, err error) {
 	noop := func() {}
-	lf, err := os.OpenFile(path+".lck", os.O_CREATE|os.O_RDWR, 0o644)
+	lf, err := os.OpenFile(path+".lck", os.O_CREATE|os.O_RDWR|openNoFollow, 0o644)
 	if err != nil {
 		return noop, false, err
 	}
@@ -81,7 +81,7 @@ func Lock(path string) (release func(), err error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, fmt.Errorf("store: mkdir parent of lock %s: %w", path, err)
 	}
-	lf, err := os.OpenFile(path+".lck", os.O_CREATE|os.O_RDWR, 0o644)
+	lf, err := os.OpenFile(path+".lck", os.O_CREATE|os.O_RDWR|openNoFollow, 0o644)
 	if err != nil {
 		return nil, fmt.Errorf("store: open lock %s.lck: %w", path, err)
 	}
@@ -96,7 +96,7 @@ func Lock(path string) (release func(), err error) {
 }
 
 func WithLock(path string, fn func() error) error {
-	lf, err := os.OpenFile(path+".lck", os.O_CREATE|os.O_RDWR, 0o644)
+	lf, err := os.OpenFile(path+".lck", os.O_CREATE|os.O_RDWR|openNoFollow, 0o644)
 	if err != nil {
 		log.Warnf("store: cannot open lock %s.lck (%v); proceeding UNLOCKED -- a concurrent writer could lose this update", path, err)
 		return fn()

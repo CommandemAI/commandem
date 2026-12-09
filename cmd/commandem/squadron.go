@@ -34,7 +34,6 @@ import (
 	"github.com/CommandemAI/commandem/internal/buildslot"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/laneid"
-	"github.com/CommandemAI/commandem/internal/missionevidence"
 	"github.com/CommandemAI/commandem/internal/missiongrade"
 	"github.com/CommandemAI/commandem/internal/missionstep"
 	"github.com/CommandemAI/commandem/internal/process"
@@ -837,10 +836,22 @@ func squadronBeat(cmd *cobra.Command, rest []string) int {
 			return squadronErr(err)
 		}
 	}
-
+	// The owner check runs before the member update. A failed check must not
+	// leave a report that workbench land would publish.
+	if submission != nil {
+		if err := leaseEdit.checkReadyOwner(); err != nil {
+			return squadronErr(err)
+		}
+	}
 	if submission != nil && submission.Head != "" {
 		head := submission.Head
 		in.ReadyHead = &head
+		rendered, err := readyreport.Render(*submission)
+		if err != nil {
+			return squadronErr(err)
+		}
+		report := string(rendered)
+		in.ReadyReport = &report
 	}
 	var warns []squadron.ClaimWarning
 	wrote := true
@@ -901,16 +912,6 @@ func squadronBeat(cmd *cobra.Command, rest []string) int {
 		if err := leaseEdit.save(); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: squadron beat recorded but lease progress could not be saved: %v\n", err)
 		}
-	}
-	if submission != nil {
-		if err := leaseEdit.checkReadyOwner(); err != nil {
-			return squadronErr(err)
-		}
-		link, err := storeReady(missionevidence.Default(), *submission)
-		if err != nil {
-			return squadronErr(fmt.Errorf("squadron beat recorded but READY could not be saved: %w", err))
-		}
-		fmt.Fprintf(os.Stderr, "commandem: squadron READY evidence: %s\n", link)
 	}
 	squadronWarn(cmd, warns)
 	if !wrote {

@@ -164,7 +164,7 @@ func TestCoordinationReadyLandWarnsAndRecords(t *testing.T) {
 }
 
 func TestCoordinationReadyBeatExactOwnerAndReplay(t *testing.T) {
-	f := newSquadronWorkbenchFixture(t)
+	f := newSquadronWorkbenchFixtureUnobserved(t)
 	report := makeReadyCommit(t, f.takeLeaseFixture, f.wt)
 	path := saveReadyFixture(t, report)
 	caller := []string{"COMMANDEM_SESSION_ID=parent-fixture", "COMMANDEM_SQUADRON_MEMBER=builder"}
@@ -184,7 +184,11 @@ func TestCoordinationReadyBeatExactOwnerAndReplay(t *testing.T) {
 		if out, stderr, code := f.beat(t, caller, "--ready", path); code != 0 {
 			t.Fatalf("matching beat %d: %d: %s%s", attempt, code, out, stderr)
 		}
-		readReadyEvidence(t, store, "ready-"+report.Head+".json")
+		// The beat runs inside the chat sandbox. It records the report on
+		// the member and must not publish Mission evidence.
+		if _, err := store.Read(link); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("sandboxed beat wrote mission evidence (attempt %d): %v", attempt, err)
+		}
 	}
 	// READY is a state on the member and the card headline, not free text
 	// (Mission m-53dd5809): the lane never reported done.
@@ -197,16 +201,26 @@ func TestCoordinationReadyBeatExactOwnerAndReplay(t *testing.T) {
 	if out, stderr, code := f.beat(t, caller, "--ready", saveReadyFixture(t, replacement)); code == 0 || !strings.Contains(stderr, "different bytes") {
 		t.Fatalf("conflicting replay %d: %s%s", code, out, stderr)
 	}
-	stored, err := readyreport.Parse(readReadyEvidence(t, store, "ready-"+report.Head+".json"))
-	if err != nil || len(stored.Caveats) != 0 {
-		t.Fatalf("conflicting replay replaced immutable READY: %+v, %v", stored, err)
+	raw, err := os.ReadFile(filepath.Join(f.state, "squadrons", f.id+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "different bytes for the same head") {
+		t.Fatalf("conflicting replay replaced the stored READY report: %s", raw)
+	}
+	if _, err := store.Read(link); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("conflicting replay wrote mission evidence: %v", err)
 	}
 	if out, stderr, code := f.run(t, "", nil, "workbench", "land", "codex-1", "lease-fixture"); code != 0 {
-		t.Fatalf("land from beat evidence %d: %s%s", code, out, stderr)
+		t.Fatalf("land from beat report %d: %s%s", code, out, stderr)
+	}
+	stored, err := readyreport.Parse(readReadyEvidence(t, store, "ready-"+report.Head+".json"))
+	if err != nil || len(stored.Caveats) != 0 {
+		t.Fatalf("land did not publish the beat READY unchanged: %+v, %v", stored, err)
 	}
 	r := readReviewFixture(t, store, report.Head)
 	if r.Source != reviewreceipt.SourceReady {
-		t.Fatalf("land did not reuse exact READY already recorded by beat: %+v", r)
+		t.Fatalf("land did not publish the READY the beat recorded on the member: %+v", r)
 	}
 }
 
