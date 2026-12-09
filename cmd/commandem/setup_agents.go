@@ -50,6 +50,9 @@ type setupAgentRow struct {
 	// Additive: empty (omitted) when nothing is missing or the agent is
 	// already installed.
 	Prerequisite string `json:"prerequisite,omitempty"`
+	// ScriptReviewed is true when a script installer carries a reviewed hash,
+	// so a client may drive it; false routes stay a link handoff. Additive.
+	ScriptReviewed bool `json:"script_reviewed,omitempty"`
 }
 
 type setupAgentInstallResult struct {
@@ -197,6 +200,7 @@ func setupAgentRowFor(ctx context.Context, e agentinstall.Entry, knownBinary str
 		row.InstallSource = "npm package " + e.NPMPackage
 	case agentinstall.MethodScript:
 		row.InstallSource = e.ScriptURL
+		row.ScriptReviewed = e.ScriptReviewed()
 		if e.ExpectedHomeBinary != "" {
 			row.ExpectedLocation = "~/" + e.ExpectedHomeBinary
 		}
@@ -522,6 +526,31 @@ func installAgentViaScript(ctx context.Context, e agentinstall.Entry, yes, plan 
 		say("  Profile: %s", setupScriptProfileNote(e))
 	}
 	res := &setupAgentInstallResult{Agent: e.ID, Method: "script", Source: address, Result: "cancelled"}
+	home, _ := os.UserHomeDir()
+	expected := ""
+	if home != "" && e.ExpectedHomeBinary != "" {
+		expected = filepath.Join(home, e.ExpectedHomeBinary)
+	}
+	// The destination is proven user-writable before anything is downloaded
+	// or run, so the script never reaches a step that wants sudo.
+	if expected != "" {
+		if err := agentinstall.CheckWritableDestination(filepath.Dir(expected)); err != nil {
+			res.Result = "refused"
+			res.FailureDetail = "Cannot install without elevated rights: " + err.Error() + ". Nothing was run. Use the official installer: " + e.DocsURL
+			fmt.Fprintf(os.Stderr, "commandem: %s\n", res.FailureDetail)
+			return res, 1
+		}
+	}
+	// A reviewed hash in the catalog is the pin; a caller's pin must agree.
+	if e.ScriptSHA256 != "" {
+		if pinnedSHA != "" && pinnedSHA != e.ScriptSHA256 {
+			res.Result = "refused"
+			res.FailureDetail = "The installer pin does not match the reviewed one. Nothing was run. Use the official installer: " + e.DocsURL
+			fmt.Fprintf(os.Stderr, "commandem: %s\n", res.FailureDetail)
+			return res, 1
+		}
+		pinnedSHA = e.ScriptSHA256
+	}
 	// A plan is the owner's explicit request to inspect, so it downloads
 	// without a second prompt; it still never runs the file.
 	if !plan && !setupAgentsConfirm(yes, "Download the installer to inspect it?") {
@@ -539,7 +568,11 @@ func installAgentViaScript(ctx context.Context, e agentinstall.Entry, yes, plan 
 	say("  File:       %s (inspect it before confirming)", s.Path)
 	if pinnedSHA != "" && pinnedSHA != s.SHA256 {
 		res.Result = "refused"
-		fmt.Fprintf(os.Stderr, "commandem: sha256 mismatch: expected %s, downloaded %s. Nothing was run.\n", pinnedSHA, s.SHA256)
+		res.FailureDetail = fmt.Sprintf("sha256 mismatch: expected %s, downloaded %s. Nothing was run.", pinnedSHA, s.SHA256)
+		if e.ScriptSHA256 != "" {
+			res.FailureDetail += " The vendor installer changed since it was reviewed; use the official installer: " + e.DocsURL
+		}
+		fmt.Fprintf(os.Stderr, "commandem: %s\n", res.FailureDetail)
 		return res, 1
 	}
 	if plan {
@@ -559,11 +592,20 @@ func installAgentViaScript(ctx context.Context, e agentinstall.Entry, yes, plan 
 		fmt.Fprintln(os.Stderr, "Cancelled. The installer was not run.")
 		return res, 1
 	}
-	home, _ := os.UserHomeDir()
+	shims, err := agentinstall.NoSudoShims(s.Dir)
+	if err != nil {
+		res.Result = "refused"
+		res.FailureDetail = "Could not prepare the no-sudo guard. Nothing was run."
+		fmt.Fprintf(os.Stderr, "commandem: %s\n", res.FailureDetail)
+		return res, 1
+	}
 	runCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(runCtx, "/bin/sh", s.Path)
-	cmd.Env = append([]string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "TERM=" + os.Getenv("TERM")}, e.ScriptEnv...)
+	cmd.Env = append([]string{"HOME=" + home, "PATH=" + shims + string(os.PathListSeparator) + os.Getenv("PATH"), "TERM=" + os.Getenv("TERM")}, e.ScriptEnv...)
+	// No stdin and no controlling terminal: a password prompt cannot appear.
+	cmd.Stdin = nil
+	detachFromTerminal(cmd)
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	if err := cmd.Run(); err != nil {
 		res.Result = "failed"
@@ -572,13 +614,10 @@ func installAgentViaScript(ctx context.Context, e agentinstall.Entry, yes, plan 
 		if errors.As(err, &ee) {
 			reason = fmt.Sprintf("exit_%d", ee.ExitCode())
 		}
+		res.FailureDetail = fmt.Sprintf("The installer failed (%s). Use the official installer: %s", reason, e.DocsURL)
 		fmt.Fprintf(os.Stderr, "commandem: the installer failed (%s).\n", reason)
 		_, _ = setupAgentsReceipt(agentinstall.Receipt{Agent: e.ID, Method: "script", Source: address, SHA256: s.SHA256, Command: res.Command, Result: "failed:" + reason})
 		return res, 1
-	}
-	expected := ""
-	if home != "" && e.ExpectedHomeBinary != "" {
-		expected = filepath.Join(home, e.ExpectedHomeBinary)
 	}
 	res.Rollback = []string{"rm", expected}
 	res.Command = []string{"/bin/sh", "<downloaded " + address + ">"}
