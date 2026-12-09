@@ -230,6 +230,27 @@ final class ChatTabBarOverflowTests: XCTestCase {
                        "a capsule under the glass style")
     }
 
+    /// Chrome-style flat chip (owner 2026-12-09): transparent at rest, a hover-only fill, secondary tint,
+    /// and a chevron centered in the chip when no count is shown.
+    func testSearchChipIsFlatAtRestFillsOnHoverAndCentersItsChevron() throws {
+        let container = ChatTabBarContainerView()
+        let window = mount(container, width: 900)
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        let items = Array(ChatTabSearchSnapshotCatalog.items().prefix(2))
+        apply(container, items: items, selected: items[0].id)
+        container.layoutSubtreeIfNeeded()
+        for button in [container.overflowButtonForTesting, container.addButtonForTesting] {
+            XCTAssertNil(button.layer?.backgroundColor, "no resting plate")
+            XCTAssertEqual(button.contentTintColor, .secondaryLabelColor)
+        }
+        XCTAssertEqual(container.overflowButtonForTesting.imagePosition, .imageOnly, "centered glyph with no count")
+        let chip = container.overflowButtonForTesting as! ChatTabBarIconButton
+        chip.setHovering(true)
+        XCTAssertNotNil(chip.layer?.backgroundColor, "hover fill")
+        chip.setHovering(false)
+        XCTAssertNil(chip.layer?.backgroundColor)
+    }
+
     func testAddButtonStaysPinnedAcrossASelectionChangeUnderOverflow() throws {
         let container = ChatTabBarContainerView()
         let window = mount(container, width: 320)
