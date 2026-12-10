@@ -166,4 +166,19 @@ final class AdmiralPanelHideTests: XCTestCase {
         XCTAssertTrue(src.contains("Button(action: close) { Image(systemName: side.hideSystemImage) }"))
         XCTAssertTrue(src.contains("close: { panel.close() }"), "the docked surface's close must hide the panel")
     }
+
+    func testUnknownAgentDrawsNoBadgeNeverAQuestionMark() {
+        XCTAssertNil(GuardNavigation.agentLetter(""))
+        XCTAssertNil(GuardNavigation.agentLetter("   "))
+        XCTAssertEqual(GuardNavigation.agentLetter("claude"), "C")
+        XCTAssertEqual(GuardNavigation.agentLetter(" codex"), "X")
+    }
+
+    func testAgentFallsBackToChatAddressPrefix() {
+        XCTAssertEqual(GuardNavigation.resolvedAgent(agent: nil, chatAddress: "claude@abc"), "claude")
+        XCTAssertEqual(GuardNavigation.resolvedAgent(agent: "", chatAddress: "codex@x"), "codex")
+        XCTAssertEqual(GuardNavigation.resolvedAgent(agent: "gemini", chatAddress: "claude@x"), "gemini")
+        XCTAssertNil(GuardNavigation.resolvedAgent(agent: nil, chatAddress: nil))
+        XCTAssertNil(GuardNavigation.resolvedAgent(agent: nil, chatAddress: "noat"))
+    }
 }
