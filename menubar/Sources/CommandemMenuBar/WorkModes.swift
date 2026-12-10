@@ -76,6 +76,11 @@ enum WorkModeApplicationPolicy: String, Codable {
 /// account's non-secret name. The WorkMode type and storage keys remain for
 /// compatibility with already-saved configurations.
 struct WorkMode: Codable, Equatable, Identifiable {
+    static func effortDisplayLabel(_ value: String) -> String {
+        if value == "max" { return ChatEffortPrefs.label(value) }
+        return value.isEmpty ? "default" : value
+    }
+
     var id: String
     var name: String
     var symbol: String
@@ -822,7 +827,7 @@ struct WorkModesSettingsView: View {
                 }
                 Picker("Effort", selection: $draft.effort) {
                     ForEach(ChatProviderModels.efforts(for: draft.agent, model: draft.model, account: draft.account), id: \.self) {
-                        Text($0.isEmpty ? "default" : $0).tag($0)
+                        Text(WorkMode.effortDisplayLabel($0)).tag($0)
                     }
                 }
                 if AgentAccountProfiles.supports(draft.agent) {

@@ -468,7 +468,8 @@ struct ProviderAccountView: View {
                             Image(systemName: loadout.symbol).foregroundStyle(.secondary)
                             Text(loadout.name)
                             Spacer()
-                            Text([loadout.model, loadout.effort].filter { !$0.isEmpty && $0 != "default" }.joined(separator: " · "))
+                            Text([loadout.model, WorkMode.effortDisplayLabel(loadout.effort)]
+                                .filter { !$0.isEmpty && $0 != "default" }.joined(separator: " · "))
                                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }

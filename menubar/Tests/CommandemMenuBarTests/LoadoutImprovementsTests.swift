@@ -40,6 +40,14 @@ final class LoadoutImprovementsTests: XCTestCase {
         return w
     }
 
+    func testMaxEffortUsesTheSameLabelInComposerAndLoadout() throws {
+        let mode = loadout("max-effort", effort: "max")
+        XCTAssertEqual(ComposerEffortSliderView.label(mode.effort, agent: mode.agent), "Max")
+        XCTAssertEqual(WorkMode.effortDisplayLabel(mode.effort), "Max")
+        let encoded = try JSONEncoder().encode(mode)
+        XCTAssertEqual(try JSONDecoder().decode(WorkMode.self, from: encoded).effort, "max")
+    }
+
     // MARK: 1. Pickers never stop a running reply
 
     func testIdentityChangeNeverForcesARestartWhileTheTurnRuns() {
