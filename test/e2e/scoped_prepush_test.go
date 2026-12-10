@@ -371,7 +371,7 @@ func TestScopedPassNeverSatisfiesAFullRequirement(t *testing.T) {
 
 // (e) The background full suite run files an owner
 // step with the commit range, failing tests and log on a planted failure.
-func TestBackgroundSuiteFiresOnNthLandingAndFilesOwnerStepOnFailure(t *testing.T) {
+func TestBackgroundSuiteFiresOnNthLandingAndRecordsFailureWithoutOwnerStep(t *testing.T) {
 	home := t.TempDir()
 	work := filepath.Join(home, "repo")
 	support := filepath.Join(home, "support")
@@ -445,10 +445,14 @@ exit 0
 	if code == 0 {
 		t.Fatalf("the run must fail on the planted failure, and the planted failure must fail it:\n%s", out)
 	}
-	got := steps()
-	for _, want := range []string{"--set 2", "--expect-id m-8440db10", "--task-state ask", "--step-kind task", "TestPlanted", "Log: ", "no earlier green run recorded"} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("owner step missing %q:\n%s", want, got)
+	// A failed suite is a health signal (the recorded fail below), never an
+	// owner step: no roadmap call at all. The cause stays on stderr and in the log.
+	if got := steps(); got != "" {
+		t.Fatalf("a failed suite must file no owner step, roadmap calls:\n%s", got)
+	}
+	for _, want := range []string{"TestPlanted", "Log: ", "no earlier green run recorded"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("failure summary missing %q:\n%s", want, out)
 		}
 	}
 	if state, _ := os.ReadFile(filepath.Join(support, "prepush-full-suite.json")); !strings.Contains(string(state), `"result": "fail"`) || !strings.Contains(string(state), `"landings_since_full": 0`) {
@@ -471,9 +475,12 @@ exit 0
 
 	// Break it again: the next failure reports the commits since the last green.
 	commitFile(t, home, work, "Makefile", fail, "fix: broken again")
-	runNow()
-	if !strings.Contains(steps(), "1 commits since last green: "+green[:9]) {
-		t.Fatalf("the owner step must give the range since the last green:\n%s", steps())
+	again, _ := runNow()
+	if !strings.Contains(again, "1 commits since last green: "+green[:9]) {
+		t.Fatalf("the failure summary must give the range since the last green:\n%s", again)
+	}
+	if steps() != "" {
+		t.Fatalf("a repeated failure must still file no owner step:\n%s", steps())
 	}
 }
 
