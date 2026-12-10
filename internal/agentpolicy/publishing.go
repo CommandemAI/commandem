@@ -25,6 +25,9 @@ type PublishHit struct {
 	Class  string `json:"class"`  // PublishPackage | PublishRepoVis | PublishPublicSite
 	Name   string `json:"name"`   // the command by name, for the notice
 	Detail string `json:"detail"` // why, for the audit row
+	// Project is the deploy target's project name where the command names one
+	// (wrangler pages --project-name). Additive; empty for every other hit.
+	Project string `json:"project,omitempty"`
 }
 
 // PublishingOptions are the owner's settings for the matcher.
@@ -72,12 +75,49 @@ type publisher struct {
 	apiCall      bool // this walk saw gh api or an api.github.com request
 }
 
-func (p *publisher) add(class, name, detail string) {
-	if p.seen[name] {
+func (p *publisher) add(class, name, detail string) { p.addProject(class, name, detail, "") }
+
+// addProject keeps one hit per name AND target, so two deploys of different
+// projects in one command are never collapsed into the first.
+func (p *publisher) addProject(class, name, detail, project string) {
+	key := name + "\x00" + project
+	if p.seen[key] {
 		return
 	}
-	p.seen[name] = true
-	p.hits = append(p.hits, PublishHit{Class: class, Name: name, Detail: detail})
+	p.seen[key] = true
+	p.hits = append(p.hits, PublishHit{Class: class, Name: name, Detail: detail, Project: project})
+}
+
+// SiteDeployOnly reports whether every hit is a `wrangler pages deploy` of a
+// project named in allowed (the owner's own Cloudflare Pages sites, compared
+// case-insensitively). Any other publishing action (repo visibility, package
+// publish, another deploy verb, a pages deploy with no or an unlisted
+// --project-name) makes it false, so the whole command keeps stopping.
+//
+// allowedFn is called only when every hit is a named pages deploy, so a caller
+// that never deploys never reads the owner's policy.
+func SiteDeployOnly(hits []PublishHit, allowedFn func() []string) bool {
+	if len(hits) == 0 {
+		return false
+	}
+	for _, h := range hits {
+		if h.Class != PublishPublicSite || !strings.HasPrefix(h.Name, "wrangler pages ") || h.Project == "" {
+			return false
+		}
+	}
+	allowed := allowedFn()
+	for _, h := range hits {
+		ok := false
+		for _, a := range allowed {
+			if strings.EqualFold(strings.TrimSpace(a), h.Project) {
+				ok = true
+			}
+		}
+		if !ok {
+			return false
+		}
+	}
+	return true
 }
 
 func (p *publisher) walk(cmd string, depth int) {
@@ -909,7 +949,7 @@ func (p *publisher) deploy(prog string, pos, args []string) {
 		case (first == "deploy" || first == "publish") && !p.skipDryRun(args):
 			p.add(PublishPublicSite, "wrangler "+first, "deploys a Worker")
 		case first == "pages" && len(pos) > 1 && (pos[1] == "deploy" || pos[1] == "publish"):
-			p.add(PublishPublicSite, "wrangler pages "+pos[1], "deploys a Pages site")
+			p.addProject(PublishPublicSite, "wrangler pages "+pos[1], "deploys a Pages site", flagValue(args, "--project-name"))
 		case first == "versions" && len(pos) > 1 && pos[1] == "deploy":
 			p.add(PublishPublicSite, "wrangler versions deploy", "deploys a Worker version")
 		}
