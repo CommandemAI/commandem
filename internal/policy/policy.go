@@ -173,7 +173,11 @@ type Rule struct {
 
 // Effective is the merged policy for one project.
 type Effective struct {
-	ReadErrors    []string `json:"read_errors,omitempty"`
+	ReadErrors []string `json:"read_errors,omitempty"`
+	// Unavailable names each rule source that could not be read and why, so
+	// a readout can still show the rules that did load. Added beside
+	// ReadErrors, which is unchanged.
+	Unavailable   []UnavailableSource `json:"unavailable,omitempty"`
 	fallbackCause error
 	// Fallbacks name a project policy enforced from its last-known-good
 	// snapshot because the manifest no longer parses. Never silent.
@@ -699,9 +703,14 @@ func EffectiveMerge(global, project Policy) Effective { return effective(global,
 
 func effective(global, project Policy) Effective {
 	var eff Effective
-	for _, p := range []Policy{global, project} {
+	for i, p := range []Policy{global, project} {
 		if p.readErr != nil {
 			eff.ReadErrors = append(eff.ReadErrors, p.readErr.Error())
+			src := "owner"
+			if i == 1 {
+				src = "project"
+			}
+			eff.Unavailable = append(eff.Unavailable, UnavailableSource{Source: src, Reason: p.readErr.Error()})
 		}
 	}
 	if project.fallback != nil {
@@ -1321,4 +1330,11 @@ func childProjectPolicy(workingDir string) Policy {
 	cur.refusedUnsafeAllow = unionEntries(cur.refusedUnsafeAllow, cur.UnsafeAllow)
 	cur.Allow, cur.UnsafeAllow = nil, nil
 	return cur
+}
+
+// UnavailableSource is one owner or project rule source that could not be
+// read (unreadable or corrupt), with the reason.
+type UnavailableSource struct {
+	Source string `json:"source"` // "owner" or "project"
+	Reason string `json:"reason"`
 }
