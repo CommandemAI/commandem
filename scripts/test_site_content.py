@@ -246,6 +246,11 @@ class LaunchSectionTests(unittest.TestCase):
                 problems.append((name, british.search(text).group(0)))
         self.assertEqual(problems, [])
 
+    def test_support_page_sends_help_to_the_support_address(self):
+        html = (content.RELEASES_DATA.parent / "support.html").read_text()
+        self.assertIn('mailto:support@commandem.ai">support@commandem.ai</a> for help', html)
+        self.assertNotIn("hello@commandem.ai", html)
+
     def test_sitemap_omits_the_gallery_redirect(self):
         locs = re.findall(r"<loc>(.*?)</loc>", content.sitemap(self.ROOT))
         self.assertNotIn("https://commandem.ai/gallery", locs)

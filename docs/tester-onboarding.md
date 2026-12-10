@@ -68,9 +68,8 @@ TODO(owner): the checklist step "set the agent's default mode to Accept edits" p
 
 - **First step:** send diagnostics from the app, or run `commandem support bundle --apply`. It writes a redacted ZIP and never uploads it. Review it before sharing.
 - **Private channel:** reply through the channel from your invitation, with the details listed under Send feedback above.
-- **Other channels:** hello@commandem.ai and the Discord at https://commandem.ai/discord (both listed in `CHANGELOG.md` and `README.md`). Security problems go to security@commandem.ai only, never a public post.
+- **Other channels:** support@commandem.ai and the Discord at https://commandem.ai/discord (both listed in `CHANGELOG.md`). Security problems go to security@commandem.ai only, never a public post.
 - **GitHub Issues and Discussions** open once the repository is public. Until then, use the channels above.
-- TODO(owner): confirm that email and Discord are the intended beta channels, or whether testers should use only the private invitation thread.
 
 ### Known gaps
 
