@@ -233,8 +233,11 @@ func TestObserveBranchesRefInventoryAndIdentityDrift(t *testing.T) {
 				t.Fatal(why)
 			}
 			changed := false
+			var observedCommands []string
 			runner := branchRunnerFunc(func(ctx context.Context, limit int64, args ...string) branchReadReply {
 				result := real.run(ctx, limit, args...)
+				observedCommands = append(observedCommands, fmt.Sprintf("%s(pid=%d started=%t waited=%t reason=%q)",
+					args[0], result.pid, result.started, result.waited, result.reason))
 				if changed {
 					return result
 				}
@@ -271,7 +274,8 @@ func TestObserveBranchesRefInventoryAndIdentityDrift(t *testing.T) {
 			})
 			out := observeBranchesUsing(context.Background(), request, runner)
 			if !changed {
-				t.Fatal("instrument_invalid: drift not delivered")
+				t.Fatalf("instrument_invalid: %s drift not delivered: observer reason=%q, git commands=%v",
+					kind, out.Reason, observedCommands)
 			}
 			if out.Complete || out.Branches[0].RefState != "unknown" || out.Branches[0].ObservedOID != "" {
 				t.Fatal("drift converted into current branch evidence", kind, out)
