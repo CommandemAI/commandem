@@ -274,3 +274,8 @@ gitleaks-ok internal/quick/quick_test.go   # synthetic test fixture value
 gitleaks-ok internal/secrets/secrets_test.go   # synthetic test fixture value
 gitleaks-ok menubar/Tests/CommandemMenuBarTests/UpdaterControllerTests.swift   # synthetic test fixture value
 gitleaks-ok test/e2e/profile_status777_test.go   # synthetic test fixture value
+secret-fp internal/interactionevents/commandhead_test.go:6b0e84173de68896 # synthetic sk-live-style test string
+placeholder tester # fixture user
+placeholder a # fixture user
+placeholder pat.smith # fixture user
+placeholder other # fixture user
