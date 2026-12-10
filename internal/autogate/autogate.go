@@ -44,6 +44,10 @@ func Decide(eff policy.Effective, q agentpolicy.ProtectedQuery) Decision {
 	if d.Answer != Deny {
 		// A refused call did not run, so nothing ran without a card.
 		_, _, d.Disclosed = agentpolicy.NamedVerdictMode(eff, q, false)
+		if hits := agentpolicy.PublishingMatch("Bash", q.Command); q.Tool == "Bash" && ownSiteDeploy(hits) {
+			d.Disclosed = append(d.Disclosed, agentpolicy.Hit{Entry: "publishing", Tier: "approval", Target: hits[0].Project,
+				Why: "deploys the owner's own Pages site " + hits[0].Project + " (site_deploy_projects)"})
+		}
 	}
 	return d
 }
@@ -65,7 +69,7 @@ func decide(eff policy.Effective, q agentpolicy.ProtectedQuery) Decision {
 		return Decision{Answer: Deny, Rule: rule.Entry, Source: rule.Source}
 	}
 	if q.Tool == "Bash" {
-		if hits := agentpolicy.PublishingMatch("Bash", q.Command); len(hits) > 0 {
+		if hits := agentpolicy.PublishingMatch("Bash", q.Command); len(hits) > 0 && !ownSiteDeploy(hits) {
 			return Decision{Answer: Deny, Rule: hits[0].Name, Source: "publishing"}
 		}
 	}
@@ -97,4 +101,10 @@ var liftableFloor = func() map[string]bool {
 
 func hardDeny(r policy.Rule) bool {
 	return r.Source != "floor" || !liftableFloor[r.Entry]
+}
+
+// ownSiteDeploy: owner 2026-12-10, a wrangler pages deploy of one of the
+// owner's allowlisted sites is not refused in Auto; it is disclosed instead.
+func ownSiteDeploy(hits []agentpolicy.PublishHit) bool {
+	return agentpolicy.SiteDeployOnly(hits, policy.SiteDeployProjects)
 }

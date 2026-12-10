@@ -3,6 +3,7 @@ package autogate
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/CommandemAI/commandem/internal/agentpolicy"
@@ -99,5 +100,42 @@ func TestDecideBuiltinHitDoesNotAskUnderClaudeAuto(t *testing.T) {
 	owner := policy.EffectiveMerge(policy.Policy{Ask: []string{"Bash(printf:*)"}}, policy.Policy{})
 	if d := q(owner, "printf x > "+other); d.Answer != Ask || d.Source != "global" {
 		t.Fatalf("owner ask rule: got %s (%s, %s), want ask from global", d.Answer, d.Rule, d.Source)
+	}
+}
+
+// Owner 2026-12-10: under Claude Auto an allowlisted `wrangler pages deploy`
+// is disclosed instead of refused. With no allowlist, another project, or any
+// other publishing action in the command, it is still refused.
+func TestDecideOwnSiteDeployUnderClaudeAuto(t *testing.T) {
+	state := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", state)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", state)
+	home, root := t.TempDir(), t.TempDir()
+	q := func(command string) Decision {
+		return Decide(policy.EffectiveMerge(policy.Policy{}, policy.Policy{}), agentpolicy.ProtectedQuery{
+			PostureQuery: agentpolicy.PostureQuery{Home: home, Cwd: root, Tool: "Bash", Command: command},
+			ProjectRoot:  root,
+		})
+	}
+	const deploy = "wrangler pages deploy build/client --project-name scarcrux-com --branch main"
+	if d := q(deploy); d.Answer != Deny {
+		t.Fatalf("no allowlist: got %s, want deny", d.Answer)
+	}
+	if err := os.WriteFile(filepath.Join(state, "policy.toml"), []byte("site_deploy_projects = [\"scarcrux-com\"]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	policy.ResetSiteDeployCacheForTest()
+	d := q(deploy)
+	if d.Answer == Deny || len(d.Disclosed) == 0 || d.Disclosed[len(d.Disclosed)-1].Entry != "publishing" {
+		t.Fatalf("allowlisted deploy: got %s, disclosed %+v", d.Answer, d.Disclosed)
+	}
+	for _, c := range []string{
+		strings.ReplaceAll(deploy, "scarcrux-com", "someone-else"),
+		deploy + " && npm publish",
+		deploy + " && gh repo edit --visibility public",
+	} {
+		if d := q(c); d.Answer != Deny {
+			t.Errorf("%q: got %s, want deny", c, d.Answer)
+		}
 	}
 }

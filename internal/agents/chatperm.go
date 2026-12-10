@@ -1985,6 +1985,12 @@ func namedStopFor(eff policy.Effective, workingDir, tool, filePath, command stri
 		return "", disclosed
 	}
 	if hits := agentpolicy.PublishingMatch("Bash", command); len(hits) > 0 {
+		// Owner 2026-12-10: the owner's own site deploys run without a card
+		// outside Ask mode, disclosed like any other built-in hit.
+		if !askMode && agentpolicy.SiteDeployOnly(hits, policy.SiteDeployProjects) {
+			return "", append(disclosed, agentpolicy.Hit{Entry: "publishing", Tier: "approval", Target: hits[0].Project,
+				Why: "deploys the owner's own Pages site " + hits[0].Project + " (site_deploy_projects)"})
+		}
 		return "going public: " + hits[0].Name, disclosed
 	}
 	return "", disclosed

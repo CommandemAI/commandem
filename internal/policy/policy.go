@@ -157,6 +157,10 @@ type Policy struct {
 	// floor. Every floor entry is now liftable by the owner, so the value is
 	// parsed and echoed for old files and has no effect.
 	FloorMode string `toml:"floor_mode"`
+	// SiteDeployProjects (global policy.toml only) names the owner's own
+	// Cloudflare Pages projects whose `wrangler pages deploy` runs without a
+	// card outside Ask mode. See SiteDeployProjects.
+	SiteDeployProjects []string `toml:"site_deploy_projects"`
 }
 
 // Rule is one effective entry with its provenance, for `policy ls/test` and
