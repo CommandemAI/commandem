@@ -3221,6 +3221,10 @@ enum Snapshot {
             renderFileTreeMenuSamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "ultracode-chip" {
+            renderUltracodeChipSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "loadout-chip" {
             renderLoadoutChipSamples(into: dir)
             return
