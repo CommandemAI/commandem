@@ -57,14 +57,17 @@ func checkStandingBuildAdmission(root string, callerLane func(string) string) er
 				continue
 			}
 			member := board.Member(memberID)
-			if member != nil && !member.Live() {
+			if member == nil || !member.Live() || board.CurrentCoordinator() != memberID {
+				// A non-staff member (builder, reviewer) may build: the refusal
+				// above covers staff seats only.
 				continue
 			}
 			binding := board.CoordinatorBinding
-			if member != nil && binding != nil && binding.MemberID == memberID &&
-				binding.LaneKey == key && board.CurrentCoordinator() == memberID {
+			if binding != nil && binding.MemberID == memberID && binding.LaneKey == key {
 				continue
 			}
+			// An advisory coordinator label with no verified binding is not
+			// the coordinator.
 			return errors.New("standing squadron staff cannot take build slots or workbenches; ask the coordinator")
 		}
 	}

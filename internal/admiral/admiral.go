@@ -344,6 +344,9 @@ func FromView(v squadron.View, lanes []chatlanes.Entry, processMatches func(int,
 			WaitingBuildSlot: m.Status == squadron.StatusWaitingBuildSlot, Claims: claims[m.ID],
 			NeverBeat: m.NeverBeat(), SubAgent: m.InProcess || m.SubagentKey != "",
 		}
+		// Off duty only on a standing squadron, and never while holding a
+		// claim: standby must not hide stuck work.
+		am.OffDuty = v.Standing && m.OffDuty() && len(claims[m.ID]) == 0
 		if m.Status == squadron.StatusBlocked {
 			am.BlockedSince = statusSince(v.Events, m.ID, squadron.StatusBlocked)
 		}

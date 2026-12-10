@@ -230,6 +230,10 @@ type Summary struct {
 	Stale   int `json:"stale"`
 	Dead    int `json:"dead"`
 	Overlap int `json:"overlaps"`
+	// Standby and Parked count live off-duty members on a standing board
+	// (additive; absent when zero).
+	Standby int `json:"standby,omitempty"`
+	Parked  int `json:"parked,omitempty"`
 }
 
 // View is the single derivation every surface reads (design 5.0).
@@ -369,13 +373,23 @@ func Derive(s *Squadron, now time.Time, d Deps) View {
 		case StatusStopped:
 			v.Summary.Stopped++
 		}
+		if mv.Live() {
+			switch mv.Duty {
+			case DutyStandby:
+				v.Summary.Standby++
+			case DutyParked:
+				v.Summary.Parked++
+			}
+		}
 		switch mv.Staleness {
 		case StalenessStale:
-			v.Summary.Stale++
+			if !mv.OffDuty() {
+				v.Summary.Stale++
+			}
 		case StalenessDead:
 			v.Summary.Dead++
 		}
-		if mv.ID == s.CurrentCoordinator() && (mv.Staleness == StalenessStale || mv.Staleness == StalenessDead) {
+		if mv.ID == s.CurrentCoordinator() && !mv.OffDuty() && (mv.Staleness == StalenessStale || mv.Staleness == StalenessDead) {
 			v.CoordinatorSilent = fmt.Sprintf("coordinator silent since %s", mv.HeartbeatAt.UTC().Format(time.RFC3339))
 		}
 	}
@@ -443,7 +457,8 @@ func deriveMember(m Member, now time.Time, thr time.Duration, d Deps) MemberView
 	mv.Staleness = ComputeStaleness(m, now, thr, l)
 	mv.alive = l.Alive()
 	mv.pidAlive = l.PIDAlive || l.Restarted
-	if mv.Staleness == StalenessDead && m.Status != StatusDone && m.Status != StatusStopped {
+	// A parked member's dead process is expected, so it does not read stopped.
+	if mv.Staleness == StalenessDead && m.Status != StatusDone && m.Status != StatusStopped && m.Duty != DutyParked {
 		mv.Status = StatusStopped
 	}
 	mv.Why = why(m, mv.Staleness, now)
@@ -668,7 +683,7 @@ func overlapFiles(ms []MemberView, pairs []Overlap) []OverlapFile {
 // left and was not dismissed, and it is waiting on the owner, blocked, or stale
 // or dead without having finished (done or stopped on its own).
 func memberNeedsOwner(m Member, st Staleness) bool {
-	if m.LeftAt != nil || m.Dismissed {
+	if m.LeftAt != nil || m.Dismissed || m.OffDuty() {
 		return false
 	}
 	switch m.Status {
