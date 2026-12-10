@@ -674,7 +674,12 @@ func Execute(ctx context.Context, home, dir string, req Request, executor string
 	}
 	started := rc
 	started.Outcome, started.Reason = OutcomeStarted, "the push is running"
-	_ = WriteReceipt(started)
+	// No record that the push began means no push: an unwritable receipt log
+	// must not hide a push that went out (final review 2026-12-09).
+	if err := WriteReceipt(started); err != nil {
+		rc.Outcome, rc.Reason = OutcomeRefused, "receipt_unwritable: cannot record that the push started: "+err.Error()
+		return finish()
+	}
 	pctx, cancel := context.WithTimeout(ctx, PushTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(pctx, plan.Argv[0], plan.Argv[1:]...)

@@ -150,3 +150,20 @@ func TestDrainExpiresAForeignRequestNobodyClaimed(t *testing.T) {
 		t.Fatalf("rows %+v", rows)
 	}
 }
+
+// Final review 2026-12-09 (MEDIUM): if the started receipt cannot be written
+// the push must not run, or it would go out with no record that it started.
+func TestExecuteRefusesToPushWhenTheStartedReceiptCannotBeWritten(t *testing.T) {
+	home, repo, bare, branch, _ := hookRepo(t, "exit 0")
+	// A directory where the receipts file belongs makes every append fail.
+	if err := os.MkdirAll(ReceiptsPath(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	rc := runExecute(t, home, repo, Request{ID: "0123456789abcdef", Project: "p", Remote: "origin", Branch: branch})
+	if rc.Outcome == OutcomePushed || !strings.Contains(rc.Reason, "receipt") {
+		t.Fatalf("expected a receipt refusal, got %+v", rc)
+	}
+	if remoteSHA(bare, branch) != "" {
+		t.Fatal("the push went out without a started receipt")
+	}
+}

@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/contract"
@@ -196,8 +197,8 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 	// 2026-12-09: the push key sits in the scratch, and the app TMPDIR is a
 	// granted root, so a sibling chat could read it). Names stay short: the
 	// scratch is a unix-socket parent.
-	chatsDir := filepath.Join(os.TempDir(), "cmdm-chats")
-	if err := os.MkdirAll(chatsDir, 0o700); err != nil {
+	chatsDir := chatScratchBase()
+	if err := ensureChatsDir(chatsDir); err != nil {
 		return ctx, nil, fmt.Errorf("create Claude chat scratch folder: %w", err)
 	}
 	temp, err := os.MkdirTemp(chatsDir, "c")
@@ -858,4 +859,32 @@ func claudeSandboxSpawnNotices(ctx context.Context, opts ChatOpts, gateLive bool
 		}
 	}
 	return append(notices, text)
+}
+
+// chatScratchBase is the one folder under the app TMPDIR that holds every
+// chat's scratch (and its push key).
+func chatScratchBase() string { return filepath.Join(os.TempDir(), "cmdm-chats") }
+
+// ensureChatsDir creates the shared chat scratch folder and requires it to be
+// a real directory (not a symlink) owned by this user at mode 0700. The app
+// TMPDIR can be a shared place, so anything else planted at that name is
+// refused rather than followed (final review 2026-12-09).
+func ensureChatsDir(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("%s is not a real directory", dir)
+	}
+	if st, ok := info.Sys().(*syscall.Stat_t); ok && int(st.Uid) != os.Getuid() {
+		return fmt.Errorf("%s is not owned by the current user", dir)
+	}
+	if info.Mode().Perm() != 0o700 {
+		return fmt.Errorf("%s has mode %04o, want 0700", dir, info.Mode().Perm())
+	}
+	return nil
 }
