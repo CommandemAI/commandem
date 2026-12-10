@@ -110,7 +110,7 @@ class AccessModeScreenTest {
         nextAuth = OwnerAuthResult.Success
         compose.onNodeWithTag("chat.access").performClick()
         compose.onNodeWithTag("chat.access.option.bypassPermissions").performClick()
-        compose.onNodeWithTag("chat.access").assertTextContains("Access: Full access")
+        compose.onNodeWithTag("chat.access").assertTextContains("Access: Custom auto")
         compose.onNodeWithTag("unlock.indicator").assertIsDisplayed()
         send("four")
         compose.onNodeWithTag("unlock.lockNow").performClick()

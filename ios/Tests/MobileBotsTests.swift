@@ -98,6 +98,7 @@ final class MobileBotsTests: XCTestCase {
             "persona": ["Persona", "Personas"], "guardrails": ["Guardrails", "Guardrails"],
             "member": ["Member", "Members"], "squadron_template": ["Squadron template", "Squadron templates"],
             "tier": ["Tier", "Tiers"], "loadout": ["Loadout", "Loadouts"],
+            "standing_squadron": ["Admiral's Guard", "Admiral's Guards"],
         ]
         XCTAssertEqual(Set(labels.keys), Set(want.keys))
         for (id, pair) in want {
