@@ -91,6 +91,7 @@ test("vocab concept_labels are pinned", () => {
     squadron_template: ["Squadron template", "Squadron templates"],
     tier: ["Tier", "Tiers"],
     loadout: ["Loadout", "Loadouts"],
+    standing_squadron: ["Admiral's Guard", "Admiral's Guards"],
   };
   assert.deepEqual(Object.keys(v.concept_labels).sort(), Object.keys(want).sort());
   for (const [id, [singular, plural]] of Object.entries(want)) {

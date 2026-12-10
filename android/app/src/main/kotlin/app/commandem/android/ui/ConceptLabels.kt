@@ -14,11 +14,13 @@ internal object ConceptLabels {
     val SQUADRON_TEMPLATE = Concept("Squadron template", "Squadron templates")
     val TIER = Concept("Tier", "Tiers")
     val LOADOUT = Concept("Loadout", "Loadouts")
+    val STANDING_SQUADRON = Concept("Admiral's Guard", "Admiral's Guards")
 
     /** vocab.json key to the client's pair, for the pinning test. */
     val ALL: Map<String, Concept> = mapOf(
         "account" to ACCOUNT, "profile" to PROFILE, "persona" to PERSONA, "guardrails" to GUARDRAILS,
         "member" to MEMBER, "squadron_template" to SQUADRON_TEMPLATE, "tier" to TIER, "loadout" to LOADOUT,
+        "standing_squadron" to STANDING_SQUADRON,
     )
 }
 

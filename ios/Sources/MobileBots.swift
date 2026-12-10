@@ -117,6 +117,7 @@ enum MobileConceptLabels {
         "persona": ("Persona", "Personas"), "guardrails": ("Guardrails", "Guardrails"),
         "member": ("Member", "Members"), "squadron_template": ("Squadron template", "Squadron templates"),
         "tier": ("Tier", "Tiers"), "loadout": ("Loadout", "Loadouts"),
+        "standing_squadron": ("Admiral's Guard", "Admiral's Guards"),
     ]
     static let templatesPlural = "Squadron templates"
     static let loadoutsPlural = "Loadouts"

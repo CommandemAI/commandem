@@ -57,7 +57,7 @@ object AccessModes {
         PLAN -> "Plan"
         ACCEPT_EDITS -> "Accept edits"
         AUTO -> "Auto"
-        FULL -> "Full access"
+        FULL -> "Custom auto"
         else -> if (agent == "antigravity") "Default" else "Ask"
     }
 
@@ -123,13 +123,13 @@ object AccessModes {
         "gemini" -> when (mode) {
             ASK -> "Gemini can skip your Ask and Deny rules for commands or edits it trusts or runs through helper agents."
             ACCEPT_EDITS -> "Gemini can skip your Ask and Deny rules for commands it trusts, edits it accepts, or actions run by helper agents."
-            FULL -> "In Full, Gemini can run commands and change files without checking your Ask and Deny rules."
+            FULL -> "In YOLO, Gemini can run commands and change files without checking your Ask and Deny rules."
             else -> null
         }
         "antigravity" -> when (mode) {
             PLAN -> "Plan is read-only, enforced by Commandem's gate"
             ACCEPT_EDITS -> "With approvals armed: inside-workspace edits apply automatically; approval cards for other guarded calls"
-            FULL -> "Full access auto-approves ordinary calls; approval cards for guarded exceptions when armed"
+            FULL -> "Custom auto auto-approves ordinary calls; approval cards for guarded exceptions when armed"
             else -> "Commandem approval cards and eligible shared project grants when approvals are armed"
         }
         else -> null
