@@ -155,4 +155,11 @@ final class AdmiralAlertHideTests: XCTestCase {
         var calls: [[String]] = []
         func add(_ a: [String]) { calls.append(a) }
     }
+
+    func testHiddenAlertsStayRestorableWhenEveryAlertIsHidden() {
+        let h = AdmiralHiddenAlert(id: "a1", title: "t", snoozed: false, until: nil)
+        XCTAssertTrue(AdmiralAlertsSection.showsSection(alerts: [], hidden: [h]))
+        XCTAssertTrue(AdmiralAlertsSection.isSlim(alerts: [], hidden: [h]))
+        XCTAssertFalse(AdmiralAlertsSection.showsSection(alerts: [], hidden: []))
+    }
 }
