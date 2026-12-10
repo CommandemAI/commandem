@@ -242,6 +242,36 @@ func TestAnnounceNamedImplicitProjectStagesOnlyCapturedBinding(t *testing.T) {
 	namedBaselineStored(t, f, output.IDs[0], "SYNTHETIC_IMPLICIT_PROJECT")
 }
 
+func TestAnnounceNamedTextReportsStoredNoteAndExactReceipt(t *testing.T) {
+	f := namedBaselineFixture(t)
+	namedBaselineLedger(t, f, namedBaselineAddressA)
+	r := chatLanesRun(t, false, "announce", "--to", "@alpha", "--from", "claude", "--yes", "SYNTHETIC_STORED_STATUS")
+	if r.code != 0 || r.stderr != "" {
+		t.Fatalf("expected success output on stdout only, exit = %d, stderr = %q", r.code, r.stderr)
+	}
+	const prefix = "Stored note "
+	line, _, _ := strings.Cut(r.stdout, "\n")
+	id, _, found := strings.Cut(strings.TrimPrefix(line, prefix), " for @alpha")
+	if !strings.HasPrefix(line, prefix) || !found || id == "" {
+		t.Fatalf("expected a stored note for @alpha, got %q", r.stdout)
+	}
+	for _, want := range []string{"Queued for delivery to @alpha", "commandem announce --receipt " + id} {
+		if !strings.Contains(r.stdout, want) {
+			t.Errorf("stdout lacks %q: %q", want, r.stdout)
+		}
+	}
+	receipt := namedCLIRequireSuccess(t, false, "announce", "--receipt", id, "--json")
+	var result struct {
+		Receipt struct {
+			ID      string `json:"id"`
+			Outcome string `json:"outcome"`
+		} `json:"receipt"`
+	}
+	if err := json.Unmarshal([]byte(receipt.stdout), &result); err != nil || result.Receipt.ID != id || result.Receipt.Outcome != "stored" {
+		t.Fatalf("printed receipt did not resolve to stored: %v, %q", err, receipt.stdout)
+	}
+}
+
 func TestAnnounceNamedRefusesBroadcastDraftAndProjectMismatch(t *testing.T) {
 	cases := [][]string{
 		{"--all"}, {"--all=false"}, {"--group", "synthetic-group"},
