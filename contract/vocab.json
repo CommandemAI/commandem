@@ -585,6 +585,10 @@
     "notice_prefix": "Started with context from",
     "header": "## Context carried into this new chat"
   },
+  "chat_api_retry": {
+    "_comment": "Transient Claude API retry updates use this notice_category on chat notice events.",
+    "notice_category": "claude_api_retry"
+  },
   "chat_carry_over": {
     "_comment": "Cross-account chat carry-over (mission m-ee802714). mode_key and limit_key are settings keys; modes are the allowed carry_over_mode values (first is the default); default_limit is the message count above which a carried session resumes from its last summary instead; notice_category and choice_category ride a chat notice event (notice_category field); start_fresh_label is the notice action that restarts the chat with no carried context.",
     "mode_key": "carry_over_mode",

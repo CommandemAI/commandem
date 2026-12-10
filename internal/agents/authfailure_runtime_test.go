@@ -894,7 +894,7 @@ func TestClaudeAPIRetryNoticeThroughChat(t *testing.T) {
 			continue
 		}
 		switch {
-		case event.Event == "notice" && event.NoticeCategory == "claude_api_retry":
+		case event.Event == "notice" && event.NoticeCategory == claudeAPIRetryNoticeCategory:
 			step++
 			want := fmt.Sprintf("Retrying the Claude API (attempt %d of 3, waiting 1s, HTTP 529)", step)
 			if step > 2 || event.Text != want {
