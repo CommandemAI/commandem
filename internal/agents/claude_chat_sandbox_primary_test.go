@@ -150,9 +150,6 @@ func TestClaudeChatFloorPrimaryCheckoutRoots(t *testing.T) {
 			filepath.Join(primary, ".git", "packed-refs"),
 			filepath.Join(primary, ".git", "ORIG_HEAD.lock"),
 			filepath.Join(primary, ".git", "CHERRY_PICK_HEAD"),
-			// git worktree add writes a NEW slot's pointer files (gap 1).
-			filepath.Join(primary, ".git", "worktrees", "proj-new", "gitdir"),
-			filepath.Join(primary, ".git", "worktrees", "proj-new", "commondir"),
 		} {
 			if err := write(p, path); err != nil {
 				t.Errorf("primary-checkout floor refused a landing write %s: %v", path, err)
@@ -164,6 +161,10 @@ func TestClaudeChatFloorPrimaryCheckoutRoots(t *testing.T) {
 			filepath.Join(primary, ".git", "hooks", "pre-commit"),
 			filepath.Join(primary, ".git", "config"),
 			filepath.Join(primary, ".git", "config.lock"),
+			// The pointer rule applies to future slots as well as existing slots.
+			filepath.Join(primary, ".git", "worktrees", "proj-new", "gitdir"),
+			filepath.Join(primary, ".git", "worktrees", "proj-new", "commondir"),
+			filepath.Join(primary, ".git", "worktrees", "proj-new", "config.worktree"),
 			// Existing slots' pointers stay protected: no repointing.
 			filepath.Join(primary, ".git", "worktrees", "proj-a", "gitdir"),
 			filepath.Join(primary, ".git", "worktrees", "proj-a", "commondir"),
