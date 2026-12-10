@@ -188,6 +188,15 @@ else
   fail "license guard rejected the app"
 fi
 
+# 5b. license and notice files shipped in the bundle
+if [ "${COMMANDEM_VERIFY_SKIP_LICENSE:-}" = 1 ]; then
+  echo "SKIP  bundled notices (COMMANDEM_VERIFY_SKIP_LICENSE=1, fixtures only)"
+elif nmsg="$("${ROOT}/scripts/check-bundle-notices.sh" "${APP}" 2>&1 >/dev/null)"; then
+  pass "bundled license and notice files present"
+else
+  fail "bundled notices: $(echo "${nmsg}" | tr '\n' ' ')"
+fi
+
 # 6. seal + Gatekeeper
 if codesign --verify --deep --strict "${APP}" 2>/tmp/verify-package.$$.err; then pass "codesign --verify --deep --strict"; else fail "codesign verify: $(head -1 /tmp/verify-package.$$.err)"; fi
 rm -f /tmp/verify-package.$$.err
