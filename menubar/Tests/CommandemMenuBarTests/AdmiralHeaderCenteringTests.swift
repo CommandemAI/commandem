@@ -28,8 +28,9 @@ final class AdmiralHeaderCenteringTests: XCTestCase {
         window.contentView = host
         defer { window.contentView = nil; window.close() }
         for _ in 0..<20 { RunLoop.current.run(until: Date().addingTimeInterval(0.05)); host.layoutSubtreeIfNeeded() }
+        // Four controls since the layout menu replaced the size buttons and the dock-side button.
         let controls = frames.filter { $0.key.hasPrefix("admiral.panel.") }
-        XCTAssertGreaterThanOrEqual(controls.count, 5, "controls not found: \(frames.keys.sorted())")
+        XCTAssertGreaterThanOrEqual(controls.count, 4, "controls not found: \(frames.keys.sorted())")
         let bandMid = AdmiralPanelHeader.controlsBandHeight / 2
         for (id, frame) in controls {
             XCTAssertEqual(frame.midY, bandMid, accuracy: 0.5, "\(id) midY \(frame.midY) vs band midline \(bandMid)")
