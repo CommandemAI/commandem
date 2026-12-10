@@ -73,27 +73,27 @@ const swiftMakefile = "test:\n\t@echo ok\n" +
 // files an owner step, a green run records its own last_green, and a
 // swift-full memo for the same tree is read (the cohort is then reported as
 // covered by that memo, never as a fresh pass).
-func TestNightlyRunsSwiftCohortAndPlantedFailureFilesOwnerStep(t *testing.T) {
+func TestNightlyRunsSwiftCohortAndPlantedFailureIsRecordedWithoutOwnerStep(t *testing.T) {
 	_, work, support, steps, env := nightlyFixture(t, swiftMakefile)
 
 	out, code := runNightly(t, work, append([]string{"COMMANDEM_PLANT_TEST_FAILURE=1"}, env...))
 	if code == 0 {
 		t.Fatalf("a planted Swift failure must fail the nightly:\n%s", out)
 	}
-	raw, _ := os.ReadFile(steps)
-	for _, want := range []string{"--task-state ask", "--step-kind task", "swift", "PlantedFailureControlTests"} {
-		if !strings.Contains(string(raw), want) {
-			t.Fatalf("owner step missing %q:\n%s", want, raw)
-		}
+	// A planted failure is recorded (no last_green below, failing names in the
+	// output) and files NO owner step: no roadmap call reaches the steps file.
+	if raw, err := os.ReadFile(steps); err == nil && strings.Contains(string(raw), "--add-task") {
+		t.Fatalf("a failed nightly must file no owner step:\n%s", raw)
+	}
+	if !strings.Contains(out, "PlantedFailureControlTests") {
+		t.Fatalf("the failure output must name the planted test:\n%s", out)
 	}
 	if st, _ := os.ReadFile(filepath.Join(support, "nightly-swift.json")); strings.Contains(string(st), "last_green") {
 		t.Fatalf("a red Swift run must not record last_green:\n%s", st)
 	}
 
 	// Green run: Swift ran, own last_green written, own result line in the log.
-	if err := os.Remove(steps); err != nil {
-		t.Fatal(err)
-	}
+	_ = os.Remove(steps)
 	out, code = runNightly(t, work, env)
 	if code != 0 {
 		t.Fatalf("green nightly failed (%d):\n%s", code, out)
