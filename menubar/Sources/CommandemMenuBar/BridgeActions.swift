@@ -19,7 +19,7 @@ enum BridgeEffect: Equatable {
     case handoff(WorkPaneHandoff)
     case revealSquadronWorkbench(String)
     case openSquadronChat(project: String, member: SquadronMemberJSON)
-    /// Focus an existing tab only; a member without one flashes a notice.
+    /// Focus the member's chat tab, reopening its recorded session when no tab is open.
     case focusGuardMember(project: String, member: SquadronMemberJSON)
     /// Stop a whole squadron: asks first unless the remembered answer says never ask.
     case stopSquadron(project: String, squadron: String, confirm: Bool)
@@ -259,7 +259,8 @@ struct BridgeActionHost: ViewModifier {
         case .openSquadronChat(let project, let member):
             openSquadronChat(project: project, member: member)
         case .focusGuardMember(let project, let member):
-            if !focusLiveChat(project: project, member: member) { model.flash(GuardNavigation.noTabNotice) }
+            // Focus the live tab; with none open, reopen its recorded session instead of a dead click.
+            openSquadronChat(project: project, member: member)
         case .flash(let message):
             model.flash(message)
         case .stopSquadron(let project, let squadron, let confirm):
