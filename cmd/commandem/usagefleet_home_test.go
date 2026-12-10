@@ -22,6 +22,11 @@ import (
 func fleetHostileCodexEnv(t *testing.T) (defaultHome, teamHome string) {
 	t.Helper()
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	// The Codex fixture must never start the host's Antigravity CLI. It
+	// can leave children writing under the test HOME after the quota read.
+	if err := os.WriteFile(support.SettingsPath(), []byte("antigravity_usage_refresh = false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	defaultHome = filepath.Join(home, ".codex")
@@ -123,7 +128,19 @@ func TestFleetCodexCachedDefaultFromWrongHomeIsNotServed(t *testing.T) {
 // never carries a figure forward from a different home.
 func TestFleetCodexSnapshotRecordsSourceHome(t *testing.T) {
 	defaultHome, teamHome := fleetHostileCodexEnv(t)
+	// Detect accidental launches of an unrelated provider without starting
+	// the real agy binary against the fixture HOME.
+	agy := filepath.Join(t.TempDir(), "agy")
+	agyStarted := filepath.Join(t.TempDir(), "agy-started")
+	if err := os.WriteFile(agy, []byte("#!/bin/sh\n: > \"$COMMANDEM_TEST_AGY_STARTED\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_ANTIGRAVITY_BIN", agy)
+	t.Setenv("COMMANDEM_TEST_AGY_STARTED", agyStarted)
 	readFleetUsageContext(context.Background(), time.Now())
+	if _, err := os.Stat(agyStarted); !os.IsNotExist(err) {
+		t.Fatalf("Codex snapshot fixture must not launch Antigravity: marker check %v", err)
+	}
 	b, err := os.ReadFile(support.Path("usage_fleet_codex.json"))
 	if err != nil {
 		t.Fatal(err)
