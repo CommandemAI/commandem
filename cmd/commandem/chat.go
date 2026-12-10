@@ -155,9 +155,6 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(),
 		syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	// The chat proxy is not inside the agent's sandbox, so it is the one that
-	// can push for the lane (`commandem push` files a request this serves).
-	go pushServe(ctx, cfg.Name)
 
 	// --agent routes a NON-claude agent (codex/gemini) through the
 	// resume-per-turn proxy (agents.ChatViaAgent), which emits the same
