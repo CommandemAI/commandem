@@ -328,6 +328,15 @@ changes that touch one package. Mission m-8440db10.
   owner step on Mission m-8440db10 (`COMMANDEM_BACKGROUND_SUITE_MISSION`; falls
   back to the first `now` Mission) whose note gives the commits since the last
   green, the failing tests and the log path. Nightly runs record `last_green` too.
+- **A push tests only what it pushes (owner 2026-12-10).** The pre-push hook no
+  longer refuses a push to `main` because the full suite is stale. The pushed
+  range is gated by its own scoped tests (the changed Go packages and their
+  importers, the focused Swift classes), or by a recorded green of the exact
+  tree; a red scoped test still refuses. A stale, failed or inconclusive full
+  suite prints a WARNING in the hook, and shows as the `full suite (nightly)`
+  check in `commandem health` (so on the Bridge). `COMMANDEM_SKIP_FRESH_GREEN_CHECK=1`
+  still works and silences the warning, disclosed on stderr. The roadmap trailer
+  and the wip allowlist checks are unchanged.
 - **Unslotted heavy commands are refused under load.** The agent PATH shims for
   `go test`, `swift test|build` and `xcodebuild` route an unslotted run through
   `commandem slot run`; when the 1-minute load exceeds the slot threshold

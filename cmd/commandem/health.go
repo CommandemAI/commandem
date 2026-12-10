@@ -401,6 +401,7 @@ func checkLabel(c health.Result) string {
 		"polaris_manifest":     "commandem.toml",
 		"roadmap":              "roadmap",
 		"roadmap_current":      "roadmap current",
+		"full_suite":           "full suite (nightly)",
 		"pre_commit_hooks":     "pre-commit hooks",
 		"roadmap_push_binding": "roadmap push binding",
 		"memory_capture_hook":  "memory capture hook",
