@@ -661,7 +661,10 @@ extension RoadmapView {
         let st = p.status ?? "later"
         out.append(DocDecor.pill(st.uppercased(), fill: statusNSColor(st),
                                  textColor: st == "later" ? .labelColor : .white))
-        out.append(line("  #\(index + 1)", .systemFont(ofSize: 11, weight: .bold), .controlAccentColor))
+        // The pill's rounded background is drawn wider than its text, over
+        // the following spaces, so a plain two-space gap read as "NOW#1"
+        // (VM snapshot 21h2, 2026-12-10). An em space clears the padding.
+        out.append(line("\u{2003} #\(index + 1)", .systemFont(ofSize: 11, weight: .bold), .controlAccentColor))
         out.append(NSAttributedString(string: "\n"))
         // FULL title -- the list slices at 280 chars, which is exactly what a
         // detail view exists to undo.
