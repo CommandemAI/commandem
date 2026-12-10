@@ -92,10 +92,20 @@ final class CommandemStream {
     private var pendingMonitorDeltas: [CommandemMonitor.Delta] = []
 
     private static let rearmCooldown: Double = 600   // 10 min sustained leave re-arms
-    nonisolated private static let staleThreshold: Double = 20   // 20s of silence == stalled
+    nonisolated static let defaultStaleThreshold: Double = 20   // 20s of silence == stalled
+    nonisolated static let defaultWatchdogPollNanoseconds: UInt64 = 5_000_000_000
+    /// Per-instance so a lifecycle test can exercise the real watchdog path
+    /// in seconds instead of waiting 20-25 s (slow-test budget, 1305.49).
+    /// Production always uses the defaults above.
+    nonisolated let staleThreshold: Double
+    nonisolated let watchdogPollNanoseconds: UInt64
 
-    init(model: CommandemModel, diagnosticsSink: StreamAttemptDiagnostics.Sink? = nil) {
+    init(model: CommandemModel, diagnosticsSink: StreamAttemptDiagnostics.Sink? = nil,
+         staleThreshold: Double = CommandemStream.defaultStaleThreshold,
+         watchdogPollNanoseconds: UInt64 = CommandemStream.defaultWatchdogPollNanoseconds) {
         self.model = model
+        self.staleThreshold = staleThreshold
+        self.watchdogPollNanoseconds = watchdogPollNanoseconds
         if let diagnosticsSink {
             self.diagnosticsSink = diagnosticsSink
         } else {
@@ -323,14 +333,15 @@ final class CommandemStream {
             // Raw stderr stays bounded in memory and is never persisted/UI.
             return CommandemExec.nativeText(tail)
         }
+        let staleThreshold = self.staleThreshold, watchdogPoll = self.watchdogPollNanoseconds
         let watchdog = Task.detached { [weak self] in
             while !Task.isCancelled {
-                do { try await Task.sleep(nanoseconds: 5_000_000_000) }
+                do { try await Task.sleep(nanoseconds: watchdogPoll) }
                 catch { return }
                 guard !Task.isCancelled else { return }
                 let progress = diagnostics.snapshot()
                 let silence = progress.lastByteAgeMS ?? progress.elapsedMS
-                if silence > Int64(Self.staleThreshold * 1000) {
+                if silence > Int64(staleThreshold * 1000) {
                     if attempt.isDeliveringLine {
                         diagnostics.record(.watchdogDeferred, reason: .mainBackpressure)
                         continue
@@ -340,7 +351,7 @@ final class CommandemStream {
                     await MainActor.run { [weak self] in
                         guard !Task.isCancelled, let self, self.currentAttempt === attempt else { return }
                         self.model.markProjectFeedUnavailable(.streamSilence)
-                        self.model.lastError = "stream stalled (no output in \(Int(Self.staleThreshold))s); reconnecting"
+                        self.model.lastError = "stream stalled (no output in \(Int(staleThreshold))s); reconnecting"
                         self.model.streamConnected = false
                     }
                     return
