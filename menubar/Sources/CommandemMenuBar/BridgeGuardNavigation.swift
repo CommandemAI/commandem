@@ -104,6 +104,11 @@ enum GuardNavigation {
         "\(m.roleLabel), \(m.id), \(m.agentLabel), \(BridgeStaff.dutyLabel(m.duty))"
     }
 
+    /// Hover text for a chip or row: who it is and what a click does.
+    static func clickHelp(_ m: BridgeGuardMember) -> String {
+        "\(m.roleLabel) \(m.id) \u{00B7} \(BridgeStaff.dutyLabel(m.duty)) \u{00B7} \(m.agentLabel). Click to open its chat tab."
+    }
+
     /// The member's agent: the recorded one, else the prefix of its chat address
     /// ("claude@..." gives "claude"). nil when neither says.
     static func resolvedAgent(agent: String?, chatAddress: String?) -> String? {
@@ -220,7 +225,6 @@ struct BridgeGuardMemberButton: View {
     let compact: Bool
     let focused: Bool
     @Environment(\.bridgeActionPerform) private var perform
-    @State private var showDetails = false
 
     var body: some View {
         Button {
@@ -231,10 +235,8 @@ struct BridgeGuardMemberButton: View {
             else { BridgeGuardRow(member: member, focused: focused) }
         }
         .buttonStyle(.plain)
-        .onHover { showDetails = $0 }
-        .popover(isPresented: $showDetails, arrowEdge: .bottom) {
-            BridgeGuardDetailsView(lines: member.details)
-        }
+        // A hover popover swallowed the first click (Fable review 2026-12-10); hover is plain help now.
+        .help(GuardNavigation.clickHelp(member))
         .accessibilityIdentifier("bridge.guard.member.\(member.id)")
     }
 }

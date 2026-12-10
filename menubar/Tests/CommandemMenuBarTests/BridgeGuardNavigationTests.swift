@@ -181,4 +181,17 @@ final class AdmiralPanelHideTests: XCTestCase {
         XCTAssertNil(GuardNavigation.resolvedAgent(agent: nil, chatAddress: nil))
         XCTAssertNil(GuardNavigation.resolvedAgent(agent: nil, chatAddress: "noat"))
     }
+
+    func testChipClickReopensTheSessionWhenNoTabAndHoverSaysWhatClickDoes() throws {
+        let src = try String(contentsOfFile: #filePath.replacingOccurrences(
+            of: "Tests/CommandemMenuBarTests/BridgeGuardNavigationTests.swift",
+            with: "Sources/CommandemMenuBar/BridgeActions.swift"), encoding: .utf8)
+        XCTAssertFalse(src.contains("if !focusLiveChat(project: project, member: member) { model.flash(GuardNavigation.noTabNotice) }"))
+        let nav = try String(contentsOfFile: #filePath.replacingOccurrences(
+            of: "Tests/CommandemMenuBarTests/BridgeGuardNavigationTests.swift",
+            with: "Sources/CommandemMenuBar/BridgeGuardNavigation.swift"), encoding: .utf8)
+        XCTAssertFalse(nav.contains(".popover(isPresented: $showDetails"), "a hover popover swallows the first click")
+        let m = BridgeGuardMember(id: "b1", roleLabel: "Builder", state: "running", tone: .neutral, duty: .active, lastResult: nil)
+        XCTAssertTrue(GuardNavigation.clickHelp(m).hasSuffix("Click to open its chat tab."))
+    }
 }
