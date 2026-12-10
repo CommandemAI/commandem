@@ -602,6 +602,9 @@ func decodeHistoryPageRecord(raw []byte, offset int64, scope string, identity pa
 	} else {
 		return nil, "", nil
 	}
+	if row.Kind == "message" && row.Role == "user" && IsInjectedContext(row.Text) {
+		return nil, "", nil
+	}
 	row.Text, row.BodyTruncated = previewHistoryPage(row.Text)
 	if row.Detail != nil {
 		var clipped bool
