@@ -155,6 +155,7 @@ final class LiveChatRelaunchRecovery {
             && !out.contains(where: { $0.namespace == lane.namespace }) {
             let descriptor = OpenChatTabMount(project: lane.project, preferenceKey: lane.namespace,
                 agent: lane.agent, chatStarted: false, ephemeral: false, fileTab: false, commandemPath: path)
+            traceIdleSkip(lane, descriptor: descriptor)
             guard out.count < 100, ChatTabStore.isOpen(namespace: lane.namespace),
                   let config = ChatTabStartupConfiguration.read(descriptor), config.agent == lane.agent,
                   config.pick.first != "fresh", config.privacy.rawValue == "standard",
@@ -169,6 +170,18 @@ final class LiveChatRelaunchRecovery {
                 privacy: config.privacy.rawValue, quitAt: quit, workInFlight: signals.any))
         }
         return out
+    }
+
+    /// Instrument only (RelaunchLaneTrace): one line per open lane left out of the idle journal, at quit.
+    private func traceIdleSkip(_ lane: InterruptedLaneSweep.Lane, descriptor: OpenChatTabMount) {
+        let config = ChatTabStartupConfiguration.read(descriptor)
+        let chat = ChatRegistry.shared.existingChat(project: lane.project, key: lane.namespace, agent: lane.agent)
+        guard let r = RelaunchLaneTrace.idleSkip(
+            tabOpen: ChatTabStore.isOpen(namespace: lane.namespace), configMatches: config?.agent == lane.agent,
+            fresh: config?.pick.first == "fresh", standardPrivacy: config?.privacy.rawValue == "standard",
+            recordedSession: config.flatMap(InterruptedLaneSweep.recordedSession(for:)),
+            chatExists: chat != nil, chatSession: chat?.sessionID) else { return }
+        note(RelaunchLaneTrace.idleSkipLine(r, project: lane.project, namespace: lane.namespace, agent: lane.agent))
     }
 
     private func publish() {
@@ -416,7 +429,9 @@ final class LiveChatRelaunchRecovery {
                 launchRestored.insert(lane.namespace)
             }
         }
-        note("CHAT-RELAUNCH reason=interrupted_lane_sweep lanes=\(lanes.count)")
+        let marked = open.filter(InterruptedLaneSweep.isMarked)
+        note(RelaunchLaneTrace.sweepLine(lanes: lanes.count, open: open.count, marked: marked.count,
+                                         running: marked.filter(InterruptedLaneSweep.isRunning).count))
     }
 
     /// A tab that could not reattach shows a plain line and a Reopen button instead of sitting empty.
