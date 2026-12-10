@@ -271,7 +271,7 @@ Fuller list: `docs/known-limitations.md` (also published on the site).
 
 - Send diagnostics from the app. This is the best first step for a chat that
   stalls, a relaunch that does not resume, or anything that looks wrong.
-- Email hello@commandem.ai with what you did, what you expected and what
+- Email support@commandem.ai with what you did, what you expected and what
   happened, plus your Commandem version.
 - Or ask in the Discord at https://commandem.ai/discord.
 - Security problems: security@commandem.ai only, never a public post.
