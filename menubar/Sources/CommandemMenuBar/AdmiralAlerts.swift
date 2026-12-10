@@ -163,7 +163,8 @@ struct AdmiralAlertsSection: View {
     }
 
     var body: some View {
-        if !alerts.isEmpty || !hidden.isEmpty {
+        // Only when something is unhidden; hidden ones sit behind the section when it shows.
+        if !alerts.isEmpty {
             Divider()
             VStack(alignment: .leading, spacing: Space.xs) {
                 header
