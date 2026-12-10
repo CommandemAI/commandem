@@ -488,6 +488,16 @@ class LiveGateTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 content.render_release_matrix(broken, True)
 
+    def test_release_page_has_a_roadmap_section_in_both_states(self):
+        raw = (self.ROOT / "gallery/releases.html").read_text()
+        for live in (False, True):
+            html = content.apply_launch_state(raw, live=live)
+            self.assertIn('<h2 id="roadmap">Roadmap</h2>', html)
+            self.assertIn('href="#roadmap"', html)
+            section = html.split('id="roadmap"', 1)[1].split("<h2", 1)[0]
+            self.assertNotIn("\u2014", section)
+            self.assertIn("a plan, not a commitment", section)
+
     def test_release_page_expands_the_matrix_in_both_states(self):
         raw = (self.ROOT / "gallery/releases.html").read_text()
         self.assertIn(content.RELEASE_MATRIX_MARKER, raw)
