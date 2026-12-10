@@ -129,7 +129,7 @@ object AccessModes {
         "antigravity" -> when (mode) {
             PLAN -> "Plan is read-only, enforced by Commandem's gate"
             ACCEPT_EDITS -> "With approvals armed: inside-workspace edits apply automatically; approval cards for other guarded calls"
-            FULL -> "Custom auto auto-approves ordinary calls; approval cards for guarded exceptions when armed"
+            FULL -> "Custom auto approves ordinary calls; approval cards for guarded exceptions when armed"
             else -> "Commandem approval cards and eligible shared project grants when approvals are armed"
         }
         else -> null
