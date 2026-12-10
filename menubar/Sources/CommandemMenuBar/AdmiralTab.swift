@@ -255,31 +255,50 @@ struct AdmiralTabHeader: View {
 /// built from the model's existing refresh; nothing here shells out.
 struct AdmiralSquadronStrip: View {
     let rows: [SquadronStripRow]
+    /// In memory only: a toggle never writes a preference. Collapsed by default.
+    @State var expanded = false
 
     var body: some View {
-        if !rows.isEmpty {
+        if rows.contains(where: { !$0.standing }) {
+            let list = SquadronStripRow.expanded(rows)
             VStack(alignment: .leading, spacing: 2) {
-                ForEach(rows.prefix(SquadronStripRow.maxRows)) { row in
-                    Button {
-                        SquadronFocus.shared.request = row.id
-                        AdmiralWakeWiring.openBridge()
-                    } label: {
-                        HStack(spacing: Space.sm) {
-                            Image(systemName: "person.3.fill").font(.system(size: 10)).foregroundStyle(.secondary)
-                            Text(row.title).font(.caption.weight(.medium)).lineLimit(1)
-                            Spacer(minLength: Space.sm)
-                            Text(row.line).font(.caption)
-                                .foregroundStyle(row.needsMe > 0 ? Color.orange : Color.secondary).lineLimit(1)
-                        }
-                        .contentShape(Rectangle())
+                Button { expanded.toggle() } label: {
+                    HStack(spacing: Space.xs) {
+                        Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                            .font(.caption2.weight(.bold)).foregroundStyle(.secondary).frame(width: 10)
+                        Text(SquadronStripRow.summary(rows)).font(.caption.weight(.medium)).lineLimit(1)
+                        Spacer(minLength: 0)
                     }
-                    .buttonStyle(.plain)
-                    .help("Open this squadron on the Bridge")
-                    .accessibilityIdentifier("admiral.squadronStrip.row")
+                    .contentShape(Rectangle())
                 }
-                if rows.count > SquadronStripRow.maxRows {
-                    Text("+\(rows.count - SquadronStripRow.maxRows) more on the Bridge")
-                        .font(.caption).foregroundStyle(.secondary)
+                .buttonStyle(.plain)
+                .help(expanded ? "Hide the squadrons that need you" : "Show the squadrons that need you")
+                .accessibilityValue(expanded ? "expanded" : "collapsed")
+                .accessibilityIdentifier("admiral.squadronStrip.summary")
+                if expanded {
+                    ForEach(list.shown) { row in
+                        Button {
+                            SquadronFocus.shared.request = row.id
+                            AdmiralWakeWiring.openBridge()
+                        } label: {
+                            HStack(spacing: Space.sm) {
+                                Image(systemName: "person.3.fill").font(.system(size: 10)).foregroundStyle(.secondary)
+                                Text(row.title).font(.caption.weight(.medium)).lineLimit(1)
+                                Spacer(minLength: Space.sm)
+                                Text(row.line).font(.caption).foregroundStyle(Color.orange).lineLimit(1)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Open this squadron on the Bridge")
+                        .accessibilityIdentifier("admiral.squadronStrip.row")
+                    }
+                    if list.shown.isEmpty {
+                        Text("Nothing needs you").font(.caption).foregroundStyle(.secondary)
+                    }
+                    if list.more > 0 {
+                        Text("\(list.more) more on the Bridge").font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             }
             .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
