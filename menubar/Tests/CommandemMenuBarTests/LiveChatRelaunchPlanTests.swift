@@ -18,13 +18,71 @@ final class LiveChatRelaunchPlanTests: XCTestCase {
               open: open, privacy: privacy, stopped: stopped, accountAvailable: available, quotaBlocked: quota)
     }
 
-    func testOnlyPreviouslyLiveOpenTabsResumeExactSessionsWithoutAnArmedFlag() {
+    /// Owner approval 2026-12-09 reverses "only previously live tabs resume": every OPEN lane with a saved
+    /// session is journaled and replayed. An idle one reattaches without a continuation; a closed one never
+    /// starts. (Before this change the idle lane was dropped, so only the Admiral came back.)
+    func testEveryOpenLaneWithASessionReattachesAndClosedOnesDoNot() {
         let live = observed(), idle = observed("Harbor\u{1}tab:1", live: false)
         let closed = observed("Harbor\u{1}tab:2")
         XCTAssertEqual(LiveChatRelaunchPlan.select(observed: [live, idle, closed],
             current: [current(), current(idle.namespace), current(closed.namespace, open: false)],
             restartMode: "all", killed: false),
-            [.resume(.init(observation: live, exactSessionID: "exact-owned-session", continueInterruptedTurn: false))])
+            [.resume(.init(observation: live, exactSessionID: "exact-owned-session", continueInterruptedTurn: false)),
+             .resume(.init(observation: idle, exactSessionID: "exact-owned-session", continueInterruptedTurn: false))])
+    }
+
+    /// An idle, not-live lane with no saved session has nothing to reattach to: dropped quietly, never a
+    /// "no exact saved session" interruption for a lane that was never running.
+    func testIdleLaneWithoutASessionIsDroppedQuietly() {
+        let idle = observed("Harbor\u{1}tab:1", sid: nil, live: false)
+        XCTAssertTrue(LiveChatRelaunchPlan.select(observed: [idle], current: [current(idle.namespace)],
+            restartMode: "all", killed: false).isEmpty)
+    }
+
+    /// The idle-with-claim lane continues: not live, not mid-turn, but a squadron claim was running.
+    func testIdleLaneWithWorkInFlightContinues() {
+        var claim = observed("Harbor\u{1}tab:1", live: false)
+        claim.workInFlight = true
+        XCTAssertEqual(LiveChatRelaunchPlan.select(observed: [claim], current: [current(claim.namespace)],
+            restartMode: "all", killed: false),
+            [.resume(.init(observation: claim, exactSessionID: "exact-owned-session", continueInterruptedTurn: true))])
+    }
+
+    /// The idle-without-work lane reattaches and sends nothing (the workInFlight bit false or absent).
+    func testIdleLaneWithoutWorkReattachesWithoutContinuing() {
+        for bit in [nil, false] as [Bool?] {
+            var idle = observed("Harbor\u{1}tab:1", live: false)
+            idle.workInFlight = bit
+            XCTAssertEqual(LiveChatRelaunchPlan.select(observed: [idle], current: [current(idle.namespace)],
+                restartMode: "all", killed: false),
+                [.resume(.init(observation: idle, exactSessionID: "exact-owned-session", continueInterruptedTurn: false))])
+        }
+    }
+
+    /// Work in flight still honors the recovery setting and the approval wait: Off reattaches only, and a lane
+    /// waiting on the owner's decision is never continued over it.
+    func testWorkInFlightHonorsOffAndAwaitingDecision() {
+        var tab = observed(live: false)
+        tab.workInFlight = true
+        XCTAssertEqual(LiveChatRelaunchPlan.select(observed: [tab], current: [current()],
+            restartMode: "off", killed: false),
+            [.resume(.init(observation: tab, exactSessionID: "exact-owned-session", continueInterruptedTurn: false))])
+        tab.awaitingDecision = true
+        XCTAssertEqual(LiveChatRelaunchPlan.select(observed: [tab], current: [current()],
+            restartMode: "all", killed: false),
+            [.resume(.init(observation: tab, exactSessionID: "exact-owned-session", continueInterruptedTurn: false))])
+    }
+
+    /// Additive field: a record written before it decodes with nil, and one with it round-trips.
+    func testWorkInFlightIsAnAdditiveJournalField() throws {
+        let old = #"{"project":"Harbor","namespace":"Harbor","agent":"codex","account":"default","sessionID":"s","live":true,"midTurn":false,"privacy":"standard"}"#
+        let decoded = try JSONDecoder().decode(LiveChatRelaunchPlan.Observed.self, from: Data(old.utf8))
+        XCTAssertNil(decoded.workInFlight)
+        var tab = observed()
+        tab.workInFlight = true
+        let round = try JSONDecoder().decode(LiveChatRelaunchPlan.Observed.self, from: JSONEncoder().encode(tab))
+        XCTAssertEqual(round.workInFlight, true)
+        XCTAssertNil(tab.reattachOnly.workInFlight, "a closed window clears the continuation")
     }
 
     func testAdmiralStartsFirstEvenAfterTwoDaysAndWithRecoveryOff() {

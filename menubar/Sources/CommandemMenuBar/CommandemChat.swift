@@ -6076,10 +6076,18 @@ final class CommandemChat {
         let marked = ChatInterruptedPrefs.consume(for: key)
         ChatTrace.note("INTERRUPTED-CHECK \(traceProject) agent=\(registryAgent) key=\(key) marked=\(marked)")
         guard marked else { return }
-        interruptedNotice = true
+        // App-initiated relaunch of a lane the journal knows: no banner and no Continue click. The auto-continue
+        // decision below still runs, and an idle lane with nothing in flight just reattaches. A crash, or a lane
+        // the journal never saw, keeps the banner; so does the owner's opt-out of auto-continue.
+        let journaled = LiveChatRelaunchRecovery.active?.knownRelaunchLane(namespace: registryPreferenceKey)
+        let banner = RelaunchBannerPolicy.showsBanner(
+            cause: RelaunchBannerPolicy.cause(journaled: journaled), laneKnown: journaled != nil,
+            autoContinueEnabled: AdmiralTab.isTab(namespace: registryPreferenceKey)
+                || RelaunchResumePrefs.enabled(TestPrefsOverride.defaults))
+        interruptedNotice = banner
         beginUnplannedResume()
         ChatTrace.note("INTERRUPTED-NOTICE \(traceProject) agent=\(registryAgent) "
-            + "(previous run's subprocess for this tab was found alive and reconciled at this launch)")
+            + "(previous run's subprocess for this tab was found alive and reconciled at this launch) banner=\(banner) journaled=\(journaled != nil)")
     }
 
     /// The banner's manual Continue action: an ordinary, explicitly
@@ -10855,8 +10863,11 @@ extension CommandemChat {
             midTurn: busy || providerTurnOpen || quotaHold?.midTurn == true, privacy: "standard",
             awaitingDecision: pendingConfirm != nil || pendingPlan != nil || flaggedTurn != nil || relaunchTurnGuard == .approval,
             quotaBlocked: quotaHold != nil || limitResumeSpec != nil || Self.autoContinueQuotaHalt(rateLimit?.severity),
-            lastTurnAt: lastRealTurnAt)
+            lastTurnAt: lastRealTurnAt, workInFlight: relaunchWorkSignals.any)
     }
+
+    /// Read-only view of the private provider-turn flag for the relaunch work-in-flight signals.
+    var relaunchProviderTurnOpen: Bool { providerTurnOpen }
 
     private func releaseSessionOwnership() {
         for identity in [sessionReservation, observedSessionOwnership].compactMap({ $0 }) {

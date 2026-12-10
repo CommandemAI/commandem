@@ -209,16 +209,21 @@ enum UnplannedResumePolicy {
 
     /// First "never" wins. The planned-path policy decides the rest, so the setting, quota, privacy,
     /// owner-sent and already-resumed rules are one set of rules for both paths.
+    ///
+    /// `workInFlight` is the journal's fact that the lane had work in flight when the app quit (a squadron claim,
+    /// an undelivered note, a cut-off turn). A transcript that reads `finished` or `unknown` cannot veto that:
+    /// the idle-with-claim lane and the unreadable-transcript lane both continue. An owner Stop, an open approval
+    /// card and every planned-path rule below still win.
     static func decide(agent: String, session: String?, state: UnplannedTurnState, mark: ChatTurnGuardPrefs.Mark?,
-                       facts: RelaunchResumeFacts) -> Outcome {
+                       facts: RelaunchResumeFacts, workInFlight: Bool = false) -> Outcome {
         guard UnplannedResumePolicy.resumableAgents.contains(agent) else { return .none(.unsupportedAgent) }
         guard let session, !session.isEmpty else { return .none(.noSession) }
         if mark == .stopped { return .none(.ownerStopped) }
         if mark == .approval { return .none(.approvalPending) }
         switch state {
-        case .finished: return .none(.turnFinished)
+        case .finished: if !workInFlight { return .none(.turnFinished) }
         case .ownerStopped: return .none(.ownerStopped)
-        case .unknown: return .none(.transcriptUnknown)
+        case .unknown: if !workInFlight { return .none(.transcriptUnknown) }
         case .cutOff: break
         }
         var f = facts
@@ -273,13 +278,14 @@ enum UnplannedResumePolicy {
 
     @discardableResult
     func applyUnplannedResume(state: UnplannedTurnState, session: String?, key: String, generation owner: Int,
-                              now: Date = Date()) -> UnplannedResumePolicy.Outcome? {
+                              now: Date = Date(), workInFlight: Bool? = nil) -> UnplannedResumePolicy.Outcome? {
         guard generation == owner, let agent = startedAccount?.agent else { return nil }
         let enabled = AdmiralTab.isTab(namespace: registryPreferenceKey)
             || RelaunchResumePrefs.enabled(TestPrefsOverride.defaults)
         let outcome = UnplannedResumePolicy.decide(
             agent: agent, session: session, state: state, mark: ChatTurnGuardPrefs.mark(for: key),
-            facts: relaunchResumeFacts(interrupted: true, enabled: enabled))
+            facts: relaunchResumeFacts(interrupted: true, enabled: enabled),
+            workInFlight: workInFlight ?? relaunchWorkInFlightAtLaunch)
         // The mark was this launch's to read; consumed, so it cannot veto an unrelated later restart.
         ChatTurnGuardPrefs.clear(for: key, only: .approval)
         ChatTrace.note("UNPLANNED-RESUME \(traceProject) agent=\(agent) state=\(state) outcome=\(outcome)")

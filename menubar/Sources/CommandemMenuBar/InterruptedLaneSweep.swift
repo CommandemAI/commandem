@@ -50,19 +50,56 @@ enum InterruptedLaneSweep {
         ChatRegistry.shared.existingChat(project: lane.project, key: lane.namespace, agent: lane.agent)?.isRunning ?? false
     }
 
+    /// The five checks that gate a sweep start, in the order they run. Each failure has one named reason, so
+    /// the log says which check failed instead of one undifferentiated "skip" (owner diagnosis 2026-12-09: the
+    /// Coordinator tab was skipped at two relaunches and the log could not say why).
+    enum SkipReason: String, CaseIterable, Equatable {
+        case tabClosed = "tab_closed"
+        case configUnreadableOrAgentChanged = "config_unreadable_or_agent_changed"
+        case freshSelected = "fresh_selected"
+        case noIdleChatAvailable = "no_idle_chat_available"
+        case noRecordedSession = "no_recorded_session"
+    }
+
+    /// The first failing check, or nil when the lane may start. Autoclosures keep the order and the
+    /// short-circuit of the old guard chain (a later check has side effects, so it never runs after a failure).
+    static func decide(tabOpen: @autoclosure () -> Bool, configMatches: @autoclosure () -> Bool,
+                       notFresh: @autoclosure () -> Bool, idleChatAvailable: @autoclosure () -> Bool,
+                       sessionRecorded: @autoclosure () -> Bool) -> SkipReason? {
+        if !tabOpen() { return .tabClosed }
+        if !configMatches() { return .configUnreadableOrAgentChanged }
+        if !notFresh() { return .freshSelected }
+        if !idleChatAvailable() { return .noIdleChatAvailable }
+        if !sessionRecorded() { return .noRecordedSession }
+        return nil
+    }
+
+    /// One log line per skip: the named reason and the lane identity.
+    static func skipLine(_ reason: SkipReason, lane: Lane) -> String {
+        "INTERRUPTED-SWEEP skip reason=\(reason.rawValue) project=\(lane.project) namespace=\(lane.namespace) "
+            + "agent=\(lane.agent) admiral=\(AdmiralTab.isTab(namespace: lane.namespace))"
+    }
+
     /// Starts one lane through the same guarded start the planned relaunch uses. The chat's own `ready`
     /// handler then makes the decision, so this adds no second policy.
     static func startLane(_ lane: Lane, path: String) async {
         let registry = ChatRegistry.shared
         let descriptor = OpenChatTabMount(project: lane.project, preferenceKey: lane.namespace,
             agent: lane.agent, chatStarted: false, ephemeral: false, fileTab: false, commandemPath: path)
-        guard ChatTabStore.isOpen(namespace: lane.namespace),
-              let config = ChatTabStartupConfiguration.read(descriptor), config.agent == lane.agent,
-              config.pick.first != "fresh",
-              let chat = registry.relaunchIdleChat(project: lane.project, key: lane.namespace, agent: lane.agent),
-              !chat.isRunning,
-              let session = recordedSession(for: config) else {
-            ChatTrace.note("INTERRUPTED-SWEEP skip project=\(lane.project) namespace=\(lane.namespace) agent=\(lane.agent)")
+        var config: ChatTabStartupConfiguration?
+        var idle: CommandemChat?
+        var session: String?
+        let reason = decide(
+            tabOpen: ChatTabStore.isOpen(namespace: lane.namespace),
+            configMatches: { config = ChatTabStartupConfiguration.read(descriptor); return config?.agent == lane.agent }(),
+            notFresh: config?.pick.first != "fresh",
+            idleChatAvailable: {
+                idle = registry.relaunchIdleChat(project: lane.project, key: lane.namespace, agent: lane.agent)
+                return idle.map { !$0.isRunning } ?? false
+            }(),
+            sessionRecorded: { session = config.flatMap(recordedSession(for:)); return session != nil }())
+        guard reason == nil, let config, let chat = idle, let session else {
+            ChatTrace.note(skipLine(reason ?? .noRecordedSession, lane: lane))
             return
         }
         ChatTrace.note("INTERRUPTED-SWEEP start project=\(lane.project) namespace=\(lane.namespace) agent=\(lane.agent)")
@@ -76,7 +113,7 @@ enum InterruptedLaneSweep {
 
     /// The crash mark is lane-scoped, but the saved conversation is also
     /// account-scoped. A default-account record cannot reattach a named account.
-    private static func recordedSession(for config: ChatTabStartupConfiguration) -> String? {
+    static func recordedSession(for config: ChatTabStartupConfiguration) -> String? {
         let key = AgentAccountPrefs.sessionPreferenceKey(config.key, agent: config.agent, account: config.account)
         guard let session = ChatLiveSessionPrefs.id(for: config.project, agent: config.agent, preferenceKey: key),
               session != "@latest", session != "latest" else { return nil }

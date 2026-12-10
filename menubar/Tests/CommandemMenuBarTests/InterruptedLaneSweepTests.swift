@@ -9,6 +9,46 @@ final class InterruptedLaneSweepTests: XCTestCase {
         .init(project: "proj", namespace: n, agent: agent)
     }
 
+    /// Skip reasons (owner diagnosis 2026-12-09): the five checks collapsed into one "skip" line, so a lane
+    /// skipped at two relaunches could not be explained. Each failing check must name itself, in order.
+    func testEachFailingCheckNamesItsOwnReason() {
+        typealias R = InterruptedLaneSweep.SkipReason
+        func decide(open: Bool = true, config: Bool = true, notFresh: Bool = true, idle: Bool = true,
+                    session: Bool = true) -> R? {
+            InterruptedLaneSweep.decide(tabOpen: open, configMatches: config, notFresh: notFresh,
+                                        idleChatAvailable: idle, sessionRecorded: session)
+        }
+        XCTAssertNil(decide())
+        XCTAssertEqual(decide(open: false), .tabClosed)
+        XCTAssertEqual(decide(config: false), .configUnreadableOrAgentChanged)
+        XCTAssertEqual(decide(notFresh: false), .freshSelected)
+        XCTAssertEqual(decide(idle: false), .noIdleChatAvailable)
+        XCTAssertEqual(decide(session: false), .noRecordedSession)
+        XCTAssertEqual(Set(R.allCases.map(\.rawValue)).count, 5, "five distinct log names")
+        // Everything failing reports the first check, not a later one.
+        XCTAssertEqual(decide(open: false, config: false, notFresh: false, idle: false, session: false), .tabClosed)
+    }
+
+    func testLaterChecksDoNotRunAfterAFailure() {
+        var ran: [String] = []
+        let reason = InterruptedLaneSweep.decide(
+            tabOpen: { ran.append("open"); return true }(),
+            configMatches: { ran.append("config"); return false }(),
+            notFresh: { ran.append("fresh"); return true }(),
+            idleChatAvailable: { ran.append("idle"); return true }(),
+            sessionRecorded: { ran.append("session"); return true }())
+        XCTAssertEqual(reason, .configUnreadableOrAgentChanged)
+        XCTAssertEqual(ran, ["open", "config"], "idle-chat lookup creates a chat, so it must not run after a failure")
+    }
+
+    func testSkipLineCarriesReasonAndLaneIdentity() {
+        let line = InterruptedLaneSweep.skipLine(.noRecordedSession, lane: lane("proj\u{1}tab:7", agent: "codex"))
+        XCTAssertTrue(line.contains("reason=no_recorded_session"))
+        XCTAssertTrue(line.contains("project=proj"))
+        XCTAssertTrue(line.contains("agent=codex"))
+        XCTAssertTrue(line.contains("namespace=proj\u{1}tab:7"))
+    }
+
     func testUnopenedMarkedLanesAreStartedAndTheOpenedOneIsNot() async {
         let opened = lane("proj"), second = lane("proj\u{1}1"), third = lane("proj\u{1}2", agent: "codex")
         var started: [InterruptedLaneSweep.Lane] = []

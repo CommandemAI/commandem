@@ -17,10 +17,13 @@ enum LiveChatRelaunchPlan {
         var quotaBlocked: Bool? = nil
         var lastTurnAt: Date? = nil
         var quitAt: Date? = nil
+        /// Work was in flight when the app quit: a cut-off turn, a squadron claim or member state running, an
+        /// undelivered operator note, or a queued draft. Additive; records written before this decode nil.
+        var workInFlight: Bool? = nil
         var reattachOnly: Self {
             .init(project: project, namespace: namespace, agent: agent, account: account,
                 sessionID: sessionID, live: live, midTurn: false, privacy: privacy,
-                awaitingDecision: awaitingDecision, quotaBlocked: quotaBlocked, lastTurnAt: lastTurnAt, quitAt: quitAt)
+                awaitingDecision: awaitingDecision, quotaBlocked: quotaBlocked, lastTurnAt: lastTurnAt, quitAt: quitAt, workInFlight: nil)
         }
         var identity: [Data] { [project, namespace, agent, account].map { Data($0.utf8) } }
     }
@@ -85,12 +88,17 @@ enum LiveChatRelaunchPlan {
             }
             // A live tab can stay open indefinitely without a new turn.
             // Reattaching it does not authorize sending a continuation.
+            // Owner approval 2026-12-09: every open lane is journaled and replayed, not only live ones. A lane
+            // that was idle with nothing in flight reattaches quietly (no continuation, no banner); one with
+            // work in flight continues on its own. A lane that never had a saved session has nothing to
+            // reattach to and is dropped quietly, as before.
+            let inFlight = tab.midTurn || tab.workInFlight == true
             guard tab.quotaBlocked != true, !now.quotaBlocked,
-                  now.isAdmiral || tab.live else { return nil }
+                  now.isAdmiral || tab.live || exact != nil else { return nil }
             guard let exact else { return (now.isAdmiral, now.visible, index, .interrupted(tab)) }
             let canContinue = now.isAdmiral || restartMode == "all" || (restartMode == "current" && now.visible)
             return (now.isAdmiral, now.visible, index, .resume(.init(observation: tab, exactSessionID: exact,
-                continueInterruptedTurn: tab.midTurn && tab.awaitingDecision != true && canContinue)))
+                continueInterruptedTurn: inFlight && tab.awaitingDecision != true && canContinue)))
         }
         return decisions.sorted {
             if $0.admiral != $1.admiral { return $0.admiral }
@@ -121,5 +129,6 @@ extension LiveChatRelaunchPlan.Observed {
         quotaBlocked = try fields.decodeIfPresent(Bool.self, forKey: .quotaBlocked)
         lastTurnAt = try? fields.decode(Date.self, forKey: .lastTurnAt)
         quitAt = try? fields.decode(Date.self, forKey: .quitAt)
+        workInFlight = try fields.decodeIfPresent(Bool.self, forKey: .workInFlight)
     }
 }

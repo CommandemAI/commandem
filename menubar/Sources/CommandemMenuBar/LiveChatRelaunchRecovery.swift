@@ -29,6 +29,14 @@ final class LiveChatRelaunchRecovery {
     private var launchReadyGeneration: Int?
     private var admiralAttempt: (id: Int, generation: Int, config: ChatTabStartupConfiguration, session: String?)?
     private var startQueue = RelaunchStartQueue(items: [], selected: [])
+    /// Every open lane's record as of the quit, for lanes that have no live chat to observe (never opened this
+    /// run, or idle with the process gone). Journaled with the live tabs so the next launch replays them all.
+    private var idleTabs: [LiveChatRelaunchPlan.Observed] = []
+    /// The journal's records as read at this launch, by namespace. The lane's own ready handler asks it whether
+    /// this is an app-initiated relaunch (a known lane with a quit stamp) or a crash.
+    private var knownLanes: [String: LiveChatRelaunchPlan.Observed] = [:]
+
+    func knownRelaunchLane(namespace: String) -> LiveChatRelaunchPlan.Observed? { knownLanes[namespace] }
 
     /// The owner opened a tab that is still waiting to reconnect: it starts next.
     func promote(namespace: String) { startQueue.promote(namespace: namespace) }
@@ -95,6 +103,7 @@ final class LiveChatRelaunchRecovery {
         // windows afterward; that cleanup is not a deliberate window close.
         guard !frozen else { return }
         observedTabs = observedTabs.mapValues { $0.reattachOnly }
+        idleTabs = idleTabs.map { $0.reattachOnly }
         journal.windowClosed()
         note("CHAT-RELAUNCH reason=window_closed_continuation_cleared")
     }
@@ -122,8 +131,10 @@ final class LiveChatRelaunchRecovery {
             observation.quitAt = quit
             return (ObjectIdentifier(chat), observation)
         })
+        idleTabs = idleLaneObservations(excluding: Set(observedTabs.values.map(\.namespace)), quit: quit)
         frozen = true; publish()
-        note("CHAT-RELAUNCH-SNAPSHOT outcome=frozen tabs=\(observedTabs.count)")
+        note("CHAT-RELAUNCH-SNAPSHOT outcome=frozen tabs=\(observedTabs.count) idle=\(idleTabs.count) "
+            + "work_in_flight=\((Array(observedTabs.values) + idleTabs).filter { $0.workInFlight == true }.count)")
     }
     func finishQuit(_ completion: @escaping () -> Void) {
         journal.finishForQuit { [weak self] persisted in
@@ -131,8 +142,39 @@ final class LiveChatRelaunchRecovery {
             completion()
         }
     }
+    /// Open lane tabs with no live chat to observe: each gets a record from its saved preferences (agent,
+    /// account, recorded session) so the next launch reattaches it. Works off persisted tab state only, no
+    /// process and no file read; the work-in-flight bit comes from the lane's chat object when one exists.
+    private func idleLaneObservations(excluding covered: Set<String>, quit: Date) -> [LiveChatRelaunchPlan.Observed] {
+        guard let model = lastModel, let path = model.commandemPath, !LiveSoak.enabled, !SeededDemoWorkspace.active
+        else { return [] }
+        let registry = ChatRegistry.shared
+        var out: [LiveChatRelaunchPlan.Observed] = []
+        for lane in InterruptedLaneSweep.openLanes(projects: Set(model.projects.map(\.name)))
+        where !covered.contains(lane.namespace) && !AdmiralTab.isTab(namespace: lane.namespace)
+            && !out.contains(where: { $0.namespace == lane.namespace }) {
+            let descriptor = OpenChatTabMount(project: lane.project, preferenceKey: lane.namespace,
+                agent: lane.agent, chatStarted: false, ephemeral: false, fileTab: false, commandemPath: path)
+            guard out.count < 100, ChatTabStore.isOpen(namespace: lane.namespace),
+                  let config = ChatTabStartupConfiguration.read(descriptor), config.agent == lane.agent,
+                  config.pick.first != "fresh", config.privacy.rawValue == "standard",
+                  let session = InterruptedLaneSweep.recordedSession(for: config) else { continue }
+            // Startup can mount a controller without attaching a session. Keep any record already
+            // retained by the journal, and only add a new idle record for a session this controller attached.
+            guard let chat = registry.existingChat(project: lane.project, key: lane.namespace, agent: lane.agent),
+                  chat.sessionID == session else { continue }
+            let signals = chat.relaunchWorkSignals
+            out.append(.init(project: lane.project, namespace: lane.namespace, agent: lane.agent,
+                account: config.account, sessionID: session, live: false, midTurn: false,
+                privacy: config.privacy.rawValue, quitAt: quit, workInFlight: signals.any))
+        }
+        return out
+    }
+
     private func publish() {
-        let tabs = observedTabs.values.sorted {
+        let extra = RelaunchJournalDedupe.unique(idleTabs, excluding: Array(observedTabs.values))
+        let room = max(0, 128 - observedTabs.count)
+        let tabs = (Array(observedTabs.values) + extra.prefix(room)).sorted {
             $0.identity.map { $0.base64EncodedString() }.joined(separator: "/")
                 < $1.identity.map { $0.base64EncodedString() }.joined(separator: "/")
         }
@@ -191,13 +233,24 @@ final class LiveChatRelaunchRecovery {
             } else {
                 await journal.take()
             }
+            // Staged operator notes are read off the main thread; they are work in flight for the lane they name.
+            let staged = await Task.detached(priority: .utility) {
+                RelaunchUndeliveredNotes.read(directory: AnnounceWatch.dir)
+            }.value
             guard !Task.isCancelled, !cancelled, !frozen, model.commandemPath == path, !KillSentinel.active else {
                 note("CHAT-RELAUNCH-SKIP reason=startup_cancelled_or_gated"); return
             }
-            guard let previous = saved, previous.count <= 128 else {
+            guard let journaled = saved, journaled.count <= 128 else {
                 note("CHAT-RELAUNCH-SKIP reason=journal_read_failed_state_preserved")
                 startUnjournaledAdmiral(previous: [], model: model, path: path)
                 return
+            }
+            let previous = journaled.map {
+                $0.merging(undeliveredNote: RelaunchUndeliveredNotes.pending(staged, project: $0.project, agent: $0.agent))
+            }
+            knownLanes = Dictionary(previous.map { ($0.namespace, $0) }, uniquingKeysWith: { first, _ in first })
+            for tab in previous where tab.workInFlight == true || tab.midTurn {
+                note("CHAT-RELAUNCH-WORK project=\(tab.project.debugDescription) namespace=\(tab.namespace.debugDescription) midTurn=\(tab.midTurn) work_in_flight=\(tab.workInFlight == true) live=\(tab.live)")
             }
             startUnjournaledAdmiral(previous: previous, model: model, path: path)
             let registry = ChatRegistry.shared
@@ -666,7 +719,8 @@ final class LiveChatRelaunchRecovery {
                 let enabled = AdmiralTab.isTab(namespace: config.key)
                     || RelaunchResumePrefs.enabled(TestPrefsOverride.defaults)
                 let interrupted = target.resume.continueInterruptedTurn || (!enabled
-                    && target.resume.observation.midTurn && target.resume.observation.awaitingDecision != true)
+                    && (target.resume.observation.midTurn || target.resume.observation.workInFlight == true)
+                    && target.resume.observation.awaitingDecision != true)
                 let decision = interrupted
                     ? RelaunchResumePolicy.decide(chat.relaunchResumeFacts(interrupted: true, enabled: enabled)) : .none(.notInterrupted)
                 // Claude hello follows only a bounded refusal peek. It permits
