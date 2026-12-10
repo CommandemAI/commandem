@@ -111,8 +111,8 @@ struct ImagePaneView: View {
             Button { FileReveal.reveal(url) } label: {
                 Image(systemName: "folder")
             }
-            .buttonStyle(.borderless).help("Reveal in Finder")
-            .accessibilityLabel("Reveal in Finder")
+            .buttonStyle(.borderless).help(FileReveal.revealTitle)
+            .accessibilityLabel(FileReveal.revealTitle)
             Button { saveCopy() } label: {
                 Image(systemName: "square.and.arrow.down")
             }
