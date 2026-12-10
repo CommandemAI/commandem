@@ -264,11 +264,9 @@ func cmdPolicy(cmd *cobra.Command, args []string) int {
 }
 
 func policyList(workingDir, projectName string, jsonOut bool) int {
+	// A listing reads out the rules that did load and names each unavailable
+	// source with its reason; only dispatch and test refuse on it.
 	eff := policy.EffectiveFor(workingDir)
-	if err := eff.ReadError(); err != nil {
-		fmt.Fprintln(os.Stderr, "commandem:", err)
-		return 1
-	}
 	if jsonOut {
 		return emitJSON(map[string]any{
 			"project":     projectName,
@@ -282,6 +280,9 @@ func policyList(workingDir, projectName string, jsonOut bool) int {
 	}
 	fmt.Printf("Effective policy (%s):\n", scope)
 	fmt.Println("  Other named-tool syntax is not enforceable as a named tool: named-tool rules are supported for WebFetch only; command-prefix matching still applies.")
+	for _, u := range eff.Unavailable {
+		fmt.Printf("  UNAVAILABLE  %s rules: %s\n", u.Source, u.Reason)
+	}
 	if len(eff.Lifts) > 0 {
 		fmt.Println()
 		for _, l := range eff.Lifts {
