@@ -3226,6 +3226,10 @@ enum Snapshot {
             renderUltracodeChipSamples(into: dir)
             return
         }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "review-action" {
+            renderReviewActionSamples(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "loadout-chip" {
             renderLoadoutChipSamples(into: dir)
             return

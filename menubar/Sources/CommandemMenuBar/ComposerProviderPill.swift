@@ -396,6 +396,9 @@ struct ComposerProviderPill: View {
         if let chat, UltracodeKeyword.appliesTo(agent: agent) {
             tail.append(UltracodeKeyword.menuItem(chat: chat))
         }
+        if let project = c.project, chat != nil {
+            tail.append(.init(title: ReviewAction.menuTitle) { ReviewAction.open(project: project) })
+        }
         if let chat {
             tail += ComposerControlsCluster.autoContinueItems(chat: chat, model: c.commandemModel)
         }

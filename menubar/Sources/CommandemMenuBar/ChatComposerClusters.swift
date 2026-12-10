@@ -296,6 +296,8 @@ struct ComposerCommandMenu: View, Equatable {
                       disabled: !state.hasSession || state.busy || !state.supports("fork", agent: chatAgent)) { forkConversation() },
                 .init(title: "Export conversation…",
                       disabled: !state.hasMessages) { exportConversation() },
+                // Drafts /code-review (never sends; cloud-billed ultra forms are refused).
+                .init(title: ReviewAction.menuTitle) { ReviewAction.open(project: project) },
                 // End the session entirely (not Stop, which interrupts one
                 // reply but keeps chatting).
                 .init(title: "End session",
