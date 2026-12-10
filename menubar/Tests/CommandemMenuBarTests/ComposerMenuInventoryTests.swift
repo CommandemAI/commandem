@@ -214,7 +214,7 @@ final class ComposerMenuInventoryTests: XCTestCase {
             "Gemini can skip your Ask and Deny rules for commands or edits it trusts or runs through helper agents.",
             "Gemini's default",
             "Grok Build (experimental)",
-            "In Full, Gemini can run commands and change files without checking your Ask and Deny rules.",
+            "In YOLO, Gemini can run commands and change files without checking your Ask and Deny rules.",
             "Local",
             "More auto-continue settings…",
             "OpenCode (ACP, preview)",
