@@ -22,6 +22,8 @@ enum AdmiralSnapshotCatalog {
         return out
     }
     static let widths = [980, 520]
+    /// Panel widths for the Guard row: the narrow panel, and one narrower to force "+N".
+    static let guardRowWidths = [320, 190]
     /// Window widths for the three panel sizes.
     static let sizeWidths = [980, 1440]
     /// Scenes added for the side panel and badge.
@@ -49,6 +51,7 @@ enum AdmiralSnapshotCatalog {
             out.append("admiral-steps-settings-\(scheme).png")
             for (name, _) in launchGreetings { out.append("admiral-launch-\(name)-\(scheme).png") }
             out.append("admiral-no-project-\(scheme).png")
+            for w in guardRowWidths { out.append("admiral-guard-row-\(w)-\(scheme).png") }
             out.append("admiral-toolbar-badge-\(scheme).png")
             out.append("admiral-badge-sizes-\(scheme).png")
             out.append("admiral-profile-page-\(scheme).png")
@@ -387,6 +390,22 @@ extension Snapshot {
             .themedSurface(.base, fallback: Color.clear).themedForeground()
             .tint(Color(hex: theme.accent))
             .preferredColorScheme(dark ? .dark : .light)
+        }
+        // The Admiral's Guard row under the status line (owner 2026-12-10): the narrow panel, and
+        // one narrower still so the row drops chips behind "+N".
+        for w in AdmiralSnapshotCatalog.guardRowWidths {
+            shot("admiral-guard-row-\(w)-\(scheme)", into: dir, size: CGSize(width: CGFloat(w), height: 150)) {
+                VStack(spacing: 0) {
+                    AdmiralTabHeader(store: AdmiralStatusStore.fixture(.loaded(AdmiralSnapshotCatalog.fixture)),
+                                     deliverer: AdmiralWakeDeliverer.fixture(on: true, undelivered: nil),
+                                     commandemPath: nil, deliver: { _ in }, compact: true, steps: AdmiralStepsStore(),
+                                     squadrons: [BridgeStaffSnapshotCatalog.fixtureSquadron])
+                    Spacer(minLength: 0)
+                }
+                .themedSurface(.base, fallback: Color.clear).themedForeground()
+                .tint(Color(hex: theme.accent))
+                .preferredColorScheme(dark ? .dark : .light)
+            }
         }
         // Pop out (Mission m-f94b0e58): the Admiral in its own window, and the docked spot's placeholder.
         shot("admiral-popped-out-\(scheme)", into: dir, size: CGSize(width: 520, height: 520)) {
