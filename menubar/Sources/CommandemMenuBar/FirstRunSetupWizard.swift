@@ -3,7 +3,7 @@ import SwiftUI
 
 struct FirstRunSetupProgress: Codable, Equatable {
     enum Step: String, Codable {
-        case agents, accounts, externalAccounts, project
+        case agents, accounts, externalAccounts, tour, project
     }
 
     var step: Step = .agents
@@ -45,7 +45,11 @@ struct FirstRunSetupWizard: View {
             card("Connect external accounts") {
                 FirstRunExternalAccountsStage(commandemPath: commandemPath)
                     .id(commandemPath)
-                Button("Continue", action: openProject).buttonStyle(.borderedProminent)
+                Button("Continue", action: openTour).buttonStyle(.borderedProminent)
+            }
+        case .tour:
+            card(FirstRunTour.title) {
+                FirstRunTourCard(onFinish: openProject)
             }
         case .project:
             card("Add a project") {
@@ -85,8 +89,14 @@ struct FirstRunSetupWizard: View {
         save(.init(step: .externalAccounts))
     }
 
-    private func openProject() {
+    private func openTour() {
         guard progress.step == .externalAccounts else { return }
+        save(.init(step: .tour))
+    }
+
+    /// Skip, Done, or an old saved externalAccounts step all lead to the project step.
+    private func openProject() {
+        guard progress.step == .externalAccounts || progress.step == .tour else { return }
         save(.init(step: .project))
     }
 
