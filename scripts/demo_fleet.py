@@ -361,6 +361,38 @@ def unread(support, home):
     return sent
 
 
+SQUADRON = ("Link the Pocket pickup lanes", "Harbor Desk", "desk-lead", (
+    # (member, role, agent, model, task, status)
+    ("desk-lead", "coordinator", "claude", "sonnet", "Coordinate the pickup-window change", "running"),
+    ("pocket-build", "builder", "codex", "gpt-5", "Show the pickup window in Pocket", "running"),
+    ("api-check", "checker", "claude", "haiku", "Run the offline checks for the API change", "waiting_build_slot"),
+    ("guide-docs", "writer", "antigravity", "default", "Update the return checklist wording", "done"),
+))
+
+
+def squadron(support, home):
+    """One open squadron through the real verbs (never hand-written JSON), so the
+    Bridge squadron section is populated. Returns the member count."""
+    cli = shutil.which("commandem") or os.path.expanduser("~/go/bin/commandem")
+    env = {"PATH": os.defpath + ":/opt/homebrew/bin", "HOME": str(home), "COMMANDEM_HOME": str(support),
+           "COMMANDEM_SUPPORT_DIR": str(support)}
+
+    def verb(*args):
+        done = subprocess.run([cli, "squadron", *args], env=env, capture_output=True, text=True)
+        if done.returncode:
+            raise subprocess.SubprocessError(f"squadron {args[0]}: {done.stderr.strip()}")
+        return done.stdout.strip()
+
+    title, project, coordinator, members = SQUADRON
+    sid = verb("new", project, "--title", title, "--as", coordinator)
+    for name, role, agent, model, task, status in members:
+        verb("join", project, "--squadron", sid, "--as", name, "--role", role, "--agent", agent, "--model", model,
+             "--task", task, "--status", "running" if status == "done" else status)
+        if status == "done":
+            verb("leave", project, "--squadron", sid, "--as", name, "--done")
+    return len(members)
+
+
 def seed(root, support, home):
     now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
     dw.PROJECTS = dw.PROJECTS + EXTRA
@@ -373,6 +405,7 @@ def seed(root, support, home):
     harden(root, now, env)
     info = write_state(root, support, home, now)
     info["unread_sent"] = unread(support, home)
+    info["squadron_members"] = squadron(support, home)
     return info
 
 

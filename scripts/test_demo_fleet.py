@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 import unittest
 
@@ -58,6 +59,28 @@ class DemoFleetTests(unittest.TestCase):
         self.assertEqual(phases.count("executing"), 4)
         self.assertEqual(phases.count("queued"), 1)
         self.assertTrue((self.support / "approvals" / "appr-h1.json").exists())
+
+    def _cli(self, *args):
+        env = {"PATH": os.defpath + ":/opt/homebrew/bin", "HOME": str(self.home), "COMMANDEM_HOME": str(self.support),
+               "COMMANDEM_SUPPORT_DIR": str(self.support), "COMMANDEM_TEMP_ATTENTION": "1"}
+        cli = shutil.which("commandem") or os.path.expanduser("~/go/bin/commandem")
+        done = subprocess.run([cli, *args], env=env, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)
+
+    def test_bridge_has_running_work_and_attention(self):
+        agents = json.loads((self.support / "agents.json").read_text())
+        self.assertGreaterEqual(sum(r["phase"] == "executing" for r in agents["runs"]), 2)
+        kinds = {item.get("kind") for item in self._cli("inbox", "--next", "--json", "--no-prs").get("items", [])}
+        self.assertGreaterEqual(len(kinds - {None}), 3, kinds)
+
+    def test_bridge_has_one_open_squadron_with_mixed_members(self):
+        squadrons = self._cli("squadron", "ls", "--json", "--brief")["squadrons"]
+        self.assertEqual(len(squadrons), 1, "the Bridge squadron section would be empty")
+        members = squadrons[0]["members"]
+        self.assertIn(len(members), (3, 4))
+        statuses = {m["status"] for m in members}
+        self.assertTrue({"running", "waiting_build_slot", "done"} <= statuses, statuses)
 
     def test_nothing_real_in_any_fixture(self):
         banned = (os.path.expanduser("~"), "@gmail", ".edu")
