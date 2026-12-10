@@ -71,7 +71,7 @@ func realRoadmapFixture(t *testing.T) (string, registry.ProjectConfig) {
 	}
 	cfg := loadFixtureRoadmap(t, repo)
 	if len(cfg.Missions) < 1000 {
-		t.Fatalf("expected the real-scale roadmap, got %d Missions", len(cfg.Missions))
+		t.Skipf("real-scale roadmap not shipped in the public tree (%d Missions)", len(cfg.Missions))
 	}
 	return repo, cfg
 }
