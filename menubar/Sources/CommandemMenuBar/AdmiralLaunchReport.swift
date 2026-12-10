@@ -9,6 +9,8 @@ struct AdmiralLaunchReport: Equatable {
     let outcome: Outcome
     var pendingWakes: Int? = nil
     var ownerSteps: Int? = nil
+    /// Lane invariant violations from this launch's diff (instrument); named in the wake note, capped.
+    var laneProblems: [LaneInvariant.Violation] = []
 
     var greeting: String {
         switch outcome {
@@ -32,7 +34,9 @@ struct AdmiralLaunchReport: Equatable {
 
     func wake(interrupted: Bool) -> String {
         let count: (Int?) -> String = { value in value.map(String.init) ?? "unknown" }
-        return "@\(AdmiralBranding.name) Relaunch complete. \(greeting) Pending Lookout wakes: \(count(pendingWakes)). Owner steps: \(count(ownerSteps))."
+        let named = LaneInvariant.namedList(laneProblems)
+        let lanes = named.isEmpty ? "" : " Lanes that need you: \(named)"
+        return "@\(AdmiralBranding.name) Relaunch complete. \(greeting)\(lanes) Pending Lookout wakes: \(count(pendingWakes)). Owner steps: \(count(ownerSteps))."
             + (interrupted ? " Continue where you left off." : "")
     }
 
