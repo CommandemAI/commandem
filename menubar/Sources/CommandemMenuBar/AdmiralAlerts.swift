@@ -158,16 +158,36 @@ struct AdmiralAlertsSection: View {
         _expanded = State(initialValue: startExpanded)
     }
 
+    /// The section (or its slim "N hidden" link) draws when anything is unhidden or restorable.
+    static func showsSection(alerts: [AdmiralAlertRow], hidden: [AdmiralHiddenAlert]) -> Bool {
+        !alerts.isEmpty || !hidden.isEmpty
+    }
+
+    /// True when only the slim "N hidden" link shows.
+    static func isSlim(alerts: [AdmiralAlertRow], hidden: [AdmiralHiddenAlert]) -> Bool {
+        alerts.isEmpty && !hidden.isEmpty
+    }
+
     private var index: Int {
         alerts.firstIndex { $0.id == selection } ?? 0
     }
 
     var body: some View {
-        // Only when something is unhidden; hidden ones sit behind the section when it shows.
-        if !alerts.isEmpty {
-            Divider()
+        // Full section only when something is unhidden; with only hidden alerts a one-line
+        // "N hidden" link keeps them restorable.
+        if Self.showsSection(alerts: alerts, hidden: hidden) {
+            if !alerts.isEmpty { Divider() }
             VStack(alignment: .leading, spacing: Space.xs) {
-                header
+                if alerts.isEmpty {
+                    HStack(spacing: Space.xs) {
+                        Spacer(minLength: 0)
+                        Button("\(hidden.count) hidden") { showHidden.toggle() }
+                            .buttonStyle(.link).font(.caption)
+                            .accessibilityIdentifier("admiral.alerts.hiddenToggle")
+                    }
+                } else {
+                    header
+                }
                 if alerts.isEmpty {
                     EmptyView()
                 } else if expanded {
