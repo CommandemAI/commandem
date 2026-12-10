@@ -8799,7 +8799,7 @@ final class CommandemChat {
                 markSidecar(id, answer: ev.message ?? "sidecar failed", isError: true)
             }
         case "notice":
-            if ev.noticeCategory == "claude_api_retry" {
+            if ev.noticeCategory == ChatAPIRetryVocab.noticeCategory.rawValue {
                 if ev.historical != true, let text = ev.text, !text.isEmpty {
                     apiRetryNotice = text
                 }

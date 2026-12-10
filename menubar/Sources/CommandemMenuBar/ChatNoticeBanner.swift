@@ -1,6 +1,10 @@
 import AppKit
 import SwiftUI
 
+enum ChatAPIRetryVocab: String {
+    case noticeCategory = "claude_api_retry"
+}
+
 struct ChatNoticeOccurrence: Equatable {
     let id = UUID()
     let text: String

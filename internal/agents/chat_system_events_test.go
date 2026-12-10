@@ -1,6 +1,9 @@
 package agents
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -23,7 +26,7 @@ func systemNote(t *testing.T, raw string) string {
 func retryNote(t *testing.T, raw string) string {
 	t.Helper()
 	events := mapClaudeEvent([]byte(raw), time.Unix(0, 0))
-	if len(events) != 1 || events[0].Event != "notice" || events[0].NoticeCategory != "claude_api_retry" {
+	if len(events) != 1 || events[0].Event != "notice" || events[0].NoticeCategory != claudeAPIRetryNoticeCategory {
 		t.Fatalf("want one transient retry notice, got %+v", events)
 	}
 	return events[0].Text
@@ -76,5 +79,23 @@ func TestUnknownSystemSubtypesStayDroppedButAreCounted(t *testing.T) {
 	mapClaudeEvent([]byte(`{"type":"system","subtype":"api_retry","attempt":1,"max_retries":2,"retry_delay_ms":1000}`), time.Unix(0, 0))
 	if _, ok := DroppedSystemSubtypes()["api_retry"]; ok {
 		t.Fatal("api_retry is mapped and must not be counted as dropped")
+	}
+}
+
+func TestAPIRetryNoticeCategoryMatchesVocab(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vocab struct {
+		Retry struct {
+			NoticeCategory string `json:"notice_category"`
+		} `json:"chat_api_retry"`
+	}
+	if err := json.Unmarshal(raw, &vocab); err != nil {
+		t.Fatal(err)
+	}
+	if vocab.Retry.NoticeCategory != claudeAPIRetryNoticeCategory {
+		t.Fatalf("retry notice category in vocab = %q, Go category = %q", vocab.Retry.NoticeCategory, claudeAPIRetryNoticeCategory)
 	}
 }
