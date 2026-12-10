@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "release": "1.0.0-beta.1",
-  "as_of": "2026-12-09",
+  "as_of": "2026-12-10",
   "entries": [
     {
       "id": "KI-001",
@@ -113,8 +113,8 @@
       ],
       "symptom": "After a relaunch, a turn that was running when the app closed may sit unfinished. Restored tabs you have not opened are now started at launch so they get the same Continue decision as open ones, but that was checked with tests, not yet in a real relaunch.",
       "workaround": "Use the Continue chip on the tab. If a restored tab you have not opened still sits unfinished, open it.",
-      "status": "open",
-      "fix_ref": "planned",
+      "status": "fix in progress",
+      "fix_ref": "Relaunch continue landed on main in 157c179d3 and 4f777f1f7 (resume on the exact session) and 5cdff294c (each quit continued once, every skip reason named). Proven by tests only; a real relaunch has not confirmed it.",
       "since": "2026-11-19",
       "verification": "reported, not reproduced"
     },
@@ -770,6 +770,44 @@
       "fix_ref": "planned: HTTPS for the node",
       "since": "2026-12-04",
       "verification": "reproduced"
+    },
+    {
+      "id": "KI-041",
+      "title": "Pasted images in the Admiral chat do not reach the composer",
+      "area": "chat",
+      "kind": "known issue",
+      "severity": "medium",
+      "affected_versions": [
+        "1.0.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "Pasting an image into the Admiral chat can leave the composer empty: no attachment appears and nothing is sent with the message.",
+      "workaround": "Save the image to a file and attach it with the attach control, or paste it into another chat tab. Send diagnostics if it returns.",
+      "status": "fix in progress",
+      "fix_ref": "Not fixed. Logging to name the cause is landing; no fix commit yet.",
+      "since": "2026-12-10",
+      "verification": "reported, not reproduced"
+    },
+    {
+      "id": "KI-042",
+      "title": "The quit inventory can report idle tabs as missing after a relaunch",
+      "area": "chat",
+      "kind": "known issue",
+      "severity": "low",
+      "affected_versions": [
+        "1.0.0-beta.1"
+      ],
+      "platforms": [
+        "macOS"
+      ],
+      "symptom": "After a relaunch, the Admiral's reconnect note or the lane-invariant diagnostic can list a tab that was idle at quit as missing (tab_missing) although it came back. The check can be wrong; the tab itself is not lost.",
+      "workaround": "Look at the tab bar before acting on the note. The inventory is an instrument only and changes no recovery decision.",
+      "status": "open",
+      "fix_ref": "planned; the instrument landed in 4d478b5b5 and its false reports are not yet explained",
+      "since": "2026-12-10",
+      "verification": "reported, not reproduced"
     }
   ]
 }

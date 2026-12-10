@@ -18,7 +18,7 @@ The dated sections after the block are the longer engineering notes behind some 
 
 ## Known issues and limitations (1.0.0-beta.1)
 
-Generated from `docs/known-issues.json` (40 entries, as of 2026-12-09). A **known issue** is a bug with a fix pending. A **limitation** is by design or a platform limit. The same list is published on the site as "Known issues and limitations". Entries marked "reported, not reproduced" have not been reproduced by us.
+Generated from `docs/known-issues.json` (42 entries, as of 2026-12-10). A **known issue** is a bug with a fix pending. A **limitation** is by design or a platform limit. The same list is published on the site as "Known issues and limitations". Entries marked "reported, not reproduced" have not been reproduced by us.
 
 ### Known issues
 
@@ -31,12 +31,18 @@ Generated from `docs/known-issues.json` (40 entries, as of 2026-12-09). A **know
   - Symptom: If you change the agent, the Access mode or the privacy setting while a reply is running, the reply can be cut after about 30 seconds.
   - Workaround: Wait for the reply to finish, or stop it, before changing those settings. Loadouts are not affected.
   - Mission: m-92ecc379
+- **KI-041: Pasted images in the Admiral chat do not reach the composer** (medium severity; macOS; status: fix in progress; fix: Not fixed. Logging to name the cause is landing; no fix commit yet.; since 2026-12-10; reported, not reproduced)
+  - Symptom: Pasting an image into the Admiral chat can leave the composer empty: no attachment appears and nothing is sent with the message.
+  - Workaround: Save the image to a file and attach it with the attach control, or paste it into another chat tab. Send diagnostics if it returns.
 - **KI-005: Some chats stop showing right-click menus in long sessions** (low severity; macOS; status: open; fix: partly fixed; remaining causes not identified; since 2026-11-19; reported, not reproduced)
   - Symptom: In some long sessions the right-click menu stops appearing. One cause is fixed; others may remain.
   - Workaround: Relaunch the app. Send diagnostics if it returns.
-- **KI-006: An interrupted turn does not always continue by itself after a relaunch** (low severity; macOS; status: open; fix: planned; since 2026-11-19; reported, not reproduced)
+- **KI-006: An interrupted turn does not always continue by itself after a relaunch** (low severity; macOS; status: fix in progress; fix: Relaunch continue landed on main in 157c179d3 and 4f777f1f7 (resume on the exact session) and 5cdff294c (each quit continued once, every skip reason named). Proven by tests only; a real relaunch has not confirmed it.; since 2026-11-19; reported, not reproduced)
   - Symptom: After a relaunch, a turn that was running when the app closed may sit unfinished. Restored tabs you have not opened are now started at launch so they get the same Continue decision as open ones, but that was checked with tests, not yet in a real relaunch.
   - Workaround: Use the Continue chip on the tab. If a restored tab you have not opened still sits unfinished, open it.
+- **KI-042: The quit inventory can report idle tabs as missing after a relaunch** (low severity; macOS; status: open; fix: planned; the instrument landed in 4d478b5b5 and its false reports are not yet explained; since 2026-12-10; reported, not reproduced)
+  - Symptom: After a relaunch, the Admiral's reconnect note or the lane-invariant diagnostic can list a tab that was idle at quit as missing (tab_missing) although it came back. The check can be wrong; the tab itself is not lost.
+  - Workaround: Look at the tab bar before acting on the note. The inventory is an instrument only and changes no recovery decision.
 
 #### terminal
 
