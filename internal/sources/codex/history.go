@@ -171,7 +171,8 @@ func readHistory(r io.Reader) (History, error) {
 	}
 	appendRow := func(rows *[]HistoryMessage, role, text, timestamp string, details []HistoryDetail, earlierSteps int) {
 		if (role != "user" && role != "assistant") ||
-			(strings.TrimSpace(text) == "" && len(details) == 0) {
+			(strings.TrimSpace(text) == "" && len(details) == 0) ||
+			(role == "user" && IsInjectedContext(text)) {
 			return
 		}
 		runes := []rune(text)
