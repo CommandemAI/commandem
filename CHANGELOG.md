@@ -251,6 +251,12 @@ Fuller list: `docs/known-limitations.md` (also published on the site).
 - **Long sessions.** A chat can stall after many chats are open (fix in
   progress). Close tabs you no longer use and relaunch. Changing the agent,
   Access mode or privacy during a reply can cut the reply off.
+- **Admiral chat image paste.** Pasting an image into the Admiral composer may
+  not attach it. A trace is filed under the "v1.0 public release" Mission. Drop
+  the file onto the composer or use another chat tab.
+- **Quit inventory false missing tab.** On quit, the inventory of open chats
+  can list a tab as missing when it is still open. The tab itself is not lost;
+  relaunch resumes it as usual. Treat that line as a false alarm for now.
 - **Muse.** Muse can write inside the workspace without an approval card.
   Use it only where you can restore files.
 - **Grok errors.** Usage-limit and sign-in errors read as generic lines.
