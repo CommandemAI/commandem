@@ -182,8 +182,8 @@ struct AdmiralTabHeader: View {
                     AdmiralStatusStrip(store: store, deliverer: deliverer, steps: steps,
                                        commandemPath: commandemPath, deliver: deliver,
                                        startShowingProblems: startShowingProblems,
-                                       guardDuty: BridgeStaff.dutyLine(squadrons ?? SquadronStore.shared.openSquadrons))
-                    AdmiralGuardRowHost(squadrons: squadrons ?? SquadronStore.shared.openSquadrons, model: model)
+                                       guardDuty: BridgeStaff.dutyLine(squadrons ?? SquadronStore.shared.openSquadrons),
+                                       guardSquadrons: squadrons ?? SquadronStore.shared.openSquadrons, model: model)
                 }
                 .background(Color.accentColor.opacity(0.08))
             } else {

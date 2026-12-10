@@ -69,6 +69,9 @@ struct AdmiralStatusStrip: View {
     var startShowingProblems = false
     /// BridgeStaff.dutyLine over the squadrons the caller already holds.
     var guardDuty: String? = nil
+    /// The standing squadrons and the app model for the inline Guard chips (nil model: inert).
+    var guardSquadrons: [SquadronJSON]? = nil
+    var model: CommandemModel? = nil
     @State private var showProblems = false
 
     private var strip: AdmiralStrip {
@@ -118,11 +121,14 @@ struct AdmiralStatusStrip: View {
             }
             if let duty = s.guardDuty {
                 Text("\u{00B7}").foregroundStyle(.secondary)
-                Text(duty).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                // The counts ("Admiral's Guard: 2 active, ...") ride in the hover.
+                Text(BridgeStaff.guardLabel).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .help(duty)
+                    .accessibilityLabel(duty)
                     .accessibilityIdentifier("admiral.strip.steps")
+                AdmiralGuardRowHost(squadrons: guardSquadrons, model: model)
             }
         }
-        .fixedSize()
     }
 
     private func controls(_ s: AdmiralStrip) -> some View {

@@ -53,6 +53,7 @@ enum AdmiralSnapshotCatalog {
             for (name, _) in launchGreetings { out.append("admiral-launch-\(name)-\(scheme).png") }
             out.append("admiral-no-project-\(scheme).png")
             for w in guardRowWidths { out.append("admiral-guard-row-\(w)-\(scheme).png") }
+            out.append("admiral-header-compact-\(scheme).png")
             out.append("admiral-toolbar-badge-\(scheme).png")
             out.append("admiral-badge-sizes-\(scheme).png")
             out.append("admiral-profile-page-\(scheme).png")
@@ -407,6 +408,19 @@ extension Snapshot {
                 .tint(Color(hex: theme.accent))
                 .preferredColorScheme(dark ? .dark : .light)
             }
+        }
+        // The compact header: one status line with the Guard folded in, squadrons as one summary row.
+        shot("admiral-header-compact-\(scheme)", into: dir, size: CGSize(width: 400, height: 110)) {
+            VStack(spacing: 0) {
+                AdmiralTabHeader(store: AdmiralStatusStore.fixture(.loaded(AdmiralSnapshotCatalog.fixture)),
+                                 deliverer: AdmiralWakeDeliverer.fixture(on: true, undelivered: nil),
+                                 commandemPath: nil, deliver: { _ in }, compact: true, steps: AdmiralStepsStore(),
+                                 squadrons: [BridgeStaffSnapshotCatalog.fixtureSquadron])
+                Spacer(minLength: 0)
+            }
+            .themedSurface(.base, fallback: Color.clear).themedForeground()
+            .tint(Color(hex: theme.accent))
+            .preferredColorScheme(dark ? .dark : .light)
         }
         // Pop out (Mission m-f94b0e58): the Admiral in its own window, and the docked spot's placeholder.
         shot("admiral-popped-out-\(scheme)", into: dir, size: CGSize(width: 520, height: 520)) {

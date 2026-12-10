@@ -56,14 +56,14 @@ struct AdmiralGuardRow: View {
     }
 
     private func chips(shown: Int) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 2) {
             ForEach(items.prefix(shown)) { item in
                 BridgeGuardMemberButton(boardID: item.boardID, member: item.member, compact: true,
-                                        focused: item.member.id == navigator.focusedID)
+                                        focused: item.member.id == navigator.focusedID, inline: true)
             }
             if let more = AdmiralGuardRowModel.overflowLabel(total: items.count, shown: shown) {
-                Text(more).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-                    .frame(minWidth: 28, minHeight: 28)
+                Text(more).font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                    .frame(minWidth: 18, minHeight: 18)
                     .accessibilityLabel("\(items.count - shown) more Guard members")
                     .accessibilityIdentifier("admiral.guardRow.more")
             }
@@ -72,7 +72,7 @@ struct AdmiralGuardRow: View {
     }
 }
 
-/// The header's row with its own action host, so a click jumps through the
+/// The inline chips in the status line, with their own action host, so a click jumps through the
 /// same route as the Bridge. Without a model (snapshots) clicks are inert.
 struct AdmiralGuardRowHost: View {
     let squadrons: [SquadronJSON]?
@@ -89,7 +89,6 @@ struct AdmiralGuardRowHost: View {
                     AdmiralGuardRow(items: items)
                 }
             }
-            .padding(.horizontal, Space.md).padding(.bottom, Space.xs)
         }
     }
 }
