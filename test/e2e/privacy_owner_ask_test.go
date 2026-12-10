@@ -123,7 +123,13 @@ func TestChatAskRuleIsAnswerableOverTheProtocol(t *testing.T) {
 	if _, errb, code := c.run("prefs", "privacy_owner_messages", "ask"); code != 0 {
 		t.Fatalf("set: %s", errb)
 	}
-	log := filepath.Join(c.home, "fake-claude.log")
+	// The chat runs under Seatbelt: the fake's receipt goes to a private
+	// TMPDIR the floor grants, not the temp HOME root.
+	tmp := filepath.Join(c.home, "chat-tmp")
+	if err := os.Mkdir(tmp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(tmp, "fake-claude.log")
 	bin := filepath.Join(c.home, "fake-claude-chat")
 	script := "#!/bin/sh\nwhile IFS= read -r line; do\n  printf '%s\\n' \"$line\" >> \"" + log + "\"\n" +
 		"  printf '%s\\n' '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"sess-priv\"}'\n" +
@@ -135,7 +141,7 @@ func TestChatAskRuleIsAnswerableOverTheProtocol(t *testing.T) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binPath, "chat", "privacy-demo", "--mode", "default")
 	cmd.Env = []string{"HOME=" + c.home, "PATH=" + os.Getenv("PATH"), "COMMANDEM_CLAUDE_BIN=" + bin,
-		"COMMANDEM_AGENT_MEM_MB=0", "COMMANDEM_NO_DOTENV=1", "COMMANDEM_CHAT_RECONNECT_PROBE=0"}
+		"TMPDIR=" + tmp, "COMMANDEM_AGENT_MEM_MB=0", "COMMANDEM_NO_DOTENV=1", "COMMANDEM_CHAT_RECONNECT_PROBE=0"}
 	input, _ := cmd.StdinPipe()
 	output, _ := cmd.StdoutPipe()
 	var stderr bytes.Buffer
