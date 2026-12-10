@@ -24,7 +24,15 @@ func TestGeminiACPFixture(t *testing.T) {
 		return
 	}
 	args := os.Getenv("COMMANDEM_GEMINI_ACP_ARGS")
-	if !strings.Contains(args, "--acp") || !strings.Contains(args, "--approval-mode default") ||
+	approval := os.Getenv("COMMANDEM_GEMINI_ACP_APPROVAL")
+	if approval == "" {
+		approval = "default"
+	}
+	title := os.Getenv("COMMANDEM_GEMINI_ACP_TITLE")
+	if title == "" {
+		title = "go test ./..."
+	}
+	if !strings.Contains(args, "--acp") || !strings.Contains(args, "--approval-mode "+approval) ||
 		strings.Contains(" "+args+" ", " -s ") || os.Getenv("COMMANDEM_GEMINI_ACP_SANDBOX") != "confined" {
 		os.Exit(3)
 	}
@@ -121,7 +129,7 @@ func TestGeminiACPFixture(t *testing.T) {
 				"jsonrpc": "2.0", "id": 17, "method": "session/request_permission",
 				"params": map[string]any{
 					"sessionId": p.SessionID,
-					"toolCall":  map[string]any{"toolCallId": "call-1", "title": "go test ./...", "kind": "execute", "status": "pending", "content": []any{map[string]any{"type": "content", "content": map[string]string{"type": "text", "text": "[current working directory]"}}}},
+					"toolCall":  map[string]any{"toolCallId": "call-1", "title": title, "kind": "execute", "status": "pending", "content": []any{map[string]any{"type": "content", "content": map[string]string{"type": "text", "text": "[current working directory]"}}}},
 					"options": []any{
 						map[string]string{"optionId": "proceed_once", "name": "Allow", "kind": "allow_once"},
 						map[string]string{"optionId": "proceed_always", "name": "Allow for this session", "kind": "allow_always"},
@@ -145,7 +153,7 @@ func TestGeminiACPFixture(t *testing.T) {
 				decision = "cancelled"
 			}
 			if decision == "proceed_once" || decision == "proceed_always" {
-				update("gemini-owned", map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "call-1", "title": "go test ./...", "kind": "execute", "status": "completed", "content": []any{map[string]any{"type": "content", "content": map[string]string{"type": "text", "text": "decision=" + decision}}}})
+				update("gemini-owned", map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "call-1", "title": title, "kind": "execute", "status": "completed", "content": []any{map[string]any{"type": "content", "content": map[string]string{"type": "text", "text": "decision=" + decision}}}})
 			}
 			update("gemini-owned", map[string]any{"sessionUpdate": "usage_update", "used": 123, "size": 1000})
 			update("gemini-owned", map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": "after tool"}})
