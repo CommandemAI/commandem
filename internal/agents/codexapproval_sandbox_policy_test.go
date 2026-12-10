@@ -81,7 +81,8 @@ func TestCodexFullAutoKeepsSandboxWithoutExplicitLift(t *testing.T) {
 // isCodexSandboxDisclosure lets notice-counting tests ignore the Full-mode
 // spawn disclosure, which is asserted on its own above.
 func isCodexSandboxDisclosure(text string) bool {
-	return strings.HasPrefix(text, "Codex runs in its workspace-write sandbox") || strings.HasPrefix(text, "Codex sandbox lifted by the owner")
+	return strings.HasPrefix(text, "Codex runs in its workspace-write sandbox") || strings.HasPrefix(text, "Codex sandbox lifted by the owner") ||
+		strings.HasPrefix(text, "Codex sandbox also allows writes to:") // lane-store grant disclosure (m-6b207f98 gap 5)
 }
 
 // writeCodexSandboxLift turns on the owner's explicit unsandboxed setting in

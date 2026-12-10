@@ -320,7 +320,8 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	// "untrusted": codex routes every command outside its own known-safe set
 	// through the request handler, which under fullAuto accepts with no card
 	// and still declines a deny-rule match.
-	approvalPolicy, threadSandbox, turnSandbox := "on-request", "workspace-write", map[string]any{"type": "workspaceWrite", "writableRoots": []string{opts.WorkingDir}, "networkAccess": false, "excludeSlashTmp": true, "excludeTmpdirEnvVar": true}
+	approvalPolicy, threadSandbox := "on-request", "workspace-write"
+	var turnSandbox map[string]any
 	//
 	// SUPERSEDED 2026-12-05 (owner decision: sandbox in every mode, Full
 	// included; unsandboxed only through an explicit setting, disclosed).
@@ -334,8 +335,9 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 		approvalPolicy = "untrusted"
 		fullLift, fullLifted = codexSandboxLift(opts.WorkingDir, opts.Unattended)
 	}
+	turnSandbox, laneNote := codexTurnSandbox(opts.WorkingDir, fullLifted)
 	if fullLifted {
-		threadSandbox, turnSandbox = "danger-full-access", map[string]any{"type": "dangerFullAccess"}
+		threadSandbox = "danger-full-access"
 	} else {
 		confineCodexThread(opts)
 	}
@@ -392,7 +394,15 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	tlog(method + " ack") // thread/start or thread/resume -- the resume-latency analog
 	emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: sid})
 	if codexFullAuto(opts) && codexSandboxDisclosed(opts.WorkingDir, sid, fullLifted) {
-		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: codexSandboxNotice(fullLifted, fullLift)})
+		text := codexSandboxNotice(fullLifted, fullLift)
+		if laneNote != "" {
+			text += " Also writable: " + laneNote + "."
+		}
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: text})
+	} else if laneNote != "" && codexSandboxDisclosed(opts.WorkingDir, sid+"\x00lanes", false) {
+		// Outside Full the sandbox has no notice of its own, but the lane
+		// grants are still a widening and are disclosed once per thread.
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex sandbox also allows writes to: " + laneNote + "."})
 	}
 	if len(persona.InjectItems) > 0 {
 		// A persona CHANGE on an existing thread: thread/resume ignores the
@@ -1291,3 +1301,16 @@ func codexSandboxNotice(lifted bool, s policy.ClaudeSandbox) string {
 }
 
 const codexWidenDeclined = "Codex asked to widen its sandbox (network or a folder outside the project); declined because Full keeps the sandbox. To allow it, set [claude_sandbox] mode = \"off\" in Commandem's global policy.toml."
+
+// codexTurnSandbox is the app-server turn's sandbox policy. Lifted by the
+// owner: danger-full-access. Otherwise workspaceWrite over the working
+// directory plus the lane-store grants the Claude chat floor has, no broader
+// (m-6b207f98 gap 5); the note discloses them at spawn.
+func codexTurnSandbox(workingDir string, lifted bool) (map[string]any, string) {
+	if lifted {
+		return map[string]any{"type": "dangerFullAccess"}, ""
+	}
+	extra, note := codexLaneWritableRoots(workingDir)
+	return map[string]any{"type": "workspaceWrite", "writableRoots": append([]string{workingDir}, extra...),
+		"networkAccess": false, "excludeSlashTmp": true, "excludeTmpdirEnvVar": true}, note
+}

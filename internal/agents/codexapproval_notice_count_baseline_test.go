@@ -182,7 +182,7 @@ func codexNoticeCountBaseline(t *testing.T, mode string) codexNoticeCountObserve
 	var observed codexNoticeCountObserved
 	sid, err := runCodexApprovalTurn(ctx, opts, "owned-thread", "fixture", func(e ChatEvent) {
 		observed.events = append(observed.events, e)
-		if e.Event == "notice" {
+		if e.Event == "notice" && !isCodexSandboxDisclosure(e.Text) {
 			observed.notices = append(observed.notices, e.Text)
 		}
 	})
