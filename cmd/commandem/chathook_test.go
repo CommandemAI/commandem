@@ -438,7 +438,7 @@ func TestChatHookWaitsForSlowConnectedProxy(t *testing.T) {
 	type reply struct{ decision, reason string }
 	done := make(chan reply, 1)
 	go func() {
-		decision, reason := askProxyWithFallback(sock, []byte("{}"), func() (string, string) {
+		decision, reason := askProxyWithFallback(sock, []byte("{}"), func(error) (string, string) {
 			return "deny", "unexpected disconnected fallback"
 		})
 		done <- reply{decision, reason}
@@ -484,7 +484,7 @@ func TestChatHookOwnerlessIdentifiesRefusedSocket(t *testing.T) {
 	if err := listener.Close(); err != nil {
 		t.Fatal(err)
 	}
-	decision, reason := askProxyWithFallback(sock, []byte("{}"), func() (string, string) {
+	decision, reason := askProxyWithFallback(sock, []byte("{}"), func(error) (string, string) {
 		return "deny", "This needs your approval later."
 	})
 	if decision != "deny" || reason != "Approval socket connection refused. This needs your approval later." {
