@@ -68,6 +68,7 @@ Antigravity, and Grok marks for service identification. The marks remain
 the property of their respective owners. Commandem's Apache-2.0 license does not
 grant trademark rights or imply endorsement. Sources and geometry selections
 are recorded in the [agent mark provenance notice](docs/assets/agent-icons/NOTICE.json).
+The trademark exception for these logos is stated in [NOTICE](NOTICE).
 
 ## Swift (menubar app) dependencies
 

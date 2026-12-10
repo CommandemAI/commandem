@@ -40,3 +40,5 @@ in their module and package sources.
 Components under MIT, BSD-2-Clause, BSD-3-Clause and Zlib terms keep their
 copyright notices and permission texts in their module and package sources,
 and are listed with their licenses in THIRD_PARTY_NOTICES.md.
+
+Agent logos (Claude, Codex, Gemini, Antigravity, Grok) in docs/assets/agent-icons/ and the agent icon outlines drawn in the app are trademarks of their respective owners. They are not licensed under the Apache License and appear only to identify compatible agents.
