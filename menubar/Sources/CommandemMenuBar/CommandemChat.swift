@@ -4926,6 +4926,12 @@ final class CommandemChat {
     // for 30 seconds, independently of the existing receipt callbacks.
     @ObservationIgnored private var announceObservations: [UUID: AnnounceDeliveryObservation.Bound] = [:]
     @ObservationIgnored private var announceObservationTimers: [UUID: Task<Void, Never>] = [:]
+    /// How long a delivered note waits for the provider to confirm it before
+    /// it is retired with confirmationDeadline. Tests pin this value.
+    static let announceConfirmationDeadline: TimeInterval = 30
+    /// Test-only: a shorter deadline so the mechanism can be exercised
+    /// without waiting the real 30 s. Nil in production.
+    @ObservationIgnored var announceConfirmationDeadlineForTesting: TimeInterval?
 
     private func retireAnnounceObservations() {
         for observation in announceObservations.values {
@@ -4944,7 +4950,8 @@ final class CommandemChat {
         announceObservations[id] = observation
         let expectedGeneration = observation.generation
         announceObservationTimers[id] = Task { @MainActor [weak self] in
-            do { try await Task.sleep(for: .seconds(30)) } catch { return }
+            let deadline = self?.announceConfirmationDeadlineForTesting ?? Self.announceConfirmationDeadline
+            do { try await Task.sleep(for: .seconds(deadline)) } catch { return }
             guard let self, let pending = self.announceObservations[id],
                   pending.generation == expectedGeneration else { return }
             self.announceObservationTimers.removeValue(forKey: id)
