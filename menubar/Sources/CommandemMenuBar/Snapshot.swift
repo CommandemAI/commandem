@@ -8508,6 +8508,24 @@ enum Snapshot {
                 .frame(width: 260)
         }
 
+        // Presentation widths (360 and 480): the in-chat card with its "Why am
+        // I seeing this?" row, a long unbreakable command token and the scope
+        // picker, so a split-pane shot can be eyeballed for clipping.
+        for w in [360, 480] {
+            trace("31d-confirm-narrow-\(w)")
+            shot("31d-confirm-narrow-\(w)", into: dir, size: CGSize(width: CGFloat(w), height: 220)) {
+                ConfirmCard(
+                    pc: CommandemChat.PendingConfirm(
+                        id: "c4", tool: "Bash",
+                        preview: "cd /Users/owner/Code/commandem/menubar && ./swiftpm.sh test --filter ApprovalCardNarrowTests/very_long_unbroken_token_name",
+                        pattern: "./swiftpm.sh",
+                        approvalSource: "gate",
+                        approvalReason: "This command runs a build outside the sandbox, so it needs your approval."),
+                    onAllow: {}, onDeny: {}, onAlways: { _ in })
+                    .frame(width: CGFloat(w))
+            }
+        }
+
         // The home news-feed: cross-project activity (commit/run/check/deploy)
         // with a comment on one item and the composer open on another.
         trace("32-feed")
