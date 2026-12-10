@@ -135,8 +135,24 @@ final class ComposerRecallMountedTests: XCTestCase {
             case "$1" in
               chat)
                 printf '%s\\n' "$$" > "$fixture/chat.pid"
-                trap 'printf "%s\\n" closed > "$fixture/chat.closed"' EXIT
-                trap 'exit 0' TERM INT HUP
+                witness="$fixture/chat.teardown"
+                on_signal() {
+                  printf 'signal=%s\\n' "$1" >> "$witness"
+                  exit 0
+                }
+                on_exit() {
+                  printf 'exit_status=%s\\n' "$1" >> "$witness"
+                  if printf '%s\\n' closed > "$fixture/chat.closed"; then
+                    printf 'receipt=written\\n' >> "$witness"
+                  else
+                    printf 'receipt=write_failed status=%s\\n' "$?" >> "$witness"
+                  fi
+                }
+                trap 'on_exit "$?"' EXIT
+                trap 'on_signal TERM' TERM
+                trap 'on_signal INT' INT
+                trap 'on_signal HUP' HUP
+                printf 'traps=armed\\n' >> "$witness"
                 /bin/cat "$fixture/replay.ndjson"
                 while IFS= read -r line; do
                   case "$line" in
@@ -285,7 +301,9 @@ final class ComposerRecallMountedTests: XCTestCase {
                     RunLoop.current.run(until: min(deadline, Date().addingTimeInterval(0.01)))
                 }
                 let receipt = (try? String(contentsOf: closed, encoding: .utf8)) == "closed\n"
-                print("COMPOSER_RECALL_CLEANUP ownedPID=\(ownedPID) closedReceipt=\(receipt) pidGone=\(gone())")
+                let witness = (try? String(contentsOf: root.appendingPathComponent("chat.teardown"), encoding: .utf8))?
+                    .split(separator: "\n").joined(separator: ",") ?? "missing"
+                print("COMPOSER_RECALL_CLEANUP ownedPID=\(ownedPID) closedReceipt=\(receipt) pidGone=\(gone()) witness=\(witness)")
                 XCTAssertTrue(receipt, "INSTRUMENT_INVALID: exact owned fake peer must write its close receipt")
                 XCTAssertTrue(gone(), "INSTRUMENT_INVALID: exact owned fake peer must be gone before restoring isolation")
             }
