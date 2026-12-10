@@ -46,6 +46,7 @@ enum AdmiralSnapshotCatalog {
             out.append("admiral-alerts-expanded-\(scheme).png")
             out.append("admiral-alerts-hide-menu-\(scheme).png")
             out.append("admiral-hide-arrow-\(scheme).png")
+            out.append("admiral-layout-menu-\(scheme).png")
             out.append("admiral-shortcut-settings-\(scheme).png")
             out.append("admiral-shortcut-menu-\(scheme).png")
             out.append("admiral-steps-settings-\(scheme).png")
@@ -489,6 +490,23 @@ extension Snapshot {
             VStack(spacing: Space.sm) {
                 AdmiralSizeControl(size: .strip, setSize: { _ in }, side: .right)
                 AdmiralSizeControl(size: .half, setSize: { _ in }, side: .left)
+            }
+            .padding(Space.md)
+            .themedSurface(.base, fallback: Color.clear).themedForeground()
+            .tint(Color(hex: theme.accent))
+            .preferredColorScheme(dark ? .dark : .light)
+        }
+        // The single layout menu: its button (current size glyph) beside the rows it lists.
+        shot("admiral-layout-menu-\(scheme)", into: dir, size: CGSize(width: 260, height: 190)) {
+            HStack(alignment: .top, spacing: Space.md) {
+                AdmiralSizeControl(size: .half, setSize: { _ in }, side: .left)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Size").font(.caption).foregroundStyle(.secondary)
+                    ForEach(AdmiralPanelSize.allCases, id: \.self) { menuCheck($0.title, selected: $0 == .half) }
+                    Divider()
+                    Text("Dock side").font(.caption).foregroundStyle(.secondary)
+                    ForEach(AdmiralPanelSide.allCases, id: \.self) { menuCheck($0.shortTitle, selected: $0 == .left) }
+                }
             }
             .padding(Space.md)
             .themedSurface(.base, fallback: Color.clear).themedForeground()

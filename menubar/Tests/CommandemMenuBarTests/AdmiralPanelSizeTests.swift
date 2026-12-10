@@ -191,4 +191,17 @@ final class AdmiralPanelSizeTests: XCTestCase {
         XCTAssertEqual(AdmiralPanelSide.right.title, "Dock right")
         XCTAssertEqual(AdmiralPanelSide.left.title, "Dock left")
     }
+
+    /// One layout menu (owner, 2026-12-10): its Dock side options are Left and Right, and choosing
+    /// one runs the control's setSide, which writes the existing per-window and last-choice keys.
+    func testLayoutMenuDockSideChoiceWritesTheExistingPreference() {
+        XCTAssertEqual(AdmiralPanelSide.allCases.map(\.shortTitle).sorted(), ["Left", "Right"])
+        let s = state("menu")
+        let control = AdmiralSizeControl(size: s.size, setSize: { s.setSize($0) }, side: s.side, setSide: { s.setSide($0) })
+        XCTAssertNil(defaults.string(forKey: AdmiralPanelPrefs.lastSideKey), "nothing written before a choice")
+        control.setSide(.left)
+        XCTAssertEqual(s.side, .left)
+        XCTAssertEqual(defaults.string(forKey: "commandem.admiralPanel.menu.side"), "left")
+        XCTAssertEqual(defaults.string(forKey: AdmiralPanelPrefs.lastSideKey), "left")
+    }
 }

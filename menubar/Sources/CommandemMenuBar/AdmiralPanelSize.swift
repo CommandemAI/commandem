@@ -73,6 +73,8 @@ enum AdmiralPanelSide: String, CaseIterable, Equatable {
     static func stored(_ raw: String?) -> AdmiralPanelSide? { raw.flatMap(AdmiralPanelSide.init(rawValue:)) }
 
     var title: String { self == .right ? "Dock right" : "Dock left" }
+    /// The option name inside the layout menu's "Dock side" section.
+    var shortTitle: String { self == .right ? "Right" : "Left" }
     /// Hide arrow: points toward the docked edge, into the bar (the drawer slides off that way).
     var hideSystemImage: String { self == .right ? "arrow.right.to.line" : "arrow.left.to.line" }
     /// Sidebar glyphs: the arrows read as "slide away", and these differ from the three size glyphs.
@@ -142,31 +144,32 @@ struct AdmiralSizeControl: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(AdmiralPanelSize.allCases, id: \.self) { s in
-                Button { setSize(s) } label: { Image(systemName: s.systemImage) }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(s == size ? Color.accentColor : .secondary)
-                    .accessibilityLabel(s.title)
-                    .accessibilityIdentifier("admiral.panel.size.\(s.rawValue)")
-                    .probeLayoutFrame("admiral.panel.size.\(s.rawValue)")
-                    .help("\(s.title). Cmd-Option-. cycles the size")
-            }
+            // One menu: the size choices with a check on the current one, then the dock side.
             Menu {
-                ForEach(AdmiralPanelSide.allCases, id: \.self) { d in
-                    Button { setSide(d) } label: { menuCheck(d.title, selected: d == side) }
-                    .accessibilityIdentifier("admiral.panel.side.\(d.rawValue)")
+                Section("Size") {
+                    ForEach(AdmiralPanelSize.allCases, id: \.self) { s in
+                        Button { setSize(s) } label: { menuCheck(s.title, selected: s == size) }
+                            .accessibilityLabel(s.title)
+                            .accessibilityIdentifier("admiral.panel.size.\(s.rawValue)")
+                    }
+                }
+                Section("Dock side") {
+                    ForEach(AdmiralPanelSide.allCases, id: \.self) { d in
+                        Button { setSide(d) } label: { menuCheck(d.shortTitle, selected: d == side) }
+                            .accessibilityIdentifier("admiral.panel.side.\(d.rawValue)")
+                    }
                 }
                 if let popOut {
                     Divider()
                     Button("Pop out", action: popOut).accessibilityIdentifier("admiral.panel.popout.menu")
                 }
-            } label: { Image(systemName: side.systemImage) }
+            } label: { Image(systemName: size.systemImage) }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .foregroundStyle(.secondary)
-                .accessibilityLabel("Dock side")
-                .accessibilityIdentifier("admiral.panel.side")
-                .probeLayoutFrame("admiral.panel.side")
-                .help("Dock side: \(side.title). Choose left or right")
+                .foregroundStyle(Color.accentColor)
+                .accessibilityLabel("Panel layout")
+                .accessibilityIdentifier("admiral.panel.layout.menu")
+                .probeLayoutFrame("admiral.panel.layout.menu")
+                .help("Panel layout: \(size.title), \(side.title). Cmd-Option-. cycles the size")
             if let popOut { PopOutButton(kind: .admiral, action: popOut) }
         }
         .accessibilityIdentifier("admiral.panel.size")
