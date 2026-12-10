@@ -24,6 +24,9 @@ func TestGrokACPFixture(t *testing.T) {
 	}
 	root := os.Getenv("COMMANDEM_GROK_QUAL_ROOT")
 	scenario := os.Getenv("COMMANDEM_GROK_QUAL_SCENARIO")
+	if err := os.WriteFile(filepath.Join(root, "peer-entered"), nil, 0600); err != nil {
+		os.Exit(28)
+	}
 	if os.Getenv("XAI_API_KEY") != "" || os.Getenv("GROK_CONFIG") != "" || os.Getenv("HTTPS_PROXY") != "" {
 		os.Exit(20)
 	}
@@ -315,10 +318,7 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 	}
 	wrapper := filepath.Join(root, "grok-fake")
 	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
-	body := "#!/bin/sh\n"
-	if scenario == "image-unwatched" {
-		body += ": > " + quote(filepath.Join(root, "provider-invoked")) + "\n"
-	}
+	body := "#!/bin/sh\n: > " + quote(filepath.Join(root, "provider-invoked")) + "\n"
 	body += "COMMANDEM_GROK_QUAL_PEER=1 COMMANDEM_GROK_QUAL_ROOT=" + quote(root) + " COMMANDEM_GROK_QUAL_SCENARIO=" + quote(scenario) + " COMMANDEM_GROK_QUAL_ARGS=\"$*\" exec " + quote(exe) + " -test.run=^TestGrokACPFixture$\n"
 	if e := os.WriteFile(wrapper, []byte(body), 0700); e != nil {
 		t.Fatal(e)
@@ -445,7 +445,14 @@ func grokQualificationRun(t *testing.T, scenario string) (error, []map[string]an
 		return err, nil, events, root
 	}
 	if readErr != nil {
-		t.Fatalf("peer did not leave a receipt: %v (turn: %v)", readErr, err)
+		_, wrapperErr := os.Stat(filepath.Join(root, "provider-invoked"))
+		_, peerErr := os.Stat(filepath.Join(root, "peer-entered"))
+		var emitted []string
+		for _, event := range events {
+			emitted = append(emitted, event.Event+"/"+event.ErrorClass)
+		}
+		t.Fatalf("peer did not leave a receipt: %v (turn: %v, context: %v, wrapper marker: %v, peer entry marker: %v, emitted events: %v)",
+			readErr, err, ctx.Err(), wrapperErr, peerErr, emitted)
 	}
 	var records []map[string]any
 	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
