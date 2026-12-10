@@ -7,7 +7,8 @@
 #   2. any other process whose command line matches $VM_GATE_PGREP_PATTERN (default
 #      live-snapshots-vm.sh), which also catches an older run without a lock.
 #      Registered waiters cannot own the VM and must not block one another.
-# COMMANDEM_VM_GATE_WAIT=<seconds> waits for the other run instead of refusing at once.
+# Pool-aware callers use vm_gate_acquire_pool after yielding the slot and checking load.
+# COMMANDEM_VM_GATE_WAIT=<seconds> waits for a guest instead of refusing at once.
 # The slot runner owns these pipes. Acknowledgment is required in both directions:
 # a VM waiter may yield its build slot, but must regain admission before Swift.
 vm_gate_slot() {
@@ -26,6 +27,73 @@ vm_gate_is_waiter() {
   [ -n "$started" ] && [ "$waiting_since" = "$started" ]
 }
 
+# The inherited lease lets a wrapper reserve a guest before building, then
+# hand that exact guest to vm-run without acquiring a second lock.
+vm_gate_inherited() {
+  local vm="${COMMANDEM_VM_LEASE_NAME:-}" owner="${COMMANDEM_VM_LEASE_PID:-}"
+  [ -n "$vm" ] && [ -n "$owner" ] || return 1
+  [ "$(cat "${VM_GATE_LOCK_DIR:-/tmp}/commandem-vm-gate-$vm.lock/pid" 2>/dev/null)" = "$owner" ] &&
+    kill -0 "$owner" 2>/dev/null
+}
+
+vm_gate_pin() { printf '%s\n' "${COMMANDEM_QA_VM:-${COMMANDEM_TEST_VM:-${COMMANDEM_VM_NAME:-${1:-}}}}"; }
+
+vm_gate_acquire_pool() {
+  local pin vm lock left
+  pin="$(vm_gate_pin)"
+  local wait="${COMMANDEM_VM_GATE_WAIT:-0}"
+  local candidates=(commandem-tahoe27-qa commandem-tahoe27-qa-2)
+  [ -z "$pin" ] || candidates=("$pin")
+  case "$wait" in ''|*[!0-9]*) wait=0 ;; esac
+  local deadline=$((SECONDS + wait))
+  while :; do
+    for vm in "${candidates[@]}"; do
+      case "$vm" in ''|*[!a-zA-Z0-9._-]*) continue ;; esac
+      lock="${VM_GATE_LOCK_DIR:-/tmp}/commandem-vm-gate-$vm.lock"
+      vm_gate_reap "$lock"
+      mkdir "$lock" 2>/dev/null || continue
+      VM_GATE_HELD="$lock"
+      if ! printf '%s\n' "$$" > "$lock/pid"; then
+        vm_gate_release
+        return 1
+      fi
+      # Check Tart while holding the reservation. Standalone or older
+      # runners may already have booted a guest without holding this lock.
+      if ! tart list | awk -v vm="$vm" '$1=="local" && $2==vm && $NF=="stopped" {found=1} END{exit !found}'; then
+        vm_gate_release
+        continue
+      fi
+      export COMMANDEM_VM_LEASE_NAME="$vm" COMMANDEM_VM_LEASE_PID="$$" COMMANDEM_VM_LEASE_STOPPED=1
+      echo "commandem: reserved QA VM $vm" >&2
+      if ! vm_gate_slot resume; then
+        vm_gate_release
+        return 1
+      fi
+      return 0
+    done
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      echo "commandem: VM gate REFUSED (exit 75): no stopped, unlocked QA VM (${candidates[*]}). Set COMMANDEM_VM_GATE_WAIT to wait." >&2
+      return 75
+    fi
+    left=$((deadline - SECONDS))
+    if [ "$left" -gt 5 ]; then left=5; fi
+    [ "$left" -le 0 ] || sleep "$left"
+  done
+}
+
+# Serialize stale-lock removal, and leave unpublished owners alone.
+vm_gate_reap() {
+  local lock="$1" owner
+  owner="$(cat "$lock/pid" 2>/dev/null)" || return 0
+  case "$owner" in ''|*[!0-9]*) return 0 ;; esac
+  if ! kill -0 "$owner" 2>/dev/null && mkdir "$lock.reap" 2>/dev/null; then
+    if [ "$(cat "$lock/pid" 2>/dev/null)" = "$owner" ]; then
+      rm -rf "$lock"
+    fi
+    rmdir "$lock.reap"
+  fi
+}
+
 vm_gate_acquire() {
   local vm="$1" lock="${VM_GATE_LOCK_DIR:-/tmp}/commandem-vm-gate-$1.lock"
   local pat="${VM_GATE_PGREP_PATTERN:-live-snapshots-vm.sh}"
@@ -39,7 +107,8 @@ vm_gate_acquire() {
     why=""
     if [ -d "$lock" ]; then
       local owner; owner="$(cat "$lock/pid" 2>/dev/null)"
-      if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null; then why="lock $lock is held by pid $owner"; else rm -rf "$lock"; fi
+      vm_gate_reap "$lock"
+      [ ! -d "$lock" ] || why="lock $lock is held by pid ${owner:-pending}"
     fi
     if [ -z "$why" ]; then
       local other executable parent
@@ -60,6 +129,7 @@ vm_gate_acquire() {
     if [ -z "$why" ] && mkdir "$lock" 2>/dev/null; then
       echo "$$" > "$lock/pid"
       VM_GATE_HELD="$lock"
+      export COMMANDEM_VM_LEASE_NAME="$vm" COMMANDEM_VM_LEASE_PID="$$" COMMANDEM_VM_LEASE_STOPPED=0
       rm -f "$marker"
       if ! vm_gate_slot resume; then
         vm_gate_release
