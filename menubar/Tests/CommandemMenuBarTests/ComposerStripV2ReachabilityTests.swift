@@ -123,6 +123,25 @@ final class ComposerStripV2ReachabilityTests: XCTestCase {
         }
     }
 
+    func testEffortSliderCommitMovesTheOpenMenuCheckmark() throws {
+        try withComposer(width: 360) { buttons, value in
+            let button = try XCTUnwrap(buttons.first { $0.accessibilityLabel()?.hasPrefix("Agent, ") == true })
+            let menu = try self.menu(button)
+            let editor = try XCTUnwrap(menu.allItems.compactMap { $0.view as? ComposerEffortSliderView }.first)
+            let prefix = ComposerEffortSliderView.rowIdentifierPrefix
+            func checked() -> [String] {
+                menu.allItems.filter { $0.identifier?.rawValue.hasPrefix(prefix) == true && $0.state == .on }
+                    .compactMap { $0.identifier?.rawValue }
+            }
+            XCTAssertEqual(checked(), [prefix + value.effort])
+            let target = try XCTUnwrap(editor.levels.first { $0 != value.effort && $0 != "default" })
+            editor.slider.doubleValue = Double(try XCTUnwrap(editor.levels.firstIndex(of: target)))
+            XCTAssertTrue(editor.slider.sendAction(try XCTUnwrap(editor.slider.action), to: editor.slider.target))
+            XCTAssertEqual(value.effort, target)
+            XCTAssertEqual(checked(), [prefix + target], "the open menu's radio rows must follow the slider commit")
+        }
+    }
+
     func testSlashKeepsSessionInfoWithoutDuplicatingTheEffortEditor() throws {
         try withComposer(width: 360) { buttons, _ in
             let button = try XCTUnwrap(buttons.first { $0.title == "/" && $0.target is DeferredMenu.Coordinator })
