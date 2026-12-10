@@ -185,7 +185,7 @@ class LaunchSectionTests(unittest.TestCase):
         self.assertNotIn("next week", pre)
         self.assertIn("Join the Discord", pre)
         self.assertIn("https://commandem.ai/discord", pre)
-        self.assertIn("Follow @CommandemAI on X", pre)
+        self.assertNotIn("Follow @CommandemAI on X", pre)
         for tok in content.PUBLIC_SITE_TOKENS:
             self.assertNotIn(tok, pre)
         for label in ("Download for Mac", "Release feed", "Watch releases", "Join the discussion"):
@@ -198,12 +198,14 @@ class LaunchSectionTests(unittest.TestCase):
             self.assertIn(token, live)
         self.assertIn("Download the beta for Mac (Apple silicon)", live)
         self.assertNotIn("Public beta coming", live)
-        # B2/B3/B5: LIVE keeps beta wording, a visible Discord button and the license.
         hero = live[live.index('<section class="hero">'):live.index('id="app-window"')]
         final = live[live.index('<section class="final">'):live.index("</main>")]
+        # LIVE keeps beta wording and the license; Discord is the nav button, the pre-launch closing call and the footer icon.
+        self.assertNotIn("Join the Discord", hero)
+        self.assertNotIn("Join the Discord", final)
+        self.assertIn("Join the Discord</a>", pre[pre.index('<section class="final">'):pre.index("</main>")])
+        self.assertNotIn("Join the Discord", pre[pre.index('<section class="hero">'):pre.index('id="app-window"')])
         for part in (hero, final):
-            self.assertIn("Join the Discord</a>", part)
-            self.assertIn('class="btn ghost" href="https://commandem.ai/discord"', part)
             self.assertIn("beta", part.lower())
             self.assertIn("Apache-2.0 licensed", part)
         self.assertIn("public beta", hero.lower())
@@ -334,40 +336,49 @@ class LaunchSectionTests(unittest.TestCase):
         self.assertEqual(bad, [])
 
 
-SOCIAL_LINKS = [
-    "https://github.com/CommandemAI",
-    "https://x.com/CommandemAI",
-    "https://bsky.app/profile/commandem.ai",
-    "https://www.linkedin.com/company/commandem",
-    "https://commandem.ai/discord",
-    "https://www.youtube.com/@CommandemAI",
-    "https://www.tiktok.com/@commandem.ai",
-]
-
-
 class FooterSocialLinkTests(unittest.TestCase):
-    def test_every_page_footer_links_each_social_profile_plainly(self):
+    """Only active accounts show; SOCIAL_LINKS in site_content.py is the one list."""
+
+    def pages_with_footer(self):
         gallery = Path(__file__).resolve().parent.parent / "gallery"
-        pages = sorted(gallery.glob("*.html"))
-        checked = 0
-        for page in pages:
-            text = page.read_text()
-            if "<footer" not in text:
-                continue
-            checked += 1
-            footer = text[text.index("<footer"):text.index("</footer>")]
-            self.assertIn('<p class="footer-community"><span class="sr-only">Community: </span>', footer, page.name)
-            main_row, community = footer.split('<p class="footer-community">')
-            for url in SOCIAL_LINKS:
-                self.assertIn('href="%s"' % url, community, "%s community line lacks %s" % (page.name, url))
-                self.assertNotIn(url, main_row, "%s main footer row still carries %s" % (page.name, url))
-            # Icon links: each names its network for screen readers and on hover.
-            labels = re.findall(r'aria-label="([A-Za-z]+)" title="\1"><svg ', community)
-            self.assertEqual(labels, ["X", "GitHub", "Discord", "Bluesky", "LinkedIn", "YouTube", "TikTok"], page.name)
-            self.assertEqual(community.count('aria-hidden="true"'), len(SOCIAL_LINKS), page.name)
-            self.assertNotIn("<script", footer, page.name)
-            self.assertNotIn("<iframe", footer, page.name)
-        self.assertGreater(checked, 30)
+        return [(p, p.read_text()) for p in sorted(gallery.glob("*.html")) if "<footer" in p.read_text()]
+
+    def community(self, html, live):
+        rendered = content.apply_launch_state(html, live=live)
+        footer = rendered[rendered.index("<footer"):rendered.index("</footer>")]
+        self.assertIn('<p class="footer-community"><span class="sr-only">Community: </span>', footer)
+        return footer.split('<p class="footer-community">')[1]
+
+    def test_pre_footer_shows_reddit_and_discord(self):
+        pages = self.pages_with_footer()
+        self.assertGreater(len(pages), 30)
+        for page, html in pages:
+            self.assertIn(content.SOCIAL_MARKER, html, page.name)
+            community = self.community(html, False)
+            self.assertEqual(re.findall(r'aria-label="([A-Za-z]+)"', community), ["Reddit", "Discord"], page.name)
+            self.assertIn('href="https://commandem.ai/discord"', community, page.name)
+            self.assertNotIn("<script", community, page.name)
+
+    def test_live_footer_adds_github_only(self):
+        for page, html in self.pages_with_footer():
+            community = self.community(html, True)
+            self.assertEqual(re.findall(r'aria-label="([A-Za-z]+)"', community), ["Reddit", "GitHub", "Discord"], page.name)
+            self.assertIn('href="%s"' % content.PUBLIC_REPO_URL, community, page.name)
+
+    def test_inactive_accounts_appear_nowhere_in_the_built_pages(self):
+        for page, html in self.pages_with_footer():
+            for live in (False, True):
+                rendered = content.apply_launch_state(html, live=live)
+                for host in ("x.com/", "bsky.app", "linkedin.com", "youtube.com", "tiktok.com"):
+                    self.assertNotIn(host, rendered, "%s (live=%s) links %s" % (page.name, live, host))
+
+    def test_turning_an_account_on_is_one_list_edit(self):
+        original = list(content.SOCIAL_LINKS)
+        try:
+            content.SOCIAL_LINKS[0] = ("X", "https://x.com/CommandemAI", True, False, content.SOCIAL_LINKS[0][4])
+            self.assertIn('aria-label="X"', content.render_social(False))
+        finally:
+            content.SOCIAL_LINKS[:] = original
 
 
 class ScreenshotViewerHookTests(unittest.TestCase):
