@@ -164,7 +164,7 @@ struct PopOutButton: View {
             .buttonStyle(.borderless).foregroundStyle(.secondary)
             .accessibilityLabel("Pop out")
             .accessibilityIdentifier("popout.button.\(kind.rawValue)")
-            .help("Pop out \(kind.title) into its own window")
+            .help(kind == .admiral ? "Pop out the Admiral into its own window" : "Pop out \(kind.title) into its own window")
     }
 }
 
