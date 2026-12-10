@@ -466,6 +466,10 @@ final class ChatRefHoverController {
 
     func present(_ t: ChatRefTarget, root: String?, at point: NSPoint) {
         dwell = nil
+        // Instrument only: the reason this card shows or does not, once per hover.
+        ChatRefHoverTrace.note(ChatRefHoverTrace.reason(hasRef: true, windowKey: true, suppressed: HoverCardPolicy.suppressed,
+                                                        kind: t.kind, missionKnown: ChatRefHoverTrace.missionKnown(t)),
+                               target: t)
         if HoverCardPolicy.suppressed { return }
         shown = t
         let cache = ChatRefCache.shared
