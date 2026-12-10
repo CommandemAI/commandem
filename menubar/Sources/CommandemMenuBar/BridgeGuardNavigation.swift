@@ -187,13 +187,38 @@ struct BridgeGuardDetailsView: View {
 struct BridgeGuardChip: View {
     let member: BridgeGuardMember
     let focused: Bool
+    /// The status-line size (about 18 pt): role icon, ring and star; the agent is in the hover.
+    var inline = false
     @Environment(\.overviewAppearance) private var appearance
 
     static func ringOpacity(_ d: SquadronMemberDutyVocab) -> Double { d == .active ? 1 : d == .standby ? 0.55 : 0.25 }
 
     var body: some View {
+        if inline { inlineBody } else { fullBody }
+    }
+
+    private var inlineBody: some View {
         let ring: Color = member.duty == .active ? appearance.dash(.info) : appearance.secondary
-        ZStack(alignment: .bottomTrailing) {
+        return Circle().fill(appearance.secondary.opacity(0.10)).frame(width: 16, height: 16)
+            .overlay(Circle().stroke(ring.opacity(Self.ringOpacity(member.duty)), lineWidth: member.duty == .active ? 1.5 : 1))
+            .overlay(Image(systemName: member.symbol).font(.system(size: 8))
+                .foregroundStyle(appearance.primary.opacity(member.duty == .parked ? 0.45 : 1)))
+            .overlay(Circle().stroke(appearance.primary.opacity(0.7), lineWidth: 1).padding(-2).opacity(focused ? 1 : 0))
+            .overlay(alignment: .topTrailing) {
+                if member.isCoordinator {
+                    Image(systemName: "star.fill").font(.system(size: 6)).foregroundStyle(appearance.dash(.needsYou))
+                        .offset(x: 2, y: -2)
+                }
+            }
+            .frame(width: 18, height: 18)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(GuardNavigation.accessibilityLabel(member))
+            .accessibilityAddTraits(.isButton)
+    }
+
+    private var fullBody: some View {
+        let ring: Color = member.duty == .active ? appearance.dash(.info) : appearance.secondary
+        return ZStack(alignment: .bottomTrailing) {
             Circle().fill(appearance.secondary.opacity(0.10)).frame(width: 30, height: 30)
                 .overlay(Circle().stroke(ring.opacity(Self.ringOpacity(member.duty)), lineWidth: member.duty == .active ? 2 : 1.5))
                 .overlay(Image(systemName: member.symbol).font(.system(size: 13))
@@ -224,6 +249,7 @@ struct BridgeGuardMemberButton: View {
     let member: BridgeGuardMember
     let compact: Bool
     let focused: Bool
+    var inline = false
     @Environment(\.bridgeActionPerform) private var perform
 
     var body: some View {
@@ -231,7 +257,7 @@ struct BridgeGuardMemberButton: View {
             GuardNavigator.shared.focusedID = member.id
             perform(.focusGuardMember, GuardNavigation.target(squadron: boardID, member: member.id))
         } label: {
-            if compact { BridgeGuardChip(member: member, focused: focused) }
+            if compact { BridgeGuardChip(member: member, focused: focused, inline: inline) }
             else { BridgeGuardRow(member: member, focused: focused) }
         }
         .buttonStyle(.plain)
