@@ -1573,6 +1573,19 @@ func (c *classifier) personalChildOnly(ref pathRef) bool {
 	return true
 }
 
+// personalGlobFilesOnly reports a non-match-all glob (`deck-v22.p*`) whose
+// directory is strictly inside a personal directory. A non-recursive rm only
+// removes files, so it is judged like a plain file delete; the caller applies
+// it to rm without -r only.
+func (c *classifier) personalGlobFilesOnly(ref pathRef) bool {
+	if !ref.partial || ref.contents || ref.unknown {
+		return false
+	}
+	dir := ref
+	dir.partial = false
+	return c.personalChildOnly(dir)
+}
+
 // adminIdentityFile names the files of a worktree admin directory that prove
 // or redirect its identity (gitdir, commondir, config, hooks): changing them
 // still cards in every mode.
@@ -1722,7 +1735,7 @@ func (c *classifier) rm(prog string, args []word, cwd string) {
 				c.deletePath(ref, false, true)
 			} else {
 				if c.personalTarget(ref) {
-					if c.personalChildOnly(ref) {
+					if c.personalChildOnly(ref) || c.personalGlobFilesOnly(ref) {
 						c.addDisclose(policy.EntryApprovalWipe, ref.text, "removes a file in the owner's own work outside the workspace")
 					} else {
 						c.add(policy.EntryApprovalWipe, ref.text, "removes a file in the owner's own work (~/Code, ~/Documents or ~/.ssh)")
