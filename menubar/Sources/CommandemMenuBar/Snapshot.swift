@@ -11799,7 +11799,9 @@ enum Snapshot {
     // hadn't rendered yet). Requiring a full `requiredQuiet` window of
     // continuous non-change (not just the presence of a brief lull)
     // gives that hop time to land before stability is declared.
-    private static func settleUntilStable(host: NSHostingView<AnyView>,
+    // Internal (not private) so in-process render tests reuse the same
+    // settle instead of a fixed sleep (slow-test budget, 1305.49/1305.50).
+    static func settleUntilStable(host: NSHostingView<AnyView>,
                                            sliceInterval: TimeInterval = 0.04,
                                            requiredQuiet: TimeInterval = 0.4,
                                            hardCap: TimeInterval = 0.8) {
