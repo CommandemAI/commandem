@@ -98,6 +98,7 @@ struct ComposerField: NSViewRepresentable {
         tv.delegate = context.coordinator
         tv.onSend = onSend
         tv.onPasteAttachments = onPasteAttachments
+        tv.traceNamespace = flushKey
         tv.onResignMentions = { [weak coordinator = context.coordinator] in coordinator?.hideMentionList() }
         tv.onRecall = onRecall
         tv.onRecallForward = onRecallForward
@@ -227,6 +228,7 @@ struct ComposerField: NSViewRepresentable {
         }
         tv.onSend = onSend
         tv.onPasteAttachments = onPasteAttachments
+        tv.traceNamespace = flushKey
         tv.onResignMentions = { [weak coordinator = context.coordinator] in coordinator?.hideMentionList() }
         tv.onRecall = onRecall
         tv.onRecallForward = onRecallForward
@@ -825,14 +827,22 @@ final class ComposerTextView: NSTextView {
     var onFocusChange: ((Bool) -> Void)?
     /// See ComposerPaste: an image on the pasteboard attaches instead of pasting.
     var onPasteAttachments: ((NSPasteboard) -> Bool)?
+    /// Trace only: the chat namespace this composer belongs to.
+    var traceNamespace: String = ""
     /// Test seam: the pasteboard Cmd-V reads. Production reads the general one.
     var pasteboardSource: () -> NSPasteboard = { .general }
 
-    private func attachmentTrace(_ board: NSPasteboard, operation: String, handled: Bool) {
+    /// Trace only, no behavior: window class and level answer docked (the main window) versus popped out.
+    private var windowTraceKind: String {
+        guard let window else { return "none" }
+        return "\(String(describing: type(of: window))):main=\(window.isMainWindow):panel=\(window is NSPanel):level=\(window.level.rawValue)"
+    }
+
+    private func attachmentTrace(_ board: NSPasteboard, operation: String, handled: Bool, lengthBefore: Int? = nil, lengthAfter: Int? = nil) {
         // Metadata only: never record image bytes, text, paths, or file names.
         let types = board.types ?? []
         let promise = board.canReadObject(forClasses: [NSFilePromiseReceiver.self], options: nil)
-        ChatTrace.note("COMPOSER-ATTACH operation=\(operation) hook=\(onPasteAttachments != nil) handled=\(handled) promise=\(promise) png=\(types.contains(.png)) tiff=\(types.contains(.tiff)) file_url=\(types.contains(.fileURL)) text=\(types.contains(.string))")
+        ChatTrace.note("COMPOSER-ATTACH operation=\(operation) hook=\(onPasteAttachments != nil) handled=\(handled) promise=\(promise) png=\(types.contains(.png)) tiff=\(types.contains(.tiff)) file_url=\(types.contains(.fileURL)) text=\(types.contains(.string)) namespace=\(traceNamespace.debugDescription) window=\(windowTraceKind) len_before=\(lengthBefore.map(String.init) ?? "-") len_after=\(lengthAfter.map(String.init) ?? "-")")
     }
 
     /// True when the pasteboard was an image and the attachment hook took it.
@@ -845,7 +855,9 @@ final class ComposerTextView: NSTextView {
 
     override func paste(_ sender: Any?) {
         if attachPaste(operation: "paste") { return }
+        let before = string.utf16.count
         super.paste(sender)
+        attachmentTrace(pasteboardSource(), operation: "paste-text", handled: false, lengthBefore: before, lengthAfter: string.utf16.count)
     }
 
     /// Plain-text Paste and Paste and Match Style. A non-rich text view can

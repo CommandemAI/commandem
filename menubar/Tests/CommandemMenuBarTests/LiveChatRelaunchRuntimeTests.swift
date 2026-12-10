@@ -116,6 +116,9 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
                 line = sys.stdin.readline()
                 if not line: break
                 with open(root+'/turns','a') as f: f.write(json.dumps({'sid':sid,'line':line})+'\n')
+                if os.path.exists(root+'/late-session'):
+                    late = open(root+'/late-session').read().strip() or sid
+                    print(json.dumps({'event':'session','session_id':late}),flush=True)
                 end = time.monotonic()+8
                 while os.path.exists(root+'/hold-result') and time.monotonic()<end: time.sleep(0.01)
                 print(json.dumps({'event':'result'}),flush=True)
@@ -165,21 +168,45 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
         XCTAssertFalse(ChatRegistry.shared.startupHistoryIsLoadingForTesting)
     }
 
-    func testClaudeUnconfirmedPreInputResumeCannotSendAutomaticContinuation() async throws {
+    private func claudeMidTurnWithoutSession(_ f: Fixture, lateSession: String) throws {
+        ChatAutoContinuePrefs.setArmed(true, for: f.project)
+        f.defaults.set(true, forKey: RelaunchResumePrefs.key)
+        var tab = f.observed(0, midTurn: true)
+        tab = .init(project: tab.project, namespace: tab.namespace, agent: "claude",
+            account: tab.account, sessionID: tab.sessionID, live: true, midTurn: true, privacy: "standard")
+        f.seed([tab])
+        try lateSession.write(to: f.root.appendingPathComponent("late-session"), atomically: false, encoding: .utf8)
+    }
+
+    /// Claude is silent until its first stdin, so an exact `--resume` hello with no session yet must
+    /// still deliver the continuation (the old guard left every interrupted Claude chat stuck).
+    func testClaudeExactResumeWithoutSessionSendsContinuationAndVerifiesInit() async throws {
         try await fixture(agent: "claude", sessionEvent: false) { f in
-            ChatAutoContinuePrefs.setArmed(true, for: f.project)
-            f.defaults.set(true, forKey: RelaunchResumePrefs.key)
-            var tab = f.observed(0, midTurn: true)
-            tab = .init(project: tab.project, namespace: tab.namespace, agent: "claude",
-                account: tab.account, sessionID: tab.sessionID, live: true, midTurn: true, privacy: "standard")
-            f.seed([tab])
+            try claudeMidTurnWithoutSession(f, lateSession: "")
             let recovery = f.recovery()
             recovery.resume(model: f.model)
             await recovery.waitForCompletion()
+            let sent = await wait { f.calls("turns").count == 1 }
+            XCTAssertTrue(sent, "exact --resume hello is the admission for Claude; the continuation must be sent")
             XCTAssertEqual(f.calls().count, 1)
-            XCTAssertTrue(f.calls("turns").isEmpty, "hello after a bounded refusal peek is not consent to send")
             let chat = try XCTUnwrap(ChatRegistry.shared.existingChat(project: f.project, key: f.keys[0], agent: "claude"))
-            XCTAssertTrue(chat.interruptedNotice, "unconfirmed automatic send needs a visible explanation")
+            let confirmed = await wait { chat.sessionID == "owned-relaunch-0" }
+            XCTAssertTrue(confirmed, "init after the first input confirms the recorded session")
+            XCTAssertTrue(chat.isRunning)
+        }
+    }
+
+    func testClaudeInitReportingDifferentSessionStopsWithNotice() async throws {
+        try await fixture(agent: "claude", sessionEvent: false) { f in
+            try claudeMidTurnWithoutSession(f, lateSession: "owned-relaunch-1")
+            let recovery = f.recovery()
+            recovery.resume(model: f.model)
+            await recovery.waitForCompletion()
+            let chat = try XCTUnwrap(ChatRegistry.shared.existingChat(project: f.project, key: f.keys[0], agent: "claude"))
+            let stopped = await wait { !chat.isRunning && (chat.notice ?? "").contains("different session") }
+            XCTAssertTrue(stopped, "a differing init id must stop the chat with a visible notice; notice=\(chat.notice ?? "nil")")
+            XCTAssertTrue(chat.interruptedNotice)
+            XCTAssertNotEqual(chat.sessionID, "owned-relaunch-1", "the wrong session must never be adopted")
         }
     }
 

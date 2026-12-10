@@ -8124,6 +8124,11 @@ final class CommandemChat {
             timingLogger?("received hello")
         case "session":
             if let s = ev.sessionID, !s.isEmpty {
+                if ev.historical != true, relaunchSessionMismatch(reported: s) {
+                    stop()
+                    showRelaunchInterruption("The restarted \(ChatAgentPrefs.label(lastStartArgs?.agent ?? "claude")) reported a different session than the one recorded before relaunch. The chat was stopped; reconnect manually.")
+                    return
+                }
                 guard admitReportedSession(s) else { return }
                 let prefKey = sessionPreferenceKey
                 let provider = lastStartArgs?.agent ?? "claude"
@@ -10918,6 +10923,14 @@ extension CommandemChat {
         })
     }
 
+    /// True when a relaunch continuation went out on an exact `--resume <id>` start and the provider's
+    /// own init now names a different session. Claude only reports it after the first input.
+    func relaunchSessionMismatch(reported: String) -> Bool {
+        guard exactResumeGeneration == generation, relaunchContinuationGeneration == generation,
+              let requested = requestedResume, !requested.isEmpty, requested != "@latest" else { return false }
+        return Data(requested.utf8) != Data(reported.utf8)
+    }
+
     func showRelaunchInterruption(_ detail: String, awaitingNativeSession session: String? = nil) {
         unconfirmedRelaunch = session.map { ($0, generation, detail) }
         if relaunchReconnectingSince != nil { relaunchResume = nil } // this notice replaces "Reconnecting"
@@ -11024,7 +11037,6 @@ extension CommandemChat {
         guard generation == expectedGeneration, exactResumeGeneration == generation,
               relaunchContinuationGeneration != generation, canAcceptNamedAnnounce,
               exactResumedSessionReady(session), !busy,
-              lastStartArgs?.agent != "claude" || sessionID != nil,
               !KillSentinel.active, heldSends.isEmpty, pendingResend == nil,
               RelaunchResumePolicy.decide(relaunchResumeFacts(interrupted: true, enabled: true)) == .autoSend
         else { return false }

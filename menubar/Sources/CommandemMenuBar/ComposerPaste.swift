@@ -91,6 +91,24 @@ enum ComposerPaste {
         return isImageFile(URL(fileURLWithPath: name))
     }
 
+    /// Trace only (metadata, never content): why `handle` would not attach this pasteboard.
+    static func diagnose(_ pb: NSPasteboard) -> String {
+        let types = (pb.types ?? []).map(\.rawValue).sorted().joined(separator: ",")
+        let files = ((pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? [])
+        let imageFiles = files.filter(isImageFile).count
+        let promise = pb.canReadObject(forClasses: [NSFilePromiseReceiver.self], options: nil)
+        let raw = rawTypes.filter { pb.availableType(from: [$0.0]) != nil }.map(\.1).joined(separator: "+")
+        let text = pb.string(forType: .string)
+        let hasText = !(text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let bare = text.map(bareImageFileName) ?? false
+        let temp = text.map { tempImagePath(fromText: $0) != nil } ?? false
+        let why: String
+        if imageFiles == 0, !promise, raw.isEmpty, !temp { why = "no_image_on_pasteboard" }
+        else if imageFiles == 0, !promise, hasText, !bare, !temp { why = "text_beside_image_stays_text_paste" }
+        else { why = "attachable" }
+        return "types=[\(types)] files=\(files.count) image_files=\(imageFiles) promise=\(promise) raw=[\(raw)] text=\(hasText) bare_image_name=\(bare) temp_image_path=\(temp) reason=\(why)"
+    }
+
     /// True when `handle` would treat the pasteboard as an attachment (image
     /// file, file promise, raw image data or a temp-image path), without
     /// decoding anything. Edit > Paste validation asks this: NSTextView with
