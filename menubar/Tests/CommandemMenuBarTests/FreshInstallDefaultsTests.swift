@@ -26,6 +26,12 @@ final class FreshInstallDefaultsTests: XCTestCase {
         XCTAssertEqual(d.string(forKey: "commandem.plan.view"), "Timeline")
         XCTAssertEqual(d.string(forKey: "commandem.defaultChatModel"), "opus")
         XCTAssertEqual(d.string(forKey: "commandem.defaultChatEffort"), "high")
+        // Owner 2026-12-10: a flagged Opus turn retries on Sonnet. The fallback
+        // must differ from the default model or retryFlaggedOnFallback is a no-op.
+        XCTAssertEqual(d.string(forKey: "commandem.flagFallbackModel"), "sonnet")
+        // Effective value: the @AppStorage fallback literal is "opus" when unset.
+        XCTAssertNotEqual(d.string(forKey: "commandem.flagFallbackModel") ?? "opus",
+                          d.string(forKey: "commandem.defaultChatModel"))
         XCTAssertEqual(d.object(forKey: "commandem.chatAutoContinueDefaultOn") as? Bool, false)
         XCTAssertEqual(d.object(forKey: "commandem.chat.autoContinueDelaySec") as? Double, 600)
         XCTAssertEqual(d.string(forKey: "commandem.notifications.delivery.plan"), "silent")
