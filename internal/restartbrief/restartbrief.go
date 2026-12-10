@@ -55,6 +55,7 @@ type Input struct {
 	OpenSteps     []Step
 	Rules         []Rule // Deprecated: ignored. CLAUDE.md already carries the standing rules.
 	Lanes         []Lane
+	SavedHandoff  Handoff
 	HandoffPath   string
 	Home          string   // the home directory; its prefix is shown as ~ (never leaks a user name)
 	OwnerMessages []string // oldest first; only the last OwnerMessagesMax are used
@@ -63,6 +64,12 @@ type Input struct {
 	InFlight      []Flight
 	Squadron      []Member
 	Landings      []string
+}
+
+// Handoff is the saved working state from the session being restarted.
+type Handoff struct {
+	InFlight, Threads []string
+	Plan              string
 }
 
 // Turn is one prior conversation turn.
@@ -220,6 +227,27 @@ func Build(in Input) string {
 				break
 			}
 			fmt.Fprintf(&b, "- lane %s: %s\n", clip(l.Address, 80), clip(l.Task, LineRunesMax))
+		}
+		sections = append(sections, b.String())
+	}
+
+	if saved := in.SavedHandoff; len(saved.InFlight) != 0 || len(saved.Threads) != 0 || saved.Plan != "" {
+		var b strings.Builder
+		b.WriteString("Saved handoff from this session:\n")
+		for i, work := range saved.InFlight {
+			if i >= FlightsMax {
+				break
+			}
+			fmt.Fprintf(&b, "- In flight: %s\n", clip(secrets.Apply(work), LineRunesMax))
+		}
+		for i, thread := range saved.Threads {
+			if i >= FlightsMax {
+				break
+			}
+			fmt.Fprintf(&b, "- Open thread: %s\n", clip(secrets.Apply(thread), LineRunesMax))
+		}
+		if saved.Plan != "" {
+			fmt.Fprintf(&b, "- Plan and next step: %s\n", clip(secrets.Apply(saved.Plan), OwnerTurnRunes))
 		}
 		sections = append(sections, b.String())
 	}

@@ -1,10 +1,14 @@
 package agents
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/handoffnote"
 	"github.com/CommandemAI/commandem/internal/restartbrief"
 	"github.com/CommandemAI/commandem/internal/squadron"
 )
@@ -167,5 +171,47 @@ func TestRestartInputForAPrivateLaneCarriesNoTurnTextOrPath(t *testing.T) {
 	in := gatherRestartInput(ChatOpts{Project: "p", Incognito: true}, []tailMsg{{role: "user", text: "secret"}, {role: "assistant", text: "secret"}}, restartSources{})
 	if len(in.Turns) != 0 || in.HandoffPath != "" {
 		t.Fatalf("a private lane restarts empty: %+v", in)
+	}
+}
+
+func TestRestartBriefCarriesOnlyTheMatchingSavedHandoff(t *testing.T) {
+	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
+	note := handoffnote.Note{
+		Schema: handoffnote.Schema, Project: "Fixture",
+		InFlight: []string{"BUILD STILL RUNNING"},
+		Threads:  []string{"REVIEW STILL OPEN"}, Plan: "CHECK RECEIPT NEXT",
+		Sources: []handoffnote.Source{{Session: "session-a"}, {Session: "session-b"}},
+	}
+	path := handoffnote.Path(note.Project)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(note)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	build := func(opts ChatOpts, session string) string {
+		in := gatherRestartInput(opts, []tailMsg{{role: "user", text: "PRIOR CONVERSATION"}}, defaultRestartSourcesFor(opts, session))
+		return restartbrief.Build(in)
+	}
+	current := ChatOpts{Project: "Fixture"}
+	out := build(current, "session-a")
+	for _, marker := range []string{"BUILD STILL RUNNING", "REVIEW STILL OPEN", "CHECK RECEIPT NEXT"} {
+		if i := strings.Index(out, marker); i < 0 || i > strings.Index(out, "PRIOR CONVERSATION") {
+			t.Fatalf("missing saved handoff context before conversation (%s):\n%s", marker, out)
+		}
+	}
+	for _, out := range []string{
+		build(current, "session-b"),
+		build(ChatOpts{Project: "fixture"}, "session-a"),
+		build(ChatOpts{Project: "Fixture", PrivacyMode: PrivacyStrict}, "session-a"),
+		build(ChatOpts{Project: "Fixture", Incognito: true}, "session-a"),
+	} {
+		if strings.Contains(out, "CHECK RECEIPT NEXT") {
+			t.Fatalf("unrelated restart inherited the saved plan:\n%s", out)
+		}
 	}
 }
