@@ -132,3 +132,49 @@ enum InterruptedLaneSweep {
         return lanes
     }
 }
+
+/// INSTRUMENT (Mission m-9c2df512): why an open lane is not carried across a relaunch. Trigger: after the
+/// 2026-12-10 03:02Z relaunch, open lanes whose chat never started (the side lane, a Grok lane) were not
+/// resumed and the sweep logged lanes=0. Proven for that relaunch: the quitting build predated idle-lane
+/// journaling (157c179d3), so only live tabs were journaled, and a never-started lane has no process, so the
+/// ledger never crash-marks it. Not proven for the current build: a lane neither started this launch nor
+/// already in the journal is still dropped by the exact-session guard 157c179d3 added on purpose (it stops a
+/// generation-zero controller from being journaled as attached). These lines name each lane's reason so the
+/// next relaunch convicts or clears that path instead of guessing.
+enum RelaunchLaneTrace {
+    enum IdleSkip: String, Equatable {
+        case tabClosed = "tab_closed"
+        case configUnreadableOrAgentChanged = "config_unreadable_or_agent_changed"
+        case freshSelected = "fresh_selected"
+        case notStandardPrivacy = "not_standard_privacy"
+        case noRecordedSession = "no_recorded_session"
+        /// No chat controller exists for the lane this launch: it was never started.
+        case neverStartedThisLaunch = "never_started_this_launch"
+        /// A controller exists but has not attached the recorded session (the 157c179d3 guard).
+        case sessionNotAttached = "session_not_attached"
+    }
+
+    /// Pure: the first reason an open lane gets no idle journal record, or nil when it gets one. Mirrors the
+    /// guard order in LiveChatRelaunchRecovery.idleLaneObservations.
+    static func idleSkip(tabOpen: Bool, configMatches: Bool, fresh: Bool, standardPrivacy: Bool,
+                         recordedSession: String?, chatExists: Bool, chatSession: String?) -> IdleSkip? {
+        if !tabOpen { return .tabClosed }
+        if !configMatches { return .configUnreadableOrAgentChanged }
+        if fresh { return .freshSelected }
+        if !standardPrivacy { return .notStandardPrivacy }
+        guard let recordedSession else { return .noRecordedSession }
+        if !chatExists { return .neverStartedThisLaunch }
+        if chatSession != recordedSession { return .sessionNotAttached }
+        return nil
+    }
+
+    static func idleSkipLine(_ r: IdleSkip, project: String, namespace: String, agent: String) -> String {
+        "CHAT-RELAUNCH-IDLE-SKIP reason=\(r.rawValue) project=\(project) namespace=\(namespace) agent=\(agent)"
+    }
+
+    /// The sweep's count line, so lanes=0 says whether nothing was open, nothing was marked, or every marked
+    /// lane was already running.
+    static func sweepLine(lanes: Int, open: Int, marked: Int, running: Int) -> String {
+        "CHAT-RELAUNCH reason=interrupted_lane_sweep lanes=\(lanes) open=\(open) marked=\(marked) marked_running=\(running)"
+    }
+}
