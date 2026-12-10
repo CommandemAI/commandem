@@ -1187,8 +1187,8 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 					continue
 				}
 			}
-			if cfg.provider == "gemini" && opts.Mode == "bypassPermissions" && !codexFullAuto(opts) && card.Tool == "Bash" {
-				// Gemini guarded is outside Ask mode too: a protected name in
+			if cfg.provider == "gemini" && (opts.Mode == "bypassPermissions" && !codexFullAuto(opts) || opts.Mode == "acceptEdits") && card.Tool == "Bash" {
+				// Gemini guarded (and accept-edits) is outside Ask mode too: a protected name in
 				// the command is only a hint, judged exactly as the Full gate
 				// above judges it (owner rule 2026-12-09). A real target or an
 				// unresolvable one is denied with a reason; a provably
@@ -1201,7 +1201,14 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 				}
 				screen := fullAutoScreen(eff, cmdText)
 				_, userAsk := policyAskMatch(eff, "Bash", cmdText)
-				if !floorHit && !userAsk && eff.ApprovalSourceError() == nil && screen != "floor" &&
+				// The owner's own allow (a saved grant or an explicit policy
+				// allow) outranks a built-in deny: leave those to the grant
+				// path below.
+				userAllow := legacyCommandAllowedByPolicy(eff, actions)
+				if g, gerr := sharedGrantsAllow(opts.Project, opts.approvalConversation, actions); gerr != nil || g.allowed {
+					userAllow = true
+				}
+				if !floorHit && !userAsk && !userAllow && eff.ApprovalSourceError() == nil && screen != "floor" &&
 					(namesProtectedPath(cmdText) || screen == "protected") && !floorSuspect(cmdText) {
 					note, hits := namedStopFor(eff, opts.WorkingDir, "Bash", "", cmdText, false, false)
 					if note == "" && !provablyReadOnlyNamed(cmdText) {
