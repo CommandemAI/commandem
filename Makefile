@@ -932,6 +932,8 @@ hooks: build
 	bash scripts/git-hooks/install-merge-guard.sh; \
 	install -m 0755 scripts/git-hooks/commit-msg "$$HOOKDIR/commit-msg"; \
 	echo "commandem: installed commit-msg hook -> $$HOOKDIR/commit-msg"; \
+	install -m 0755 scripts/git-hooks/prepare-commit-msg "$$HOOKDIR/prepare-commit-msg"; \
+	echo "commandem: installed prepare-commit-msg hook -> $$HOOKDIR/prepare-commit-msg"; \
 	if [ -f "$$HOOKDIR/pre-push" ] && ! grep -q "commandem pre-push" "$$HOOKDIR/pre-push"; then \
 		echo "commandem: existing unrelated pre-push hook found -- NOT overwriting."; \
 		echo "commandem: chain scripts/git-hooks/pre-push from $$HOOKDIR/pre-push yourself."; \
