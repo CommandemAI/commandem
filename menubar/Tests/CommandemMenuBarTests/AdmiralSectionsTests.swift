@@ -25,9 +25,9 @@ final class AdmiralSectionsTests: XCTestCase {
     func testStepsSummaryCountsWaitingAndConfirmable() {
         let q = AdmiralStepsSnapshotFixture.manyQueue
         XCTAssertEqual(q.count, 26)
-        XCTAssertEqual(AdmiralSectionSummary.steps(q), "26 steps waiting \u{00B7} 6 to confirm")
+        XCTAssertEqual(AdmiralSectionSummary.steps(q), "Your steps \u{00B7} 6 to confirm")
         XCTAssertEqual(AdmiralSectionSummary.steps(AdmiralStepQueue(count: 1, awaiting: 0, nextID: "", rows: [])),
-                       "1 step waiting")
+                       "Your steps")
     }
 
     func testEscalationSummaryCountsAndNamesTheTopLevel() {

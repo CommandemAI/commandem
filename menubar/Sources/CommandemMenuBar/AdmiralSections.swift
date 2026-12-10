@@ -36,7 +36,8 @@ final class AdmiralSectionsState: ObservableObject {
 /// Summary wording, kept pure so a test can pin it.
 enum AdmiralSectionSummary {
     static func steps(_ q: AdmiralStepQueue) -> String {
-        var line = q.count == 1 ? "1 step waiting" : "\(q.count) steps waiting"
+        // The count shows once, in the status strip ("N steps waiting").
+        var line = "Your steps"
         let confirm = AdmiralStepsText.confirmable(q).count
         if confirm > 0 { line += " \u{00B7} \(confirm) to confirm" }
         return line
