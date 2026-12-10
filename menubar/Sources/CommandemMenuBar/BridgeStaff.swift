@@ -180,22 +180,7 @@ struct BridgeStaffCard: View {
             BridgeGuardRoster(board: board, focusedID: focusedOverride ?? navigator.focusedID, forceCompact: forceCompact)
             if !board.roster.isEmpty { Divider().opacity(0.5) }
             ForEach(board.seats) { seat in
-                HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
-                    Circle().fill(seat.isEmpty ? appearance.secondary.opacity(0.35) : appearance.dash(seat.tone))
-                        .frame(width: 7, height: 7).accessibilityHidden(true)
-                    Text(BridgeStaff.label(seat.role)).font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(appearance.primary).frame(width: 110, alignment: .leading)
-                    Text(seat.state ?? BridgeStaff.emptySeatText).font(.system(size: 11))
-                        .foregroundStyle(seat.isEmpty ? appearance.secondary : appearance.dashInk(seat.tone))
-                        .frame(width: 130, alignment: .leading)
-                    if let duty = seat.duty { BridgeDutyChip(duty: duty) }
-                    if !seat.isEmpty {
-                        Text(BridgeDoc.clip(seat.lastResult ?? BridgeStaff.noResultText, 120))
-                            .font(.system(size: 11)).foregroundStyle(appearance.secondary).lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .accessibilityElement(children: .combine)
+                BridgeStaffSeatRow(seat: seat, forceCompact: forceCompact)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -255,5 +240,81 @@ extension BridgeStaffCard {
     fileprivate func publish() {
         navigator.publish(board: board)
         navigator.perform = perform
+    }
+}
+
+/// One staff seat. Wide: dot, role, state, duty chip and last result. Below
+/// the width the full row needs (as on the compact Guard card), the row drops
+/// the fixed columns and the last result and shows the duty as an icon, so
+/// the card fits a 360-point frame (VM snapshot, 2026-12-10).
+struct BridgeStaffSeatRow: View {
+    let seat: BridgeStaffSeat
+    var forceCompact: Bool? = nil
+    @Environment(\.overviewAppearance) private var appearance
+
+    var body: some View {
+        Group {
+            if let forceCompact {
+                row(compact: forceCompact)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    row(compact: false)
+                    row(compact: true)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var dot: some View {
+        Circle().fill(seat.isEmpty ? appearance.secondary.opacity(0.35) : appearance.dash(seat.tone))
+            .frame(width: 7, height: 7).accessibilityHidden(true)
+    }
+
+    private var stateText: some View {
+        Text(seat.state ?? BridgeStaff.emptySeatText).font(.system(size: 11))
+            .foregroundStyle(seat.isEmpty ? appearance.secondary : appearance.dashInk(seat.tone))
+    }
+
+    @ViewBuilder private func row(compact: Bool) -> some View {
+        if compact {
+            HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+                dot
+                Text(BridgeStaff.label(seat.role)).font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(appearance.primary).lineLimit(1)
+                stateText.lineLimit(1)
+                Spacer(minLength: 0)
+                if let duty = seat.duty { BridgeDutyIcon(duty: duty) }
+            }
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+                dot
+                Text(BridgeStaff.label(seat.role)).font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(appearance.primary).frame(width: 110, alignment: .leading)
+                stateText.frame(width: 130, alignment: .leading)
+                if let duty = seat.duty { BridgeDutyChip(duty: duty) }
+                // The last result adds no ideal width, so the full row is
+                // chosen whenever its fixed columns fit.
+                Color.clear.frame(height: 14).overlay(alignment: .leading) {
+                    if !seat.isEmpty {
+                        Text(BridgeDoc.clip(seat.lastResult ?? BridgeStaff.noResultText, 120))
+                            .font(.system(size: 11)).foregroundStyle(appearance.secondary).lineLimit(1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The compact form of a duty chip: one symbol, the duty in the accessibility label.
+struct BridgeDutyIcon: View {
+    let duty: SquadronMemberDutyVocab
+    @Environment(\.overviewAppearance) private var appearance
+
+    var body: some View {
+        Image(systemName: duty == .active ? "circle.fill" : (duty == .standby ? "pause.circle" : "moon.zzz"))
+            .font(.system(size: 9))
+            .foregroundStyle(duty == .active ? appearance.dash(.good) : appearance.secondary)
+            .accessibilityLabel("Duty: " + BridgeStaff.dutyLabel(duty))
     }
 }
