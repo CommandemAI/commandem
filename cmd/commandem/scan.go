@@ -102,16 +102,31 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 
-	if len(args) > 0 {
+	// The directory may be given as a positional argument or with --path.
+	if len(args) > 1 {
 		fmt.Fprintln(os.Stderr,
-			"commandem: `commandem scan` takes no positional arguments (use --path).")
+			"commandem: `commandem scan` takes one directory (positional or --path).")
 		return 2
+	}
+	if len(args) == 1 {
+		if scanPath != "" && scanPath != args[0] {
+			fmt.Fprintf(os.Stderr,
+				"commandem: scan got two different directories (%s and --path %s); give one.\n", args[0], scanPath)
+			return 2
+		}
+		scanPath = args[0]
 	}
 
 	// A tree scan + bulk registration is BATCH work: self-demote so repo
 	// discovery across a whole code tree cannot starve the GUI (the
 	// 2026-08-14 saturation wedge class).
-	lowpri.Demote("repo scan")
+	// At a terminal the success line is noise before the y/N prompt; piped
+	// output and refusals keep the disclosure.
+	if stderrIsTerminal() && !jsonOut {
+		lowpri.DemoteQuiet("repo scan")
+	} else {
+		lowpri.Demote("repo scan")
+	}
 
 	// Explicit-selection mode: --only / --select-file register EXACTLY the
 	// given paths through the same registration path as the bulk flow,
@@ -871,4 +886,10 @@ func registerMinimal(name, workingDir, checkCommand string) error {
 	}
 	outPath := filepath.Join(dir, slugFromName(name)+".toml")
 	return store.WriteAtomic(outPath, []byte(content), 0o644)
+}
+
+// stderrIsTerminal reports whether stderr is an interactive terminal.
+func stderrIsTerminal() bool {
+	info, err := os.Stderr.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }

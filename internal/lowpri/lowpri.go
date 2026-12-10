@@ -47,17 +47,31 @@ func Demote(reason string) {
 	demote(reason, &once, os.Stderr, setPriority, currentPriority)
 }
 
+// DemoteQuiet is Demote for an interactive run: a successful demotion prints
+// nothing (the caller's output would only be noise before a prompt), while a
+// refused request is still disclosed. The demotion itself is identical.
+func DemoteQuiet(reason string) {
+	demoteQuiet(reason, true, &once, os.Stderr, setPriority, currentPriority)
+}
+
 type priorityState struct {
 	name  string
 	value int
 }
 
 func demote(reason string, once *sync.Once, out io.Writer, set func() error, current func() (priorityState, error)) {
+	demoteQuiet(reason, false, once, out, set, current)
+}
+
+func demoteQuiet(reason string, quiet bool, once *sync.Once, out io.Writer, set func() error, current func() (priorityState, error)) {
 	if os.Getenv("COMMANDEM_NO_DEMOTE") == "1" {
 		return
 	}
 	once.Do(func() {
 		if err := set(); err == nil {
+			if quiet {
+				return
+			}
 			fmt.Fprintf(out,
 				"commandem: %s runs at background priority so it cannot starve the GUI (COMMANDEM_NO_DEMOTE=1 opts out)\n",
 				reason)

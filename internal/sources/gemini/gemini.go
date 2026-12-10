@@ -519,3 +519,13 @@ func parseConvReaderMatching(ctx context.Context, r io.Reader, idFallback string
 	cs.Title = trunc(firstUser, 60)
 	return cs, true, matches.Hits, sc.Err()
 }
+
+// DiscoveryRoot is the folder DiscoverProjects reads, for messages that say
+// where an empty search looked. Empty when it cannot be resolved.
+func DiscoveryRoot() string {
+	r, _ := geminiHome()
+	if r == "" {
+		return ""
+	}
+	return filepath.Join(r, "history")
+}

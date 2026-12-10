@@ -2437,7 +2437,7 @@ Show or edit a project's roadmap: its Campaigns and the Missions that support th
 | `--why` | How the Campaign serves the thesis / its objectives (with --add-campaign/--set-campaign). |
 | `--yes` | Skip the --promote confirmation. |
 
-### `commandem scan`
+### `commandem scan [dir]`
 
 Scan a directory tree for git repos and register them in bulk.
 
@@ -2447,7 +2447,7 @@ Scan a directory tree for git repos and register them in bulk.
 | `--dry-run` | Preview what would be registered (with detected check_commands); register nothing. |
 | `--json` | Emit discovered candidates (git repos + possible non-git project folders) as JSON; registers nothing, like --dry-run, for a review screen to render. |
 | `--only` | Register exactly this path (repeatable), skipping discovery and the confirmation prompt -- the review screen's apply-selection step. |
-| `--path` | Root directory to scan (default: ~/Code). |
+| `--path` | Root directory to scan (default: ~/Code); same as the positional <dir>. |
 | `--select-file` | Read --only paths (one per line) from stdin instead of flags. |
 | `--yes` | Register all discovered repos without prompting. |
 

@@ -1637,3 +1637,10 @@ func oneLine(s string) string {
 	}
 	return s
 }
+
+// DiscoveryRoot is the folder DiscoverProjects reads, for messages that say
+// where an empty search looked. Empty when it cannot be resolved.
+func DiscoveryRoot() string {
+	r, _ := projectsRoot()
+	return r
+}

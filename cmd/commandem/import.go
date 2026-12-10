@@ -13,10 +13,11 @@ import (
 	"github.com/CommandemAI/commandem/internal/sources/claude"
 	"github.com/CommandemAI/commandem/internal/sources/codex"
 	"github.com/CommandemAI/commandem/internal/sources/gemini"
+	"github.com/CommandemAI/commandem/internal/sources/grok"
 )
 
 // importCandidate is a project discovered in agent history, merged across every
-// agent (claude / codex / gemini) that ran in that working_dir.
+// agent (claude / codex / gemini / grok) that ran in that working_dir.
 type importCandidate struct {
 	WorkingDir   string   `json:"working_dir"`
 	SessionCount int      `json:"session_count"`
@@ -25,7 +26,7 @@ type importCandidate struct {
 
 // cmdImport bootstraps commandem from your EXISTING agent history: every project
 // you've used a coding agent in -- claude (~/.claude/projects), codex
-// (~/.codex/sessions), or gemini (~/.gemini) -- is discovered by its real
+// (~/.codex/sessions), gemini (~/.gemini), or grok (~/.grok) -- is discovered by its real
 // working_dir and registered, no manual `add` per project. The lowest-friction
 // on-ramp: install commandem, run `commandem import --apply`, and every project +
 // its (now cross-agent) conversation graph is there.
@@ -81,7 +82,10 @@ func cmdImport(cmd *cobra.Command, args []string) int {
 			c.Agents = append(c.Agents, agent)
 		}
 	}
-	if discovered, err := claude.DiscoverProjects(); err == nil {
+	// A source that fails is reported and skipped; the others still run.
+	if discovered, err := claude.DiscoverProjects(); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: claude history: %v\n", err)
+	} else {
 		for _, d := range discovered {
 			add(d.WorkingDir, d.SessionCount, "claude")
 		}
@@ -92,6 +96,10 @@ func cmdImport(cmd *cobra.Command, args []string) int {
 	for _, d := range gemini.DiscoverProjects() {
 		add(d.WorkingDir, d.SessionCount, "gemini")
 	}
+	for _, d := range grok.DiscoverProjects() {
+		add(d.WorkingDir, d.SessionCount, "grok")
+	}
+	discoveredTotal := len(merged)
 
 	// Skip working_dirs already registered.
 	existing := map[string]bool{}
@@ -150,7 +158,12 @@ func cmdImport(cmd *cobra.Command, args []string) int {
 	}
 
 	if len(candidates) == 0 {
-		fmt.Println("commandem: nothing to import. Every project you've used an agent in is already registered.")
+		if discoveredTotal == 0 {
+			fmt.Printf("commandem: found 0 projects (searched: %s)\n", strings.Join(importSearchedDirs(), ", "))
+			fmt.Println("commandem: working directories under /tmp, your home folder and folders that no longer exist are skipped.")
+		} else {
+			fmt.Printf("commandem: %d found, all already registered.\n", discoveredTotal)
+		}
 		return 0
 	}
 
@@ -169,6 +182,22 @@ func cmdImport(cmd *cobra.Command, args []string) int {
 	fmt.Println("commandem: `commandem sessions --graph <project>` shows each one's (cross-agent) conversation graph,")
 	fmt.Println("commandem: and `commandem remember <project> --import --execute` mines its lessons into memory.")
 	return 0
+}
+
+// importSearchedDirs names the history folders import reads, so an empty
+// result says where it looked.
+func importSearchedDirs() []string {
+	var dirs []string
+	grokDir := ""
+	if r := grok.Root(); r != "" {
+		grokDir = filepath.Join(r, "sessions")
+	}
+	for _, d := range []string{claude.DiscoveryRoot(), codex.DiscoveryRoot(), gemini.DiscoveryRoot(), grokDir} {
+		if d != "" {
+			dirs = append(dirs, d)
+		}
+	}
+	return dirs
 }
 
 // admitImportCandidates checks the current registry snapshot, not a transaction

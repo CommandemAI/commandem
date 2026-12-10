@@ -641,3 +641,10 @@ func rolloutCwd(path string) string {
 	}
 	return ""
 }
+
+// DiscoveryRoot is the folder DiscoverProjects reads, for messages that say
+// where an empty search looked. Empty when it cannot be resolved.
+func DiscoveryRoot() string {
+	r, _ := sessionsRoot()
+	return r
+}

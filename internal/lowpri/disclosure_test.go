@@ -84,3 +84,21 @@ func TestDemoteDisclosesUnknownPriorityAndError(t *testing.T) {
 		t.Fatalf("invented priority: %q", got)
 	}
 }
+
+func TestDemoteQuietSilentOnSuccessDisclosesRefusal(t *testing.T) {
+	t.Setenv("COMMANDEM_NO_DEMOTE", "")
+	current := func() (priorityState, error) { return priorityState{"nice", 20}, nil }
+	var once sync.Once
+	var out bytes.Buffer
+	sets := 0
+	demoteQuiet("scan", true, &once, &out, func() error { sets++; return nil }, current)
+	if sets != 1 || out.Len() != 0 {
+		t.Fatalf("quiet success must demote and print nothing: sets=%d out=%q", sets, out.String())
+	}
+	var once2 sync.Once
+	var out2 bytes.Buffer
+	demoteQuiet("scan", true, &once2, &out2, func() error { return syscall.Errno(13) }, current)
+	if !strings.Contains(out2.String(), "request refused") {
+		t.Fatalf("a refusal must still be disclosed: %q", out2.String())
+	}
+}
