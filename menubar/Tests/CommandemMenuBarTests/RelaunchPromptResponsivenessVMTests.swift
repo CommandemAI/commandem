@@ -99,7 +99,7 @@ final class RelaunchPromptResponsivenessVMTests: XCTestCase {
                           "vm-only: synthetic chat load runs only in the Tart guest, never on the host")
         _ = NSApplication.shared
         previousDefaults = TestPrefsOverride.active
-        TestPrefsOverride.active = UserDefaults(suiteName: suite)!
+        TestPrefsOverride.active = ScratchDefaults(suiteName: suite)!
         // Live sessions held by live chats, and observers that read the defaults on
         // every change, as the app's SwiftUI views do.
         chats = (0..<Self.sessions).map { _ in CommandemChat() }

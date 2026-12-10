@@ -45,7 +45,7 @@ final class PopOutController: ObservableObject {
     /// `show` is injectable: the app orders the window front and keys it (the
     /// owner just clicked); tests order it front without activating the app.
     init(defaults: UserDefaults = TestPrefsOverride.defaults,
-         show: @escaping (NSWindow) -> Void = { $0.makeKeyAndOrderFront(nil) }) {
+         show: @escaping (NSWindow) -> Void = { $0.requestFocus(.makeKeyAndOrderFront, because: "popout.show") }) {
         self.defaults = defaults
         self.show = show
     }
