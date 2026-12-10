@@ -142,9 +142,6 @@ func TestRoadmapWriteRoundTripRealManifest(t *testing.T) {
 	split := ManifestSchemaVersion(real) == 2
 	if split {
 		source, destination := splitRoadmapRoot(repo), splitRoadmapRoot(dir)
-		if _, err := os.Stat(source); err != nil {
-			t.Skip("split roadmap not shipped in the public tree")
-		}
 		if err := os.CopyFS(destination, os.DirFS(source)); err != nil {
 			t.Fatal(err)
 		}
