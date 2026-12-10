@@ -186,6 +186,46 @@ final class ChatTabBarOverflowTests: XCTestCase {
         XCTAssertEqual(addFrame.maxX, container.bounds.maxX, accuracy: 0.5)
     }
 
+    /// Owner 2026-12-09: the search chip sits at the strip's Left or Right end; default Right.
+    func testSearchChipSideFollowsTheSettingAndDefaultsToRight() throws {
+        let suiteName = "ChatTabBarOverflowTests.searchSide.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        XCTAssertEqual(ChatTabSearchSide.current(defaults: defaults), .right, "default is Right")
+        defaults.set("left", forKey: ChatTabSearchSide.key)
+        XCTAssertEqual(ChatTabSearchSide.current(defaults: defaults), .left)
+        defaults.set("bogus", forKey: ChatTabSearchSide.key)
+        XCTAssertEqual(ChatTabSearchSide.current(defaults: defaults), .right, "unknown reads as Right")
+
+        let container = ChatTabBarContainerView()
+        let window = mount(container, width: 520)
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        let crowded = ChatTabSearchSnapshotCatalog.items()
+        func applySide(_ side: ChatTabSearchSide) {
+            container.apply(items: crowded, selected: crowded[0].id, paneKey: "overflow-fixture", accent: .systemPurple,
+                            style: .glass, dark: true, canStartDrag: false,
+                            onSelect: { _ in }, onClose: { _ in }, onAdd: {}, closable: { _ in true },
+                            onMove: nil, onMoveToOtherPane: nil, moveAction: { _, _ in nil }, searchSide: side)
+            container.layoutSubtreeIfNeeded()
+        }
+        applySide(.right)
+        let right = container.overflowButtonFrameForTesting
+        let rightStrip = container.scrollViewFrameForTesting
+        XCTAssertEqual(rightStrip.minX, 0, accuracy: 0.5)
+        XCTAssertEqual(right.maxX, container.addButtonFrameForTesting.minX - 2, accuracy: 0.5, "Right: chip trails the strip")
+
+        applySide(.left)
+        let left = container.overflowButtonFrameForTesting
+        XCTAssertFalse(container.overflowButtonHiddenForTesting)
+        XCTAssertEqual(left.minX, 0, accuracy: 0.5, "Left: chip at the leading edge")
+        XCTAssertGreaterThanOrEqual(container.scrollViewFrameForTesting.minX - left.maxX, ChatTabBarContainerView.searchLeadGap - 0.5)
+        XCTAssertEqual(container.scrollViewFrameForTesting.maxX, container.addButtonFrameForTesting.minX - 2, accuracy: 0.5, "Left: the strip keeps the same 2pt gap before +")
+        XCTAssertEqual(container.addButtonFrameForTesting.maxX, container.bounds.maxX, accuracy: 0.5)
+
+        applySide(.right)
+        XCTAssertEqual(container.overflowButtonFrameForTesting, right, "switching back restores today's layout")
+    }
+
     func testTabSearchSlotStaysFixedWhenTabCountCrossesOverflow() {
         let container = ChatTabBarContainerView()
         let window = mount(container, width: 520)

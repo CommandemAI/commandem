@@ -55,6 +55,7 @@ struct ChatTabBarHost: View {
     @AppStorage(ThemePrefs.toolbarStyleKey) private var toolbarStyleRaw = ""
     // Leaf-only subscription; the root pane never observes this display setting.
     @AppStorage("commandem.chatTabIconsOnly") private var iconsOnly = false
+    @AppStorage(ChatTabSearchSide.key) private var searchSideRaw = ChatTabSearchSide.default.rawValue
     @AppStorage(TranscriptLookPrefs.colourKey) private var colourLevelRaw = ""
     @AppStorage(StatusPalette.styleKey) private var statusStyleRaw = ""
     @AppStorage(StatusPalette.cbSafeKey) private var legacyStatusCVD = false
@@ -81,6 +82,7 @@ struct ChatTabBarHost: View {
                                  accent: accent, themeGeneration: themeGen, style: ToolbarChromeStyle.current(prefRaw: toolbarStyleRaw),
                                  dark: ToolbarChromeAppearance.isDark(appearanceModeRaw: appearanceMode),
                                  colourLevel: ChatColourLevel(rawValue: colourLevelRaw) ?? .chatDefault, statusStyle: statusStyle, iconsOnly: iconsOnly,
+                                 searchSide: ChatTabSearchSide.resolve(searchSideRaw),
                                  onSelect: onSelect, onClose: onClose,
                                  onAdd: onAdd, closable: closable, onMove: onMove,
                                  onMoveToOtherPane: onMoveToOtherPane, moveAction: moveAction,
@@ -106,6 +108,7 @@ private struct ChatTabBarRepresentable: NSViewRepresentable {
     let colourLevel: ChatColourLevel
     let statusStyle: StatusPaletteStyle
     var iconsOnly: Bool = false
+    var searchSide: ChatTabSearchSide = .right
     let onSelect: (Int) -> Void
     let onClose: (Int) -> Void
     let onAdd: () -> Void
@@ -133,7 +136,7 @@ private struct ChatTabBarRepresentable: NSViewRepresentable {
                   dark: dark, canStartDrag: onMove != nil && !paneKey.isEmpty,
                   onSelect: onSelect, onClose: onClose, onAdd: onAdd, closable: closable,
                   onMove: onMove, onMoveToOtherPane: onMoveToOtherPane, moveAction: moveAction,
-                  hoverSnapshot: hoverSnapshot, hoverScope: hoverScope, iconsOnly: iconsOnly,
+                  hoverSnapshot: hoverSnapshot, hoverScope: hoverScope, iconsOnly: iconsOnly, searchSide: searchSide,
                   tabNameLookup: tabNameLookup, tabNameIdentity: tabNameIdentity,
                                  nameCopyFeedback: nameCopyFeedback, colourLevel: colourLevel, statusStyle: statusStyle, providerSeeds: providerSeeds)
     }
@@ -156,6 +159,18 @@ private struct ChatTabBarRepresentable: NSViewRepresentable {
         let width = proposal.width ?? (barFitting.width + ChatTabBarContainerView.addButtonReservedWidth)
         return CGSize(width: width, height: max(ChatTabBarContainerView.barHeight, barFitting.height))
     }
+}
+
+/// Which end of the chat tab strip the tab search chip sits at (owner 2026-12-09: a Left or Right
+/// setting, default Right). The raw value is the stored preference; unknown values read as Right.
+enum ChatTabSearchSide: String, CaseIterable, Identifiable {
+    case left, right
+    static let key = "commandem.chatTabSearchSide"
+    static let `default`: ChatTabSearchSide = .right
+    var id: String { rawValue }
+    var label: String { self == .left ? "Left" : "Right" }
+    static func resolve(_ raw: String?) -> ChatTabSearchSide { raw.flatMap(ChatTabSearchSide.init(rawValue:)) ?? .default }
+    static func current(defaults: UserDefaults = .standard) -> ChatTabSearchSide { resolve(defaults.string(forKey: key)) }
 }
 
 /// The "+"-always-visible, fit/compress/scroll container around the chip
@@ -222,6 +237,7 @@ final class ChatTabBarContainerView: NSView {
     /// butts against or overlaps the strip's border.
     static let searchLeadGap: CGFloat = 6
     private var chromeStyle: ToolbarChromeStyle = .glass
+    private var searchSide: ChatTabSearchSide = .right
 
     let bar = ChatTabBarView()
     private let scrollView = NSScrollView()
@@ -336,12 +352,13 @@ final class ChatTabBarContainerView: NSView {
                onMove: ((String, Int, Int?) -> Void)?, onMoveToOtherPane: ((Int) -> Void)?,
                moveAction: @escaping (Int, Int) -> (() -> Void)?,
                hoverSnapshot: ((Int) async -> ChatTabHoverSnapshot?)? = nil,
-               hoverScope: String = "", iconsOnly: Bool = false,
+               hoverScope: String = "", iconsOnly: Bool = false, searchSide: ChatTabSearchSide = .right,
                tabNameLookup: ((Int) async -> ChatTabNameLookup?)? = nil,
                tabNameIdentity: ((Int) -> [Data]?)? = nil,
                nameCopyFeedback: ((String) -> Void)? = nil,
                colourLevel: ChatColourLevel = .calm, statusStyle: StatusPaletteStyle = .standard,
                providerSeeds: ProviderSeedContext = .production) {
+        self.searchSide = searchSide
         let fadeGround = ChatTabEdgeFadeView.ground(theme: ThemeStore.current, dark: dark)
         fadeLeading.setGround(fadeGround)
         fadeTrailing.setGround(fadeGround)
@@ -385,13 +402,15 @@ final class ChatTabBarContainerView: NSView {
         let viewportWidth = searchVisible ? beforeAdd - searchWidth - Self.trailingGap - Self.searchLeadGap : beforeAdd
         overflowButton.isHidden = !searchVisible
         let chipH = min(ChatTabBarView.chipHeight, height)
+        let left = searchSide == .left
+        let slotX = left ? 0 : viewportWidth + Self.searchLeadGap
         searchSlot = searchVisible
-            ? NSRect(x: viewportWidth + Self.searchLeadGap, y: ((height - chipH) / 2).rounded(), width: searchWidth, height: chipH)
+            ? NSRect(x: slotX, y: ((height - chipH) / 2).rounded(), width: searchWidth, height: chipH)
             : .zero
         placeSearchChip()
         overflowButton.layer?.cornerRadius = ToolbarChromeChip.cornerRadius(style: chromeStyle, height: chipH)
         addButton.layer?.cornerRadius = ToolbarChromeChip.cornerRadius(style: chromeStyle, height: chipH)
-        scrollView.frame = NSRect(x: 0, y: 0, width: viewportWidth, height: height)
+        scrollView.frame = NSRect(x: searchVisible && left ? searchWidth + Self.searchLeadGap : 0, y: 0, width: viewportWidth, height: height)
 
         guard !chips.isEmpty else {
             overflowing = false
@@ -471,7 +490,7 @@ final class ChatTabBarContainerView: NSView {
         let font = overflowButton.font ?? .systemFont(ofSize: 11)
         let countWidth = title.isEmpty ? 0 : ceil((title as NSString).size(withAttributes: [.font: font]).width) + 4
         let width = min(searchSlot.width, Self.overflowButtonWidth + countWidth)
-        overflowButton.frame = NSRect(x: searchSlot.maxX - width, y: searchSlot.minY, width: width, height: searchSlot.height)
+        overflowButton.frame = NSRect(x: searchSide == .left ? searchSlot.minX : searchSlot.maxX - width, y: searchSlot.minY, width: width, height: searchSlot.height)
     }
 
     @objc private func scrollPositionChanged() { updateOverflowChrome() }
