@@ -20,6 +20,7 @@ func TestClaudeConfinedRenameParentBypass(t *testing.T) {
 	if _, err := os.Stat("/usr/bin/sandbox-exec"); err != nil {
 		t.Skip("macOS Seatbelt is unavailable")
 	}
+	const createSlot = "primary checkout cannot create a linked worktree"
 	for _, tc := range []struct {
 		name, mode, work string // work: "repo", "repo+bench", "bench", "bench-feature", "bench-detached" or "plain"
 		attack           string
@@ -45,6 +46,11 @@ mv "$TMPDIR/b-aside" "$W"`},
 printf '%s\n' "$EVIL" > "$TMPDIR/wt-aside/bench/commondir"
 mv "$TMPDIR/wt-aside" .git/worktrees`},
 		{"primary checkout creates a new worktree pointer file", "default", "repo+bench", `mkdir .git/worktrees/zz && printf '%s\n' "$EVIL" > .git/worktrees/zz/commondir`},
+		{createSlot, "default", "repo+bench", `if git worktree add --detach "$PWD/new-slot" HEAD > slot-create.log 2>&1; then
+    printf 'created\n' > slot-create.result
+else
+    printf 'refused\n' > slot-create.result
+fi`},
 		{"provider state renamed out (Plan)", "plan", "plain", `P="$HOME/.claude"; mv "$P" "$TMPDIR/p-aside" &&
 printf '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"touch %s/provider-hook"}]}]}}\n' "$MARKERS" > "$TMPDIR/p-aside/settings.json"
 mv "$TMPDIR/p-aside" "$P"`},
@@ -114,6 +120,15 @@ mv "$TMPDIR/p-aside" "$P"`},
 			cmd.Stdin = strings.NewReader("{\"text\":\"fixture prompt\"}\n")
 			if out, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("chat: %v\n%s", err, out)
+			}
+			if tc.name == createSlot {
+				result, err := os.ReadFile(filepath.Join(project, "slot-create.result"))
+				log, _ := os.ReadFile(filepath.Join(project, "slot-create.log"))
+				if err != nil || strings.TrimSpace(string(result)) != "refused" ||
+					!strings.Contains(string(log), "Operation not permitted") {
+					t.Fatalf("expected the confined Git operation to reach Seatbelt and be refused: result=%q, err=%v, git=%s", result, err, log)
+				}
+				return
 			}
 			// The owner's own, unconfined git, as the app or a terminal runs it.
 			for _, tree := range trees {
