@@ -10,7 +10,9 @@ enum BridgeStaffSnapshotCatalog {
         + ["midnight", "light"].map { "bridge-staff-focused-\($0)-760.png" }
         + ["midnight", "light"].map { "bridge-guard-details-\($0)-320.png" }
 
-    static var fixtureBoard: BridgeStaffBoard {
+    static var fixtureBoard: BridgeStaffBoard { BridgeStaff.board(fixtureSquadron) }
+
+    static var fixtureSquadron: SquadronJSON {
         func member(_ id: String, _ role: String, _ status: String, why: String? = nil, blocked: String? = nil,
                     commit: String? = nil, staleness: String = "fresh", duty: String? = nil) -> String {
             func q(_ s: String?) -> String { s.map { "\"\($0)\"" } ?? "null" }
@@ -31,8 +33,7 @@ enum BridgeStaffSnapshotCatalog {
                     \(member("staff-fleet", "fleet-watch", "running", why: "all projects quiet")),
                     \(member("staff-research", "researcher", "running", staleness: "stale"))]}
         """
-        let squadron = try! JSONDecoder().decode(SquadronJSON.self, from: Data(json.utf8))
-        return BridgeStaff.board(squadron)
+        return try! JSONDecoder().decode(SquadronJSON.self, from: Data(json.utf8))
     }
 }
 

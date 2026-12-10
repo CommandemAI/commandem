@@ -84,3 +84,86 @@ final class BridgeGuardNavigationTests: XCTestCase {
         XCTAssertTrue(PaletteTable.rows.contains { $0.command == "guard:prev" })
     }
 }
+
+/// The Admiral panel's Guard row: shows only with a standing squadron, chips in
+/// Bridge roster order (coordinator first), "+N" for what does not fit.
+final class AdmiralGuardRowTests: XCTestCase {
+    private func squadron(standing: Bool, open: Bool = true) throws -> SquadronJSON {
+        let ms = [("rev", "reviewer"), ("b1", "builder"), ("coord", "coordinator")].map { id, role in
+            "{\"id\":\"\(id)\",\"role\":\"\(role)\",\"agent\":\"claude\",\"status\":\"running\",\"staleness\":\"fresh\",\"chat_address\":\"claude@\(id)\",\"left_at\":null,\"dismissed\":false}"
+        }.joined(separator: ",")
+        let json = "{\"id\":\"sq-g\",\"title\":\"guard\",\"project\":\"Commandem\",\"open\":\(open),\"standing\":\(standing),\"coordinator\":\"coord\",\"members\":[\(ms)]}"
+        return try JSONDecoder().decode(SquadronJSON.self, from: Data(json.utf8))
+    }
+
+    func testRowAppearsOnlyWithAStandingSquadron() throws {
+        XCTAssertTrue(AdmiralGuardRowModel.isVisible([try squadron(standing: true)]))
+        XCTAssertFalse(AdmiralGuardRowModel.isVisible([try squadron(standing: false)]), "an ordinary squadron is not the Guard")
+        XCTAssertFalse(AdmiralGuardRowModel.isVisible([try squadron(standing: true, open: false)]))
+        XCTAssertFalse(AdmiralGuardRowModel.isVisible([]))
+        XCTAssertFalse(AdmiralGuardRowModel.isVisible(nil))
+    }
+
+    func testChipsAreInRosterOrderCoordinatorFirst() throws {
+        let items = AdmiralGuardRowModel.items([try squadron(standing: true)])
+        XCTAssertEqual(items.map(\.member.id), ["coord", "b1", "rev"])
+        XCTAssertTrue(items[0].member.isCoordinator)
+        XCTAssertEqual(items.map(\.boardID), ["sq-g", "sq-g", "sq-g"])
+    }
+
+    func testClickRouteKnowsTheStandingMembers() throws {
+        let ctx = AdmiralGuardRowModel.context([try squadron(standing: true)])
+        guard case .focusGuardMember(let project, let member) = BridgeActionMap.effect(
+            verb: .focusGuardMember, id: GuardNavigation.target(squadron: "sq-g", member: "b1"), context: ctx) else {
+            return XCTFail("expected focusGuardMember")
+        }
+        XCTAssertEqual(project, "Commandem")
+        XCTAssertEqual(member.id, "b1")
+    }
+
+    func testOverflowLabel() {
+        XCTAssertNil(AdmiralGuardRowModel.overflowLabel(total: 3, shown: 3))
+        XCTAssertEqual(AdmiralGuardRowModel.overflowLabel(total: 5, shown: 2), "+3")
+    }
+}
+
+/// Hide and show of the Admiral panel (owner report 2026-12-10: the hide button did nothing).
+/// The state contract and the wiring from the header button to it.
+@MainActor
+final class AdmiralPanelHideTests: XCTestCase {
+    private func panel(bound: Bool) -> AdmiralPanelState {
+        let p = AdmiralPanelState(defaults: ScratchDefaults(suiteName: "admiral-hide-" + UUID().uuidString)!)
+        if bound { p.bind(windowID: UUID().uuidString) }
+        return p
+    }
+
+    func testHideHidesAndShowRestoresBoundAndUnbound() {
+        for bound in [true, false] {
+            let p = panel(bound: bound)
+            p.open()
+            XCTAssertTrue(p.isOpen)
+            p.close()
+            XCTAssertFalse(p.isOpen, "hide must hide (bound=\(bound))")
+            p.open()
+            XCTAssertTrue(p.isOpen, "show must restore (bound=\(bound))")
+        }
+    }
+
+    func testHideRemembersClosedAcrossARebindWithAStoredFalse() {
+        let defaults = ScratchDefaults(suiteName: "admiral-hide-" + UUID().uuidString)!
+        let id = UUID().uuidString
+        let a = AdmiralPanelState(defaults: defaults)
+        a.bind(windowID: id); a.open(); a.close()
+        let b = AdmiralPanelState(defaults: defaults)
+        b.bind(windowID: id)
+        XCTAssertFalse(b.isOpen, "a stored false (not nil) must read as closed")
+    }
+
+    func testHeaderHideButtonIsWiredToTheSurfaceCloseAndPanelClose() throws {
+        let src = try String(contentsOfFile: #filePath.replacingOccurrences(
+            of: "Tests/CommandemMenuBarTests/BridgeGuardNavigationTests.swift",
+            with: "Sources/CommandemMenuBar/AdmiralPanel.swift"))
+        XCTAssertTrue(src.contains("Button(action: close) { Image(systemName: side.hideSystemImage) }"))
+        XCTAssertTrue(src.contains("close: { panel.close() }"), "the docked surface's close must hide the panel")
+    }
+}

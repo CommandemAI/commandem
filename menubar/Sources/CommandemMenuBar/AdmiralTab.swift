@@ -161,6 +161,8 @@ struct AdmiralTabHeader: View {
     var startShowingProblems = false
     /// Snapshot seam: squadrons to list instead of the store's.
     var squadrons: [SquadronJSON]? = nil
+    /// The app model, for the Guard row's click route; nil (snapshots) makes clicks inert.
+    var model: CommandemModel? = nil
 
     var body: some View {
         VStack(spacing: 0) {
@@ -181,6 +183,7 @@ struct AdmiralTabHeader: View {
                                        commandemPath: commandemPath, deliver: deliver,
                                        startShowingProblems: startShowingProblems,
                                        guardDuty: BridgeStaff.dutyLine(squadrons ?? SquadronStore.shared.openSquadrons))
+                    AdmiralGuardRowHost(squadrons: squadrons ?? SquadronStore.shared.openSquadrons, model: model)
                 }
                 .background(Color.accentColor.opacity(0.08))
             } else {
