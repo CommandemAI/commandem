@@ -236,3 +236,21 @@ func TestFlakyLedgerQuarantineExpires(t *testing.T) {
 		t.Fatalf("an entry without an expiry must be refused (exit 2), got %d:\n%s", code, out)
 	}
 }
+
+// The nightly checkout lives under the home directory, not TMPDIR: the Tart
+// guest (scripts/swift-test-batch-guest.sh) refuses a host checkout path
+// outside /Users/*/*/*, so a TMPDIR checkout made the Swift phase a harness
+// failure (2026-12-10 HEAD suite, decee01c9: "invalid host checkout path").
+func TestNightlyChecksOutUnderTheHomeCache(t *testing.T) {
+	home, work, _, _, env := nightlyFixture(t, "test:\n\t@echo ok\nswift-test-batch-vm:\n\t@pwd -P > \"$$HOME/swift-cwd\"\n")
+	runNightly(t, work, env)
+	got, err := os.ReadFile(filepath.Join(home, "swift-cwd"))
+	if err != nil {
+		t.Fatalf("the Swift step never ran: %v", err)
+	}
+	root, _ := filepath.EvalSymlinks(filepath.Join(home, "Library", "Caches", "commandem", "nightly"))
+	cwd := strings.TrimSpace(string(got))
+	if root == "" || !strings.HasPrefix(cwd, root+string(filepath.Separator)) {
+		t.Fatalf("nightly checkout %q is not under the home cache %q", cwd, filepath.Join(home, "Library", "Caches", "commandem", "nightly"))
+	}
+}
