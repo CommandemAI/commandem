@@ -167,7 +167,16 @@ func squadronMemberTranscript(sq *squadron.Squadron, m squadron.Member) []claude
 		}
 		path, ok := claude.SessionPath(filepath.Clean(dir), m.SessionID)
 		if !ok {
-			continue
+			// Claude names the session folder after its resolved cwd, but a
+			// member joined by a symlinked path (macOS /var, /tmp) keeps that
+			// path as recorded.
+			real, err := filepath.EvalSymlinks(dir)
+			if err != nil || real == filepath.Clean(dir) {
+				continue
+			}
+			if path, ok = claude.SessionPath(real, m.SessionID); !ok {
+				continue
+			}
 		}
 		snap, err := claudetranscript.Read(path)
 		if err != nil {
