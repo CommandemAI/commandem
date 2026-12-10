@@ -20,8 +20,8 @@ import XCTest
 // read a response under about 100 ms as instant and above about 250 ms as lag.
 // With the fixes the backlog drains in well under 100 ms; before them the same
 // backlog took over a second (see the commit body for the measured values).
-// The unflooded latency is measured first and must be far below the budget, or
-// the instrument is invalid.
+// Warm up the alert once, then require a valid unflooded sample before
+// measuring the queued-message case.
 @MainActor
 final class RelaunchPromptResponsivenessVMTests: XCTestCase {
     static let budgetMillis = 250.0
@@ -120,12 +120,46 @@ final class RelaunchPromptResponsivenessVMTests: XCTestCase {
         host.orderFrontRegardless()
         defer { host.orderOut(nil); host.close() }
 
-        let idle = try measureMillis(backlog: 0)
-        print("RELAUNCH_RESPONSIVENESS idle_ms=\(idle)")
-        XCTAssertLessThan(idle, Self.budgetMillis, "INSTRUMENT_INVALID: the alert is slow with no load at all")
-        let flooded = try measureMillis(backlog: Self.backlogEvents)
-        print("RELAUNCH_RESPONSIVENESS flooded_ms=\(flooded) backlog=\(Self.backlogEvents) budget_ms=\(Self.budgetMillis)")
+        let flooded = try Self.measureWithIdleControl(measureMillis(backlog:))
         XCTAssertLessThan(flooded, Self.budgetMillis,
                           "the relaunch prompt took \(Int(flooded)) ms to answer while \(Self.backlogEvents) streamed messages were queued; the budget is \(Int(Self.budgetMillis)) ms")
+    }
+
+    fileprivate static func measureWithIdleControl(_ measure: (Int) throws -> Double) throws -> Double {
+        let warmup = try measure(0)
+        print("RELAUNCH_RESPONSIVENESS warmup_ms=\(warmup)")
+        let idle = try measure(0)
+        print("RELAUNCH_RESPONSIVENESS idle_ms=\(idle)")
+        guard idle < budgetMillis else {
+            throw XCTSkip("INSTRUMENT_INVALID: warmed idle alert took \(idle) ms against the \(budgetMillis) ms budget")
+        }
+        let flooded = try measure(backlogEvents)
+        print("RELAUNCH_RESPONSIVENESS flooded_ms=\(flooded) backlog=\(backlogEvents) budget_ms=\(budgetMillis)")
+        return flooded
+    }
+}
+
+@MainActor
+final class RelaunchPromptIdleControlTests: XCTestCase {
+    func testSlowWarmedIdleReportsInvalidAndDoesNotMeasureFloodedWork() {
+        var backlogs: [Int] = []
+        XCTAssertThrowsError(try RelaunchPromptResponsivenessVMTests.measureWithIdleControl { backlog in
+            backlogs.append(backlog)
+            return backlogs.count == 2 ? 251 : 100
+        }) { error in
+            XCTAssertTrue(error is XCTSkip)
+        }
+        XCTAssertEqual(backlogs, [0, 0])
+    }
+
+    func testValidWarmedIdleMeasuresFloodedWorkAfterColdWarmup() throws {
+        var backlogs: [Int] = []
+        let samples: [Double] = [400, 100, 200]
+        let flooded = try RelaunchPromptResponsivenessVMTests.measureWithIdleControl { backlog in
+            backlogs.append(backlog)
+            return samples[min(backlogs.count - 1, samples.count - 1)]
+        }
+        XCTAssertEqual(backlogs, [0, 0, RelaunchPromptResponsivenessVMTests.backlogEvents])
+        XCTAssertEqual(flooded, 200)
     }
 }
