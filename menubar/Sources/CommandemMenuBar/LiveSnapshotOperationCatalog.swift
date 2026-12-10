@@ -52,7 +52,11 @@ enum LiveSnapshotOperationAX {
         if let ax = node as? any NSAccessibilityProtocol { return ax.accessibilityPerformPress() }
         return (node as AnyObject).accessibilityPerformPress?() ?? false
     }
-    static func nodes(_ root: NSView, hitTesting: Bool = true) throws -> [NSObject] {
+    /// `budget` bounds the whole query in wall-clock seconds. The live harness
+    /// keeps the 2 s default; an in-process test under machine load passes a
+    /// longer one, because the hit-test grid alone can outlast 2 s there and
+    /// every retry then fails the same way (operation-observer-time-or-host).
+    static func nodes(_ root: NSView, hitTesting: Bool = true, budget: TimeInterval = 2) throws -> [NSObject] {
         guard let owner = root.window, owner.isVisible,
               root.bounds.width.isFinite, root.bounds.height.isFinite,
               root.bounds.width > 0, root.bounds.height > 0,
@@ -62,7 +66,7 @@ enum LiveSnapshotOperationAX {
         let columns = Int(ceil(root.bounds.width / 12)), rows = Int(ceil(root.bounds.height / 10))
         guard columns > 0, rows > 0, columns <= 512, rows <= 512,
               columns * rows <= 32768 else { throw Failure.unavailable("operation-query-bound") }
-        let deadline = ProcessInfo.processInfo.systemUptime + 2
+        let deadline = ProcessInfo.processInfo.systemUptime + budget
         var pending: [NSObject] = [root], result: [NSObject] = []
         var seen = Set<ObjectIdentifier>(), edges = 0
         func check() throws {

@@ -64,8 +64,15 @@ final class OperationPlanBaselineTests: XCTestCase {
         guard node.responds(to: selector) else { return "" }
         return node.perform(selector)?.takeUnretainedValue() as? String ?? ""
     }
+    /// Load flake (RC dry run 2026-12-06, row 25): under load this threw
+    /// operation-observer-time-or-host because the hit-test grid over the
+    /// 1480 by 800 host (about 9900 points) outlasted the walk's 2 s budget.
+    /// The same mechanism was convicted in PlanNarrowLayoutTests. Hit testing
+    /// stays on (the footer controls are looked up through it); the budget is
+    /// the codebase's load allowance, and a healthy run still returns at once.
+    static let observerBudget: TimeInterval = 15
     private func nodes(_ root: NSView) throws -> [NSObject] {
-        try LiveSnapshotOperationAX.nodes(root)
+        try LiveSnapshotOperationAX.nodes(root, budget: Self.observerBudget)
     }
     private func identified(_ id: String, fixture: Fixture) throws -> NSObject? {
         let matches = try nodes(fixture.host).filter { string($0, "accessibilityIdentifier") == id }
