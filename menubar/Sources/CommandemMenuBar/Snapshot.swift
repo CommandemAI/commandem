@@ -6304,6 +6304,22 @@ enum Snapshot {
             return MissionDetailSheet(mission: p, index: 2, campaigns: [], onWorkOnIt: {}, onClose: {})
         }
 
+        // The Mission WINDOW (owner idea 2026-12-10): the same dossier at window
+        // size, with the task a chat link named highlighted.
+        trace("21h2-mission-window")
+        shot("21h2-mission-window", into: dir, size: CGSize(width: 620, height: 640)) {
+            let p = RoadmapMission(title: "Mission links open a Mission window",
+                                 status: "now",
+                                 note: "Trigger: owner idea 2026-12-10. A Mission link in a popped-out chat opened nothing visible.",
+                                 campaign: nil,
+                                 tasks: [RoadmapTask(title: "Route Mission and task links", done: true),
+                                         RoadmapTask(title: "Reuse the open window", done: false),
+                                         RoadmapTask(title: "Snapshot in the VM", done: false)])
+            return MissionDetailSheet(mission: p, index: 0, campaigns: [], onWorkOnIt: {}, onClose: {},
+                                      highlightTask: 1, fixedSize: false)
+                .frame(width: 620, height: 640)
+        }
+
         // The OPEN-mission overflow banner (mission 170). missionRowCap bounds the
         // painted rows in the default view, but "show all" used to render only
         // under the editDone toggle -- so a roadmap with more than 30 open

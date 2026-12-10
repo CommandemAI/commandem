@@ -2644,6 +2644,10 @@ extension ChatPaneView {
             // selection (it already does for the pulse stats), so this only
             // names the target.
             openRoadmapRef: { ref in
+                // A Mission or task link opens that Mission in its own window,
+                // so it works from a popped-out window too. Campaigns keep the
+                // Roadmap tab.
+                if MissionWindowRouting.open(ref: ref, project: project, model: model) { return }
                 if let openRoadmapRef {
                     openRoadmapRef(ref)
                     return

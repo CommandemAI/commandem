@@ -39,6 +39,10 @@ struct MissionDetailSheet: View {
     // tells it a mutation happened so it can invalidate/reload when the
     // sheet closes, without the sheet needing the caller's full state.
     var onTasksChanged: () -> Void = {}
+    /// 0-based task a chat link named: highlighted and scrolled into view.
+    var highlightTask: Int? = nil
+    /// The sheet is a fixed size; the Mission window lets the window decide.
+    var fixedSize: Bool = true
 
     private var missionWithDesign: RoadmapMission {
         var p = mission
@@ -133,10 +137,11 @@ struct MissionDetailSheet: View {
             Divider()
 
             DecoratedDocView(
-                text: RoadmapView.missionDetailDoc(missionWithDesign, index: index, campaigns: campaigns),
+                text: RoadmapView.missionDetailDoc(missionWithDesign, index: index, campaigns: campaigns,
+                                                   highlightTask: highlightTask),
                 onLink: handleLink)
         }
-        .frame(width: 620, height: 560)
+        .frame(width: fixedSize ? 620 : nil, height: fixedSize ? 560 : nil)
         .task(id: index) {
             // Reset first: a sheet re-pointed at a mission WITHOUT a design must
             // not keep the previous mission's body (the guard below returns early).

@@ -1425,6 +1425,10 @@ struct CommandemApp: App {
         // commandem://roadmap/<project>/<m-id|n> -- durable Mission deep link,
         // retaining the positional alias for older links.
         if url.scheme == "commandem", url.host == "roadmap" {
+            if let request = MissionWindowRequest.from(url: url) {
+                MissionWindowController.shared.open(request, model: model)
+                return
+            }
             let parts = Array(url.pathComponents.dropFirst()) // drop the leading "/"
             guard let project = parts.first, !project.isEmpty else { return }
             let vs = ChatRegistry.shared.viewState(for: project)

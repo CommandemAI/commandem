@@ -74,6 +74,8 @@ enum DocDecor {
     /// landed on (DecoratedDocInlineView's contextMenuAttr/contextMenuItems).
     /// One shared key is safe across document TYPES because each document
     /// instance (editorDoc vs campaignsDoc) only ever holds one kind of item.
+    /// Marks a run the viewer scrolls into view once (the Mission window's task).
+    static let revealAttr = NSAttributedString.Key("commandemReveal")
     static let itemIndexAttr = NSAttributedString.Key("commandemItemIndex")
 
     /// Tag `text` as a pill and return it -- the builders' convenience.
@@ -425,6 +427,12 @@ struct DecoratedDocView: NSViewRepresentable {
         guard context.coordinator.key != key else { return }
         context.coordinator.key = key
         tv.textStorage?.setAttributedString(text)
+        // A builder can mark one run to bring into view (DocDecor.revealAttr).
+        var reveal: NSRange?
+        text.enumerateAttribute(DocDecor.revealAttr, in: NSRange(location: 0, length: text.length)) { v, r, stop in
+            if v != nil { reveal = r; stop.pointee = true }
+        }
+        if let reveal { DispatchQueue.main.async { tv.scrollRangeToVisible(reveal) } }
     }
 }
 

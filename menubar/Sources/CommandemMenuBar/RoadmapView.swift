@@ -637,7 +637,8 @@ extension RoadmapView {
     /// A document, not composed rows, for the same reason as everything else on
     /// this surface: a mission can carry dozens of tasks and comments.
     static func missionDetailDoc(_ p: RoadmapMission, index: Int,
-                               campaigns: [RoadmapCampaign]) -> NSAttributedString {
+                               campaigns: [RoadmapCampaign],
+                               highlightTask: Int? = nil) -> NSAttributedString {
         let out = NSMutableAttributedString()
         let small = NSFont.systemFont(ofSize: 10)
         let body = NSFont.systemFont(ofSize: 12)
@@ -705,8 +706,15 @@ extension RoadmapView {
                 // its task rows at all, unlike the glance/editor docs' tasks,
                 // which already use this exact glanceLink("task", idx, ti)
                 // scheme; MissionDetailSheet's onLink parses it).
-                out.append(line("\(glyph)  " + t.title, body, color, indent: 8,
+                let taskLine = NSMutableAttributedString(attributedString: line("\(glyph)  " + t.title, body, color, indent: 8,
                                 link: RoadmapView.glanceLink("task", index, ti)))
+                if ti == highlightTask {
+                    // The task a chat link named: tinted, and the document scrolls to it.
+                    let all = NSRange(location: 0, length: taskLine.length)
+                    taskLine.addAttribute(.backgroundColor, value: NSColor.systemYellow.withAlphaComponent(0.22), range: all)
+                    taskLine.addAttribute(DocDecor.revealAttr, value: true, range: all)
+                }
+                out.append(taskLine)
                 out.append(NSAttributedString(string: "\n"))
                 // How "done" is known: grade label plus a receipt or commit, in
                 // the same document (no extra rows, no reads).
@@ -4981,7 +4989,10 @@ struct RoadmapView: View {
 
     private func missionPrompt(_ idx: Int) -> String {
         guard idx < missions.count else { return "" }
-        let p = missions[idx]
+        return Self.missionPrompt(project: project, mission: missions[idx], index: idx)
+    }
+
+    static func missionPrompt(project: String, mission p: RoadmapMission, index idx: Int) -> String {
         // Embed the canonical ref (durable "Project@m-xxxxxxxx" when the
         // manifest has stamped one, else the legacy ordinal fallback) in the
         // SAME "roadmap mission <ref>:" shape CommandemWeek.workDraft already
