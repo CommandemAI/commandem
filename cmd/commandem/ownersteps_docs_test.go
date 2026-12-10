@@ -19,6 +19,8 @@ func TestDocumentedOwnerStepExamplesPassGuard(t *testing.T) {
 		files = append(files, m...)
 	}
 	optional := regexp.MustCompile(`(?i)optional\s+(<code>)?` + "`?" + `--task-note`)
+	// Generated flag tables describe individual options, not runnable commands.
+	flagRows := regexp.MustCompile("(?m)^\\| `--[a-z0-9-]+` \\| [^\\n]*$")
 	checked := 0
 	for _, f := range files {
 		b, err := os.ReadFile(f)
@@ -28,6 +30,9 @@ func TestDocumentedOwnerStepExamplesPassGuard(t *testing.T) {
 		s := string(b)
 		if optional.MatchString(s) {
 			t.Errorf("%s calls --task-note optional; the guard requires a note on an owner step", f)
+		}
+		if filepath.Base(f) == "cli-reference.md" {
+			s = flagRows.ReplaceAllString(s, "")
 		}
 		for i := 0; ; {
 			j := strings.Index(s[i:], "--task-state ask")
