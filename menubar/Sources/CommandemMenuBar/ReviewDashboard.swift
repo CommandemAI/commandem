@@ -65,8 +65,32 @@ struct ReviewDerived: Equatable {
     var filteredEmptyLine: String? = nil
 }
 
+/// What the Review pane shows when its list is empty, and why. Decided in
+/// Go-free pure Swift so a test can see it fail (never computed in body).
+struct ReviewEmptyState: Equatable {
+    enum Kind: Equatable { case nothingToReview, filterHidesAll }
+    var kind: Kind
+    var line: String
+    var icon: String
+    var actionLabel: String
+}
+
 enum ReviewDashboard {
     static let cardCap = 6
+
+    /// nil when the pane has items. A tile filter that hides everything says so
+    /// and offers to clear it; otherwise the pane says why it is empty and
+    /// offers the Run Reports pane, where finished work is recorded.
+    static func emptyState(itemCount: Int, filter: ReviewFilter?) -> ReviewEmptyState? {
+        guard itemCount == 0 else { return nil }
+        if filter != nil {
+            return ReviewEmptyState(kind: .filterHidesAll, line: "Nothing matches this filter.",
+                                    icon: "line.3.horizontal.decrease.circle", actionLabel: "Clear filter")
+        }
+        return ReviewEmptyState(kind: .nothingToReview,
+                                line: "Nothing to review. Finished agent work lands here with its checks.",
+                                icon: "checkmark.seal", actionLabel: "Open Run Reports")
+    }
     static let verifiedHelp = "Verified means the check failed on the unchanged base and passed on the work. "
         + "Operation results are not attached to receipts yet, so this can undercount."
 
