@@ -47,6 +47,8 @@ struct DeferredMenu: NSViewRepresentable {
         var isDestructive = false
         // Optional second line under the title (agent pickers). Additive.
         var subtitle: String? = nil
+        // Optional NSMenuItem identifier so a live control can find sibling rows. Additive.
+        var identifier: String? = nil
         // Preserve the original initializer's closure vocabulary. A custom
         // NSView factory must never compete with ordinary trailing actions.
         init(title: String, checked: Bool = false, isSeparator: Bool = false,
@@ -365,6 +367,7 @@ struct DeferredMenu: NSViewRepresentable {
                 }
                 let mi = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
                 mi.state = item.checked ? .on : .off
+                if let identifier = item.identifier { mi.identifier = NSUserInterfaceItemIdentifier(identifier) }
                 if let symbolName = item.symbolName {
                     mi.image = NSImage(systemSymbolName: symbolName,
                                         accessibilityDescription: item.symbolAccessibilityLabel)

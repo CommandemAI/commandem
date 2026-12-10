@@ -173,6 +173,20 @@ final class ComposerEffortSliderView: NSView {
         committedValue = value
         guard value != currentValue else { return }
         onCommit(value)
+        syncRadioRows(to: readCurrentValue?() ?? value)
+    }
+
+    static let rowIdentifierPrefix = "composer.effort.row."
+
+    /// The radio rows under the slider were ticked when the menu was built, and
+    /// the menu stays open across a commit. Re-tick them once, on commit only.
+    private func syncRadioRows(to current: String) {
+        guard let siblings = enclosingMenuItem?.menu?.items else { return }
+        let shown = current.isEmpty ? "default" : current
+        for item in siblings {
+            guard let id = item.identifier?.rawValue, id.hasPrefix(Self.rowIdentifierPrefix) else { continue }
+            item.state = id == Self.rowIdentifierPrefix + shown ? .on : .off
+        }
     }
 }
 

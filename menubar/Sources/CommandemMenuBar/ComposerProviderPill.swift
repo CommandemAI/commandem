@@ -359,8 +359,10 @@ struct ComposerProviderPill: View {
                 rows.append(.separator)
                 let current = effort.wrappedValue
                 for value in ComposerEffortSliderView.admittedLevels(agent: agent, levels: admitted) {
-                    rows.append(.init(title: ComposerEffortSliderView.label(value, agent: agent),
-                                      checked: value == (current.isEmpty ? "default" : current)) { commit(value) })
+                    var row = DeferredMenu.Item(title: ComposerEffortSliderView.label(value, agent: agent),
+                                                checked: value == (current.isEmpty ? "default" : current)) { commit(value) }
+                    row.identifier = ComposerEffortSliderView.rowIdentifierPrefix + value
+                    rows.append(row)
                 }
                 let shown = current.isEmpty ? "default" : current
                 items.append(.init(title: "Effort: " + (shown == "default" ? "Default" : ComposerEffortSliderView.label(shown, agent: agent)),
