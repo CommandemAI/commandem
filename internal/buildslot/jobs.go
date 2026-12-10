@@ -305,6 +305,36 @@ func goneReason(j Job, now time.Time) string {
 	return strings.Join(parts, "; ")
 }
 
+// ReadActiveJobs observes queue and runner identities without rewriting job
+// records. It includes live runners that temporarily hold no build slot.
+func ReadActiveJobs(now time.Time, alive JobAlive) []Job {
+	if alive == nil {
+		alive = ProcessAlive
+	}
+	rows, err := os.ReadDir(JobsDir())
+	if err != nil {
+		return nil
+	}
+	var jobs []Job
+	for _, row := range rows {
+		if !strings.HasSuffix(row.Name(), ".json") {
+			continue
+		}
+		j, err := ReadJob(strings.TrimSuffix(row.Name(), ".json"))
+		if err != nil || (j.State != JobQueued && j.State != JobRunning) {
+			continue
+		}
+		if jobStarting(j, now) || (j.PID > 0 && j.PIDStart != "" && alive(j.PID, j.PIDStart)) {
+			jobs = append(jobs, j)
+		}
+	}
+	return jobs
+}
+
+func jobStarting(j Job, now time.Time) bool {
+	return j.State == JobQueued && j.PID <= 0 && j.Detached && now.Sub(j.QueuedAt) < jobStartGrace
+}
+
 // ObserveJobs lists job records newest first. A queued or running record whose
 // process is gone is rewritten as gone with its reason; finished records older
 // than a day are pruned. alive nil means the real check.
@@ -328,7 +358,7 @@ func ObserveJobs(now time.Time, alive JobAlive) []Job {
 		}
 		// A detached job handed to launchd has no pid until it starts and
 		// writes its own record; give it a minute before calling it gone.
-		starting := j.State == JobQueued && j.PID <= 0 && j.Detached && now.Sub(j.QueuedAt) < jobStartGrace
+		starting := jobStarting(j, now)
 		if (j.State == JobQueued || j.State == JobRunning) && !starting && !alive(j.PID, j.PIDStart) {
 			j.State = JobGone
 			j.EndedAt = now

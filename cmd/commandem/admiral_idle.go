@@ -7,6 +7,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/admiral"
 	"github.com/CommandemAI/commandem/internal/announce"
+	"github.com/CommandemAI/commandem/internal/buildslot"
 	"github.com/CommandemAI/commandem/internal/chatlanes"
 	"github.com/CommandemAI/commandem/internal/lanepark"
 	"github.com/CommandemAI/commandem/internal/registry"
@@ -40,8 +41,12 @@ func admiralIdleLanes(
 			return nil, err
 		}
 		tagged := make([]workbenchlane.Tagged, 0, len(configs))
+		workbenches := make(map[string]string)
 		for _, c := range configs {
 			tagged = append(tagged, workbenchlane.Tagged{Name: c.Name, Tags: c.Tags})
+			if workbenchlane.IsLaneProject(c.Tags, c.WorkingDir) {
+				workbenches[c.Name] = c.WorkingDir
+			}
 		}
 		nameFor := func(l chatlanes.Entry) string {
 			if l.PreferenceKey == nil {
@@ -49,7 +54,11 @@ func admiralIdleLanes(
 			}
 			return announce.NameForPreferenceKey(*l.PreferenceKey)
 		}
-		out := admiral.IdleLanes(entries, openBoards, slotSessions(), admiralProcessMatches, nameFor,
+		active := admiral.IdleSlotJobOwners(buildslot.ReadActiveJobs(time.Now(), nil), entries, openBoards, workbenches, admiralProcessMatches)
+		for session := range slotSessions() {
+			active[session] = true
+		}
+		out := admiral.IdleLanes(entries, openBoards, active, admiralProcessMatches, nameFor,
 			func(p string) string { return workbenchlane.NormalizeProject(p, tagged) })
 		parks, perr := lanepark.Read(lanepark.Path())
 		if perr != nil && !errors.Is(perr, lanepark.ErrCorrupt) {
