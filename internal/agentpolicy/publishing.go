@@ -460,6 +460,22 @@ func hasFlag(args []string, names ...string) bool {
 	return false
 }
 
+// singleFlagValue is flagValue, but "" when the flag appears more than once in
+// either spelling: the CLI may take the last or both, so the first value is
+// not known to be the target. Fails closed for SiteDeployOnly.
+func singleFlagValue(args []string, name string) string {
+	n := 0
+	for _, a := range args {
+		if a == name || strings.HasPrefix(a, name+"=") {
+			n++
+		}
+	}
+	if n != 1 {
+		return ""
+	}
+	return flagValue(args, name)
+}
+
 func flagValue(args []string, name string) string {
 	for i, a := range args {
 		if a == name && i+1 < len(args) {
@@ -949,7 +965,7 @@ func (p *publisher) deploy(prog string, pos, args []string) {
 		case (first == "deploy" || first == "publish") && !p.skipDryRun(args):
 			p.add(PublishPublicSite, "wrangler "+first, "deploys a Worker")
 		case first == "pages" && len(pos) > 1 && (pos[1] == "deploy" || pos[1] == "publish"):
-			p.addProject(PublishPublicSite, "wrangler pages "+pos[1], "deploys a Pages site", flagValue(args, "--project-name"))
+			p.addProject(PublishPublicSite, "wrangler pages "+pos[1], "deploys a Pages site", singleFlagValue(args, "--project-name"))
 		case first == "versions" && len(pos) > 1 && pos[1] == "deploy":
 			p.add(PublishPublicSite, "wrangler versions deploy", "deploys a Worker version")
 		}
