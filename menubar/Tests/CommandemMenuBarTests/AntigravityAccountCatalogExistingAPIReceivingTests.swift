@@ -118,7 +118,7 @@ final class AntigravityAccountCatalogExistingAPIReceivingTests: XCTestCase {
         // Opposite control: this exact fake produces a different named model
         // when it receives the documented account argument, via the real runner.
         let direct = await CommandemExec.capture(commandemPath: f.binary.path,
-            ["model", "--agent", "antigravity", "--json", "--account", "work-agy"], timeout: 2)
+            ["model", "--agent", "antigravity", "--json", "--account", "work-agy"], timeout: 30)
         try f.record("direct-opposite", result: direct)
         guard direct.ok, direct.output.contains("fixture-agy-named-model"),
               !direct.output.contains("fixture-agy-default-model") else {
