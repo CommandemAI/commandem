@@ -2,10 +2,14 @@ package usagefleet
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/CommandemAI/commandem/internal/agentaccount"
 )
 
 func grokHome(t *testing.T, signedIn bool) string {
@@ -82,5 +86,36 @@ func TestGrokUsageReadsAValueForASignedInProfile(t *testing.T) {
 		if row := GrokRow(u, "x"); row.UsedPct == nil || row.Evidence != EvidenceReported {
 			t.Fatalf("row %+v", row)
 		}
+	}
+}
+
+// The live /usage read runs on an explicit (probing) read, and never on a
+// cached-only read or when COMMANDEM_GROK_PANEL_PROBE=0.
+func TestGrokPanelProbeGate(t *testing.T) {
+	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
+	t.Setenv("COMMANDEM_GROK_BIN", "/bin/true")
+	home := grokHome(t, true)
+	calls := 0
+	old := grokPanelProbe
+	grokPanelProbe = func(context.Context, string) (GrokPanelReading, error) {
+		calls++
+		return GrokPanelReading{}, errors.New("stub")
+	}
+	t.Cleanup(func() { grokPanelProbe = old })
+	profile := agentaccount.Profile{Name: "default", Home: home}
+	now := time.Now()
+	readGrokPlanUsage(context.Background(), profile, now, true)
+	if calls != 0 {
+		t.Fatalf("cached-only read started the probe (%d)", calls)
+	}
+	t.Setenv(GrokPanelProbeEnv, "0")
+	readGrokPlanUsage(context.Background(), profile, now, false)
+	if calls != 0 {
+		t.Fatalf("env off still started the probe (%d)", calls)
+	}
+	t.Setenv(GrokPanelProbeEnv, "")
+	readGrokPlanUsage(context.Background(), profile, now, false)
+	if calls != 1 {
+		t.Fatalf("explicit read did not start the probe (%d)", calls)
 	}
 }
