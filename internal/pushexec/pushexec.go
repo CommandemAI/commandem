@@ -84,8 +84,9 @@ var (
 	idRe     = regexp.MustCompile(`^[a-f0-9]{16}$`)
 )
 
-// Requester is who asked. Agent and Lane are claims read from the caller;
-// Authenticated is true only when the process ancestry matched the chat ledger.
+// Requester is who asked. Agent and Lane are signed into the request; the
+// executor sets Authenticated only after it verified the request MAC against
+// the draining chat's own key (a value in a request file is never trusted).
 type Requester struct {
 	Agent         string `json:"agent,omitempty"`
 	Lane          string `json:"lane,omitempty"`
@@ -110,6 +111,7 @@ type Plan struct {
 	Identity  string   `json:"remote_identity"`
 	Pin       string   `json:"pin"` // "match" or "new"
 	CommonDir string   `json:"-"`
+	URL       string   `json:"-"` // the single push URL, the hook's second argument
 	Argv      []string `json:"argv"`
 }
 
@@ -210,7 +212,7 @@ func runGit(ctx context.Context, home, dir string, args ...string) (string, erro
 	if err != nil {
 		return "", err
 	}
-	cmd := exec.CommandContext(ctx, gp, append([]string{"-C", dir}, args...)...)
+	cmd := exec.CommandContext(ctx, gp, append([]string{"-C", dir, "-c", "core.fsmonitor=false"}, args...)...)
 	cmd.Env = env(home)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
@@ -247,9 +249,10 @@ func CheckRemoteName(r string) *Refusal {
 }
 
 // Identity normalizes a push URL to the repository it names, or refuses a URL
-// form that could run code or leave the git protocols. Hosts that contain
-// "github" (the owner's deploy-key aliases such as github-<name>-deploy)
-// normalize to github.com so an alias and the real host name one repository.
+// form that could run code or leave the git protocols. GitHub's own hosts and
+// the owner's deploy-key aliases (github-<name>-deploy) normalize to github.com so an alias and the real host name one repository.
+// The match is exact (githubHosts and the anchored githubAlias shape), never a
+// substring: evilgithub.example is its own host.
 func Identity(url string) (string, *Refusal) {
 	u := strings.TrimSpace(url)
 	switch {
@@ -292,11 +295,18 @@ func Identity(url string) (string, *Refusal) {
 	if host == "" || path == "" || strings.Contains(path, "..") {
 		return "", refuse("bad_url", "the remote's push URL has no host or repository path")
 	}
-	if strings.Contains(host, "github") {
+	if githubHosts[host] || githubAlias.MatchString(host) {
 		host = "github.com"
 	}
 	return host + "/" + path, nil
 }
+
+// githubHosts are GitHub's own ssh and web hosts. githubAlias is the owner's
+// deploy-key alias shape (an ssh Host entry, never a DNS name: no dots).
+var (
+	githubHosts = map[string]bool{"github.com": true, "ssh.github.com": true, "www.github.com": true}
+	githubAlias = regexp.MustCompile(`^github-[a-z0-9][a-z0-9-]*-deploy$`)
+)
 
 func canonLocal(p string) string {
 	p = strings.TrimSuffix(filepath.Clean(p), ".git")
@@ -379,13 +389,122 @@ func Validate(ctx context.Context, home, dir, remote, branch string) (*Plan, *Re
 	if err != nil {
 		return nil, refuse("no_git", "%v", err)
 	}
+	if rf := checkWorktreeConfig(ctx, home, dir); rf != nil {
+		return nil, rf
+	}
+	// The pushed object is the sha recorded NOW, not the branch name: a branch
+	// that moves after the check cannot change what is sent. The pre-push hook
+	// ran before this argv (stageHook), so the push itself must not run it
+	// again: core.hooksPath=/dev/null for this one invocation only.
 	return &Plan{
-		Dir: dir, Remote: remote, Branch: branch, SHA: sha, Identity: ident, Pin: pin, CommonDir: common,
+		Dir: dir, Remote: remote, Branch: branch, SHA: sha, Identity: ident, Pin: pin, CommonDir: common, URL: list[0],
 		Argv: []string{gp, "-C", dir,
 			"-c", "protocol.ext.allow=never", "-c", "protocol.fd.allow=never",
+			"-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
 			"push", "--porcelain", "--no-follow-tags", "--no-recurse-submodules",
-			remote, "refs/heads/" + branch + ":refs/heads/" + branch},
+			remote, sha + ":refs/heads/" + branch},
 	}, nil
+}
+
+// worktreeConfigPrefixes are the config sections that can run code, redirect
+// hooks or ssh, or rewrite a remote URL.
+var worktreeConfigPrefixes = []string{"core.", "url.", "credential.", "remote.", "include", "gpg.", "protocol.", "http.", "ssh.", "pager.", "alias."}
+
+// checkWorktreeConfig refuses a repository whose config.worktree (a file a
+// sandboxed chat in that worktree may be able to write) sets a key that would
+// change what the executor's own git runs or where it connects. The executor
+// also passes -c overrides for the keys it can pin (hooksPath, fsmonitor,
+// ext/fd protocols); this covers core.sshCommand, url.*.insteadOf and friends,
+// which it cannot pin without knowing the owner's values.
+func checkWorktreeConfig(ctx context.Context, home, dir string) *Refusal {
+	out, err := runGit(ctx, home, dir, "config", "--list", "--show-origin", "--null")
+	if err != nil {
+		return refuse("not_a_repo", "cannot read the repository's config: %v", err)
+	}
+	toks := strings.Split(out, "\x00")
+	for i := 0; i+1 < len(toks); i += 2 {
+		origin, entry := toks[i], toks[i+1]
+		if filepath.Base(strings.TrimPrefix(origin, "file:")) != "config.worktree" {
+			continue
+		}
+		key, _, _ := strings.Cut(entry, "\n")
+		lk := strings.ToLower(key)
+		for _, pre := range worktreeConfigPrefixes {
+			if strings.HasPrefix(lk, pre) {
+				return refuse("worktree_config", "%s sets %s; config.worktree can be written by a sandboxed chat, so pushing through commandem is refused until the key is removed or moved to the repository's own config", origin, key)
+			}
+		}
+	}
+	return nil
+}
+
+// Wrapper runs name under a chat's sandbox floor (see agents.ChatHookSandbox).
+type Wrapper func(name string, args []string) (string, []string, error)
+
+// ExecOpts says how Execute runs the pre-push hook and who is asking.
+type ExecOpts struct {
+	// Wrap runs the hook under the requesting chat's own sandbox floor.
+	Wrap Wrapper
+	// NoSandbox runs the hook as the caller. Only a caller that is itself
+	// unconfined (the owner's own process, or a lifted chat) may set it.
+	NoSandbox bool
+	// Unattended is the VERIFIED requester's own posture (not an env var in a
+	// request): an unattended run or plugin chat may not push unless the owner's
+	// policy allows it.
+	Unattended bool
+}
+
+const zeroSHA = "0000000000000000000000000000000000000000"
+
+// stageHook runs the repository's pre-push hook the way git would (same
+// arguments and stdin) but under the requesting chat's sandbox floor, with
+// loopback-only network and without ssh. Returns "" when the hook passed or
+// does not exist; otherwise the reason it failed. The caller then pushes with
+// the hook disabled, so the hook runs exactly once and never outside the floor.
+func stageHook(ctx context.Context, home string, plan *Plan, x ExecOpts) (string, string) {
+	hp, err := runGit(ctx, home, plan.Dir, "rev-parse", "--path-format=absolute", "--git-path", "hooks/pre-push")
+	if err != nil || hp == "" {
+		return "", ""
+	}
+	fi, err := os.Stat(hp)
+	if err != nil || fi.IsDir() || fi.Mode()&0o111 == 0 {
+		return "", "" // git skips a missing or non-executable hook
+	}
+	name, args := hp, []string{plan.Remote, plan.URL}
+	if !x.NoSandbox {
+		if x.Wrap == nil {
+			return "", "no_sandbox: the chat's sandbox profile is not available, so the pre-push hook cannot run under it; refusing to run it unconfined"
+		}
+		if name, args, err = x.Wrap(name, args); err != nil {
+			return "", "no_sandbox: cannot confine the pre-push hook: " + err.Error()
+		}
+	}
+	remoteSHA := strings.Repeat("0", len(plan.SHA))
+	if rs, err := runGit(ctx, home, plan.Dir, "rev-parse", "--verify", "--quiet", "refs/remotes/"+plan.Remote+"/"+plan.Branch+"^{commit}"); err == nil && rs != "" {
+		remoteSHA = rs
+	}
+	hctx, cancel := context.WithTimeout(ctx, PushTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(hctx, name, args...)
+	cmd.Dir = plan.Dir
+	// No ssh agent and no proxy for the hook: only the final push gets them.
+	for _, e := range env(home) {
+		if !strings.HasPrefix(e, "SSH_AUTH_SOCK=") {
+			cmd.Env = append(cmd.Env, e)
+		}
+	}
+	cmd.Stdin = strings.NewReader("refs/heads/" + plan.Branch + " " + plan.SHA + " refs/heads/" + plan.Branch + " " + remoteSHA + "\n")
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	runErr := cmd.Run()
+	tail := out.String()
+	if len(tail) > outputTail {
+		tail = "..." + tail[len(tail)-outputTail:]
+	}
+	if runErr != nil {
+		return strings.TrimSpace(tail), "pre-push hook failed under the chat sandbox: " + runErr.Error()
+	}
+	return strings.TrimSpace(tail), ""
 }
 
 // ---- pins ----
@@ -481,7 +600,7 @@ func FindReceipt(id string) (Receipt, bool) {
 
 // Execute validates req from scratch against dir and runs the push. It always
 // writes a receipt and returns it. executor names the launcher for the row.
-func Execute(ctx context.Context, home, dir string, req Request, executor string) Receipt {
+func Execute(ctx context.Context, home, dir string, req Request, executor string, x ExecOpts) Receipt {
 	rc := Receipt{ID: req.ID, Project: req.Project, Remote: req.Remote, Branch: req.Branch, Executor: executor, Requester: req.Requester, ExitCode: 1}
 	finish := func() Receipt {
 		if err := WriteReceipt(rc); err != nil {
@@ -489,8 +608,13 @@ func Execute(ctx context.Context, home, dir string, req Request, executor string
 		}
 		return rc
 	}
-	if pol, err := LoadPolicy(); err != nil || pol.Disabled {
+	pol, perr := LoadPolicy()
+	if perr != nil || pol.Disabled {
 		rc.Outcome, rc.Reason = OutcomeRefused, "policy_disabled: pushing through commandem is disabled"
+		return finish()
+	}
+	if x.Unattended && !pol.AllowUnattended {
+		rc.Outcome, rc.Reason = OutcomeRefused, "unattended: the requesting chat is an unattended run or plugin; push is the owner's own lanes' action"
 		return finish()
 	}
 	plan, rf := Validate(ctx, home, dir, req.Remote, req.Branch)
@@ -499,6 +623,15 @@ func Execute(ctx context.Context, home, dir string, req Request, executor string
 		return finish()
 	}
 	rc.Branch, rc.SHA, rc.Identity, rc.Pin, rc.Argv = plan.Branch, plan.SHA, plan.Identity, plan.Pin, plan.Argv
+	hookOut, hookFail := stageHook(ctx, home, plan, x)
+	if hookFail != "" {
+		rc.Output = hookOut
+		rc.Outcome, rc.Reason = OutcomeFailed, hookFail
+		if strings.HasPrefix(hookFail, "no_sandbox") {
+			rc.Outcome = OutcomeRefused
+		}
+		return finish()
+	}
 	pctx, cancel := context.WithTimeout(ctx, PushTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(pctx, plan.Argv[0], plan.Argv[1:]...)
@@ -546,6 +679,11 @@ type queued struct {
 	Branch        string    `json:"branch"`
 	Requester     Requester `json:"requester"`
 	Created       string    `json:"created"`
+	// KeyID names the chat whose secret signed the request; MAC is that
+	// signature. A request without them is refused, one for another chat is
+	// left alone.
+	KeyID string `json:"key_id,omitempty"`
+	MAC   string `json:"mac,omitempty"`
 }
 
 // QueueDir is the request directory. It sits in the build-slot store, which
@@ -569,16 +707,19 @@ func CanWriteSupport() bool {
 	return true
 }
 
-// Enqueue writes an inert request file.
-func Enqueue(req Request) error {
+// Enqueue writes a signed, inert request file.
+func Enqueue(req Request, a Auth) error {
 	if !ValidID(req.ID) {
 		return errors.New("bad request id")
 	}
 	if err := os.MkdirAll(QueueDir(), 0o700); err != nil {
 		return err
 	}
-	b, err := json.Marshal(queued{SchemaVersion: SchemaVersion, ID: req.ID, Project: req.Project, Remote: req.Remote, Branch: req.Branch,
-		Requester: req.Requester, Created: time.Now().UTC().Format(time.RFC3339)})
+	req.Requester.Authenticated = false // never a claim
+	q := queued{SchemaVersion: SchemaVersion, ID: req.ID, Project: req.Project, Remote: req.Remote, Branch: req.Branch,
+		Requester: req.Requester, Created: time.Now().UTC().Format(time.RFC3339), KeyID: a.KeyID}
+	q.MAC = a.mac(q)
+	b, err := json.Marshal(q)
 	if err != nil {
 		return err
 	}
@@ -594,49 +735,86 @@ func Pending(id string) bool {
 // Withdraw removes an unclaimed request.
 func Withdraw(id string) { _ = os.Remove(filepath.Join(QueueDir(), id+".json")) }
 
-// Drain claims and executes every queued request for project, in order.
-// resolve maps a registered project name to its working directory. A request
-// is claimed by removing its file first, so two drainers never run it twice.
-func Drain(ctx context.Context, home, project string, resolve func(name string) (string, bool), executor string) []Receipt {
-	entries, err := os.ReadDir(QueueDir())
+// Chat is the verified identity a draining proxy acts for: its project, its
+// own key, its own posture and its own sandbox floor.
+type Chat struct {
+	Project string
+	Auth    Auth
+	// Unattended is this chat's own posture, known to its proxy; the executor
+	// enforces the unattended/plugin refusal on it, not on env vars.
+	Unattended bool
+	Wrap       Wrapper
+	// NoSandbox is set only by a caller that is itself unconfined or already
+	// confined (a lifted chat, `push --drain` run by hand).
+	NoSandbox bool
+}
+
+// Drain claims and executes the queued requests that carry this chat's key id
+// and a valid MAC, in order. resolve maps a registered project name to its
+// working directory. Requests for another chat are left alone; a request with
+// no key id, or a bad MAC, is refused with a receipt and removed. A request is
+// claimed by removing its file first, so two drainers never run it twice.
+func Drain(ctx context.Context, home string, chat Chat, resolve func(name string) (string, bool), executor string) []Receipt {
+	qd := QueueDir()
+	if fi, err := os.Lstat(qd); err != nil || !fi.IsDir() {
+		return nil
+	}
+	entries, err := os.ReadDir(qd)
 	if err != nil {
 		return nil
 	}
 	var out []Receipt
+	refuseQ := func(id, project, reason string, rq Requester) {
+		rc := Receipt{ID: id, Project: project, Outcome: OutcomeRefused, Reason: reason, Executor: executor, Requester: rq, ExitCode: 1}
+		_ = WriteReceipt(rc)
+		out = append(out, rc)
+	}
 	for _, e := range entries {
 		name := e.Name()
 		id := strings.TrimSuffix(name, ".json")
 		if !strings.HasSuffix(name, ".json") || !ValidID(id) {
 			continue
 		}
-		path := filepath.Join(QueueDir(), name)
-		info, err := os.Lstat(path)
-		if err != nil || !info.Mode().IsRegular() || info.Size() > maxReqBytes {
+		path := filepath.Join(qd, name)
+		b, err := readRegular(path, maxReqBytes, false)
+		var q queued
+		if err != nil || json.Unmarshal(b, &q) != nil || q.ID != id {
 			continue
 		}
-		b, err := os.ReadFile(path)
-		var q queued
-		if err != nil || json.Unmarshal(b, &q) != nil || q.ID != id || q.Project != project {
+		switch {
+		case q.KeyID == "":
+			// Nobody signed it. Only the project's own drainer consumes it.
+			if q.Project != chat.Project || os.Remove(path) != nil {
+				continue
+			}
+			refuseQ(id, q.Project, "unauthenticated: the request carries no chat key", Requester{})
 			continue
+		case q.KeyID != chat.Auth.KeyID:
+			continue // another lane's request
 		}
 		if os.Remove(path) != nil {
 			continue // another drainer claimed it
 		}
+		if !chat.Auth.verify(q) {
+			refuseQ(id, q.Project, "unauthenticated: the request signature does not match this chat's key", Requester{})
+			continue
+		}
+		q.Requester.Authenticated = true
+		if q.Project != chat.Project {
+			refuseQ(id, q.Project, "wrong_project: the request names another project than this chat's", q.Requester)
+			continue
+		}
 		req := Request{ID: id, Project: q.Project, Remote: q.Remote, Branch: q.Branch, Requester: q.Requester}
 		if t, err := time.Parse(time.RFC3339, q.Created); err != nil || time.Since(t) > RequestTTL {
-			rc := Receipt{ID: id, Project: q.Project, Outcome: OutcomeRefused, Reason: "expired: the request was older than " + RequestTTL.String(), Executor: executor, Requester: q.Requester, ExitCode: 1}
-			_ = WriteReceipt(rc)
-			out = append(out, rc)
+			refuseQ(id, q.Project, "expired: the request was older than "+RequestTTL.String(), q.Requester)
 			continue
 		}
 		dir, ok := resolve(q.Project)
 		if !ok {
-			rc := Receipt{ID: id, Project: q.Project, Outcome: OutcomeRefused, Reason: "unknown_project: not a registered project", Executor: executor, Requester: q.Requester, ExitCode: 1}
-			_ = WriteReceipt(rc)
-			out = append(out, rc)
+			refuseQ(id, q.Project, "unknown_project: not a registered project", q.Requester)
 			continue
 		}
-		out = append(out, Execute(ctx, home, dir, req, executor))
+		out = append(out, Execute(ctx, home, dir, req, executor, ExecOpts{Wrap: chat.Wrap, NoSandbox: chat.NoSandbox, Unattended: chat.Unattended}))
 	}
 	return out
 }

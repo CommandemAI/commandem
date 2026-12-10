@@ -28,7 +28,8 @@ func newPushFixture(t *testing.T, hookExit int) *pushFixture {
 	f := &pushFixture{c: c, name: "pushfix"}
 	f.repo = c.gitRepo(f.name)
 	f.bare = filepath.Join(c.home, "remotes", "origin.git")
-	f.hookLog = filepath.Join(c.home, "hook.log")
+	// In the work tree: a hook that runs under the chat sandbox may write there.
+	f.hookLog = filepath.Join(f.repo, "hook.log")
 	f.git(t, "", "init", "-q", "--bare", f.bare)
 	f.git(t, f.repo, "remote", "add", "origin", f.bare)
 	f.branch = strings.TrimSpace(f.git(t, f.repo, "symbolic-ref", "--short", "HEAD"))
@@ -235,38 +236,19 @@ func TestPushNeverSkipsAFailingPrePushHook(t *testing.T) {
 	}
 }
 
-// A confined caller files a request and a drainer (the chat proxy in
-// production, `push --drain` here) pushes it.
+// A confined caller files a signed request and a drainer (the chat proxy in
+// production, `push --drain` here, serving as the chat that owns the key)
+// pushes it.
 func TestPushConfinedCallerQueuesAndTheDrainerPushes(t *testing.T) {
+	needSandbox(t)
 	t.Parallel()
 	f := newPushFixture(t, 0)
-	type res struct {
-		out, stderr string
-		code        int
+	auth := newPushAuth(t, filepath.Join(f.c.home, "scratch"), "1111111111111111")
+	out, stderr, code := f.queuedPush(t, auth)
+	if code != 0 {
+		t.Fatalf("queued push: exit=%d stderr=%q out=%q", code, stderr, out)
 	}
-	done := make(chan res, 1)
-	go func() {
-		o, e, c := f.run([]string{"COMMANDEM_PUSH_FORCE_QUEUE=1"}, "push", f.name, "--json")
-		done <- res{o, e, c}
-	}()
-	var r res
-loop:
-	for i := 0; i < 600; i++ {
-		select {
-		case r = <-done:
-			break loop
-		default:
-		}
-		if out, _, code := f.run(nil, "push", f.name, "--drain"); code == 0 && !strings.Contains(out, "drained 0") {
-			r = <-done
-			break loop
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	if r.code != 0 {
-		t.Fatalf("queued push: exit=%d stderr=%q out=%q", r.code, r.stderr, r.out)
-	}
-	p := parsePush(t, r.out)
+	p := parsePush(t, out)
 	if p.Push.Outcome != "pushed" || p.Push.Executor != "chat-proxy" {
 		t.Fatalf("outcome: %+v", p.Push)
 	}
@@ -275,41 +257,31 @@ loop:
 	}
 }
 
-// The drainer trusts nothing in a request file: a forged one asking for a
-// force refspec, a flag, an unknown project or a stale push is refused.
+// The drainer trusts nothing in a request file: even a request signed with the
+// chat's own key, asking for a force refspec, a flag, a stale push or carrying
+// a mismatched id, is refused.
 func TestPushDrainerRefusesForgedRequests(t *testing.T) {
+	needSandbox(t)
 	t.Parallel()
 	f := newPushFixture(t, 0)
-	dir := filepath.Join(supportPath(f.c.home), "slots", "push-requests")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	now := time.Now().UTC().Format(time.RFC3339)
-	old := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
-	forged := map[string]string{
-		"aaaaaaaaaaaaaaa1": `{"id":"aaaaaaaaaaaaaaa1","project":"pushfix","remote":"origin","branch":"+` + f.branch + `","created":"` + now + `"}`,
-		"aaaaaaaaaaaaaaa2": `{"id":"aaaaaaaaaaaaaaa2","project":"pushfix","remote":"--force","branch":"` + f.branch + `","created":"` + now + `"}`,
-		"aaaaaaaaaaaaaaa3": `{"id":"aaaaaaaaaaaaaaa3","project":"pushfix","remote":"origin","branch":"` + f.branch + `","created":"` + old + `"}`,
-		"aaaaaaaaaaaaaaa4": `{"id":"aaaaaaaaaaaaaaa9","project":"pushfix","remote":"origin","branch":"` + f.branch + `","created":"` + now + `"}`,
-	}
-	for id, body := range forged {
-		if err := os.WriteFile(filepath.Join(dir, id+".json"), []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if out, stderr, code := f.run(nil, "push", f.name, "--drain"); code != 0 {
+	auth := newPushAuth(t, filepath.Join(f.c.home, "scratch"), "2222222222222222")
+	f.putRequest(t, "aaaaaaaaaaaaaaa1", auth.request("aaaaaaaaaaaaaaa1", "pushfix", "origin", "+"+f.branch, 0))
+	f.putRequest(t, "aaaaaaaaaaaaaaa2", auth.request("aaaaaaaaaaaaaaa2", "pushfix", "--force", f.branch, 0))
+	f.putRequest(t, "aaaaaaaaaaaaaaa3", auth.request("aaaaaaaaaaaaaaa3", "pushfix", "origin", f.branch, time.Hour))
+	f.putRequest(t, "aaaaaaaaaaaaaaa4", auth.request("aaaaaaaaaaaaaaa9", "pushfix", "origin", f.branch, 0))
+	if out, stderr, code := f.run(drainEnv(auth), "push", f.name, "--drain"); code != 0 {
 		t.Fatalf("drain exit=%d out=%q stderr=%q", code, out, stderr)
 	}
 	if f.remoteHas(t, f.bare, f.branch) || f.hookRan() {
 		t.Fatal("a forged request pushed")
 	}
-	rc, _ := os.ReadFile(supportPath(f.c.home, "push-receipts.jsonl"))
+	rc := f.receipts()
 	for _, want := range []string{"force_refspec", "bad_remote", "expired"} {
-		if !strings.Contains(string(rc), want) {
+		if !strings.Contains(rc, want) {
 			t.Errorf("receipts lack %q: %s", want, rc)
 		}
 	}
-	if strings.Contains(string(rc), `"outcome":"pushed"`) {
+	if strings.Contains(rc, `"outcome":"pushed"`) {
 		t.Fatal("a receipt says pushed")
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/buildslot"
 	"github.com/CommandemAI/commandem/internal/gitbin"
 	"github.com/CommandemAI/commandem/internal/laneid"
@@ -93,9 +94,17 @@ func cmdPush(cmd *cobra.Command, args []string) int {
 
 	req := pushexec.Request{ID: buildslot.NewJobID(), Project: proj.Name, Remote: plan.Remote, Branch: plan.Branch, Requester: pushRequester()}
 	if os.Getenv(pushForceQueueEnv) != "1" && pushexec.CanWriteSupport() {
-		return pushReport(jsonOut, pushexec.Execute(ctx, home, proj.WorkingDir, req, "in-process"))
+		// This process can write the support folder, so it is not inside a chat
+		// sandbox: it is the owner's own shell (or a lifted chat). The hook runs
+		// as the caller; the executor still enforces the unattended refusal.
+		return pushReport(jsonOut, pushexec.Execute(ctx, home, proj.WorkingDir, req, "in-process",
+			pushexec.ExecOpts{NoSandbox: true, Unattended: pushexec.Unattended()}))
 	}
-	rc, msg := pushQueueAndWait(req)
+	auth, aerr := pushexec.LoadAuth(pushexec.AuthPath())
+	if aerr != nil {
+		return pushFail(jsonOut, "not_executed", "this process is confined and has no push key from its chat ("+aerr.Error()+"); only a chat that the Commandem proxy serves can push. Push from your own terminal instead.")
+	}
+	rc, msg := pushQueueAndWait(req, auth)
 	if msg != "" {
 		return pushFail(jsonOut, "not_executed", msg)
 	}
@@ -107,7 +116,22 @@ func pushDrainVerb(args []string, jsonOut bool) int {
 	if code != 0 {
 		return code
 	}
-	rcs := pushDrain(context.Background(), proj.Name)
+	auth, err := pushexec.LoadAuth(pushexec.AuthPath())
+	if err != nil {
+		return pushFail(jsonOut, "not_executed", "no push key to serve: "+err.Error())
+	}
+	// The hand drain serves as the chat that owns the key, under that project's
+	// own chat sandbox floor (the same builder the chat uses).
+	sctx, cleanup, perr := agents.PrepareClaudeChatSandbox(context.Background(), agents.ChatOpts{WorkingDir: proj.WorkingDir, Mode: "default"})
+	if perr != nil {
+		return pushFail(jsonOut, "not_executed", "cannot prepare the chat sandbox for the hook: "+perr.Error())
+	}
+	defer cleanup()
+	hs, ok := agents.ChatHookSandboxFrom(sctx)
+	if !ok {
+		return pushFail(jsonOut, "not_executed", "no chat sandbox for the hook")
+	}
+	rcs := pushDrain(sctx, pushexec.Chat{Project: proj.Name, Auth: auth, Unattended: pushexec.Unattended(), Wrap: hs.Wrap, NoSandbox: hs.Lifted})
 	if jsonOut {
 		return emitJSON(map[string]any{"push": map[string]any{"drained": rcs}})
 	}
@@ -266,14 +290,14 @@ func pushResolveByName(name string) (string, bool) {
 
 // pushDrain runs the queued requests for one project. It is the owner side of
 // a chat's push: the chat proxy calls it, and `push --drain` does for a hand.
-func pushDrain(ctx context.Context, name string) []pushexec.Receipt {
-	return pushexec.Drain(ctx, pushOwnerHome(), name, pushResolveByName, "chat-proxy")
+func pushDrain(ctx context.Context, chat pushexec.Chat) []pushexec.Receipt {
+	return pushexec.Drain(ctx, pushOwnerHome(), chat, pushResolveByName, "chat-proxy")
 }
 
 // pushServe runs inside the chat proxy process, which is the parent of the
 // sandboxed agent and not confined by its profile. Quiet by design: the proxy's
 // stdout is the chat protocol.
-func pushServe(ctx context.Context, name string) {
+func pushServe(ctx context.Context, chat pushexec.Chat) {
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	for {
@@ -282,7 +306,7 @@ func pushServe(ctx context.Context, name string) {
 			return
 		case <-t.C:
 			if entries, err := os.ReadDir(pushexec.QueueDir()); err == nil && len(entries) > 0 {
-				pushDrain(ctx, name)
+				pushDrain(ctx, chat)
 			}
 		}
 	}
@@ -290,8 +314,8 @@ func pushServe(ctx context.Context, name string) {
 
 // pushQueueAndWait is the confined caller's path: file a request, wait for the
 // unconfined proxy to claim it, then for the receipt.
-func pushQueueAndWait(req pushexec.Request) (pushexec.Receipt, string) {
-	if err := pushexec.Enqueue(req); err != nil {
+func pushQueueAndWait(req pushexec.Request, auth pushexec.Auth) (pushexec.Receipt, string) {
+	if err := pushexec.Enqueue(req, auth); err != nil {
 		return pushexec.Receipt{}, "cannot file the push request: " + err.Error()
 	}
 	fmt.Fprintf(os.Stderr, "commandem: push %s: filed; this process is confined, so the chat's own process pushes it outside the sandbox.\n", req.ID)
@@ -309,4 +333,23 @@ func pushQueueAndWait(req pushexec.Request) (pushexec.Receipt, string) {
 		}
 	}
 	return pushexec.Receipt{}, "the push has not reported yet; check `commandem push --receipt " + req.ID + "`"
+}
+
+// startPushServe starts the per-chat push drainer for a Claude chat that has a
+// sandbox profile in ctx. It writes the chat's private key into the chat's
+// scratch directory (mode 0600) and serves only requests signed with it. A
+// chat without a sandbox profile (another agent, an unprepared launch) gets no
+// key, so `commandem push` from it says so instead of queuing into the void.
+func startPushServe(ctx context.Context, project string, unattended bool) func() {
+	hs, ok := agents.ChatHookSandboxFrom(ctx)
+	if !ok || hs.Scratch == "" {
+		return nil
+	}
+	auth, _, err := pushexec.NewAuth(hs.Scratch)
+	if err != nil {
+		return nil
+	}
+	sctx, cancel := context.WithCancel(ctx)
+	go pushServe(sctx, pushexec.Chat{Project: project, Auth: auth, Unattended: unattended || pushexec.Unattended(), Wrap: hs.Wrap})
+	return cancel
 }

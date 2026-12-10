@@ -155,9 +155,6 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(),
 		syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	// The chat proxy is not inside the agent's sandbox, so it is the one that
-	// can push for the lane (`commandem push` files a request this serves).
-	go pushServe(ctx, cfg.Name)
 
 	// --agent routes a NON-claude agent (codex/gemini) through the
 	// resume-per-turn proxy (agents.ChatViaAgent), which emits the same
@@ -580,6 +577,13 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			return fmt.Errorf("chat: Claude write confinement: %w", err)
 		}
 		defer cleanup()
+		// The chat proxy is not inside the agent's sandbox, so it is the one
+		// that can push for the lane: `commandem push` files a request signed
+		// with this chat's own key (in its private scratch) and the proxy runs
+		// the pre-push hook under THIS chat's sandbox floor, then pushes.
+		if stopPush := startPushServe(providerCtx, cfg.Name, opts.Unattended); stopPush != nil {
+			defer stopPush()
+		}
 		return agents.Chat(providerCtx, opts, input, output)
 	})
 	if err != nil && ctx.Err() == nil {
