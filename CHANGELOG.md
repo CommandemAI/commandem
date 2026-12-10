@@ -188,6 +188,90 @@ beta, so expect rough edges; the limits are listed at the end.
 - First run names the next step in the first window, and says when git is
   missing.
 
+### Since the last tester build (December 8 to 10)
+
+**Chat**
+- Chat tabs show friendly labels instead of raw addresses, and the tab search
+  chip can sit on the left or right of the strip.
+- When Claude retries after an API error, the chat shows the retry inline until
+  it recovers. Each turn also shows what Claude blocked, and any MCP server
+  that failed to start.
+- Mission links in a chat open in a Mission window.
+- The composer has an Ultracode keyword chip and a Review action in its menu.
+- Approval cards fit narrow split panes. The pane header has a maximize button.
+- A Claude chat can be given extra read-only folders, and the chat says so.
+
+**Relaunch and resume**
+- After a relaunch, interrupted Claude chats continue from their exact
+  session, once per quit, and every chat that was skipped says why.
+- The saved account is resolved before a chat pane starts, so a resumed chat
+  uses the account you chose for that tab.
+
+**Admiral's Guard**
+- A standing squadron of members on duty has a roster card on the Bridge and a
+  duty line in the strip. You can move between its members from the card, and
+  the compact card fits at narrow widths.
+
+**Bridge and Mission windows**
+- The Admiral and the Bridge can pop out into their own windows.
+- A Mission shows an evidence row, and Review has a clear empty state.
+- The Mission status badge no longer runs into its number.
+
+**Approvals and safety**
+- Gemini in Default and Auto Edit modes judges protected names the way Full
+  does, and your saved grants outrank the Gemini guarded deny list.
+- Read-only command checks refuse process substitution and output flags.
+- Chat agents can push through one validated `commandem push` verb. Push keys
+  are hidden from sibling chats and every push is receipted.
+
+**Settings and labels**
+- Settings shows the Max effort label correctly. Gemini modes read Default,
+  Auto Edit and YOLO. Guardrails are called Guardrails.
+- The Grok row in Usage reads your weekly plan usage.
+
+**Multi-agent**
+- Grok is no longer labeled a preview agent.
+- Squadron stop notes reach the right lane, and an in-process sub-agent no
+  longer holds a squadron open or triggers false "never beat" alerts.
+- Notes you send report whether they were queued, delivered or acted on, and
+  name the colliding tabs when a name is ambiguous.
+
+**Platforms**
+- The web, iOS and Android clients carry the same vocabulary as the Mac app.
+
+### Known issues in this tester build
+
+Fuller list: `docs/known-limitations.md` (also published on the site).
+
+- **First-run card focus ring.** With Full Keyboard Access on, a stray empty
+  focus ring may appear on the first-run card. A fix is in progress.
+- **Relaunch resumes once.** A relaunch resumes interrupted chats once per
+  relaunch. If your account changed since you quit, you get a notice instead
+  of a resume. Use the Continue chip on a tab that was left unfinished.
+- **Long sessions.** A chat can stall after many chats are open (fix in
+  progress). Close tabs you no longer use and relaunch. Changing the agent,
+  Access mode or privacy during a reply can cut the reply off.
+- **Muse.** Muse can write inside the workspace without an approval card.
+  Use it only where you can restore files.
+- **Grok errors.** Usage-limit and sign-in errors read as generic lines.
+- **Previews.** The Linux server and the web dashboard are a preview. The
+  Linux test suite is only a partial check.
+- **Clients held back.** The iOS, Android and web clients are held for the
+  public release and are not part of this tester build.
+- **Safety boundary.** The tool deny list is best effort. The sandbox, either
+  `autopilot --sandbox` or an agent's own, is the real boundary.
+
+### How to report a problem
+
+- Send diagnostics from the app. This is the best first step for a chat that
+  stalls, a relaunch that does not resume, or anything that looks wrong.
+- Email hello@commandem.ai with what you did, what you expected and what
+  happened, plus your Commandem version.
+- Or ask in the Discord at https://commandem.ai/discord.
+- Security problems: security@commandem.ai only, never a public post.
+- GitHub Issues and Discussions open once the repository is public. Until
+  then, use the channels above.
+
 ### Removed or changed
 
 - The CLI verbs `testgap`, `changelog`, `eval` and `verify-visual` were removed.
