@@ -255,6 +255,35 @@ struct ChatPaneView: View {
     }
     /// The composer's top edge, in the chat look's own tone (a computed property: the pane body is at the
     /// type checker's ceiling).
+    /// The jump-to-latest control, bottom-center (owner, 2026-09-13), in a strip
+    /// below the transcript so it never covers a bubble. Sized like the send
+    /// button (density-scaled 32pt, owner 2026-10-28) and painted like a
+    /// selected tab chip (ToolbarChromeChip glass fill and border from the
+    /// theme accent): flat, no material blur.
+    private var jumpToLatestStrip: some View {
+        let density = ControlDensityPrefs.effective(controlDensityName)
+        let size = ControlDensityPrefs.scaled(32, for: density)
+        let iconSize = ControlDensityPrefs.scaled(14, for: density)
+        let accent = TranscriptPalette.accent(named: composerAccentName, dark: paneColorScheme == .dark)
+        let fill = ToolbarChromeChip.fill(selected: true, style: .glass, accent: accent)
+        let border = ToolbarChromeChip.border(selected: true, style: .glass, accent: accent) ?? .clear
+        return Button { chatJumpToken &+= 1 } label: {
+            Image(systemName: "chevron.down")
+                .font(.system(size: iconSize, weight: .bold))
+                .foregroundStyle(Color(nsColor: accent))
+                .frame(width: size, height: size)
+                .background(Color(nsColor: fill), in: Capsule())
+                .overlay(Capsule().strokeBorder(Color(nsColor: border), lineWidth: 1))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help("Jump to the latest message")
+        // Explicit label so VoiceOver announces it and tests can find it.
+        .accessibilityLabel("Jump to the latest message")
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, Space.xs)
+        .transition(.opacity)
+    }
     private var composerEdge: TranscriptComposerEdge {
         TranscriptComposerEdge(palette: transcriptLook.colour == .off ? nil : transcriptPalette)
     }
@@ -2098,44 +2127,14 @@ struct ChatPaneView: View {
                     // The optional background shows through. Native text
                     // composes appearance into its own AppKit edit menu.
                     .background(ChatBackgroundView(bg: ChatBackgroundCatalog.byID(chatBackground)))
-                    // Bottom-CENTER (owner, 2026-09-13): the trailing corner is
-                    // where the hover bar and scrollbar live; centered matches
-                    // the jump-to-latest affordance in every messaging app.
-                    .overlay(alignment: .bottom) {
-                        if chatScrolledUp {
-                            // SIZE PARITY with the composer's primary action
-                            // button (owner report, 2026-10-28: "it should be
-                            // made bigger like the size of the send button").
-                            // The send button is a density-scaled 32pt circle
-                            // (composerActionButton, ChatComposerViews.swift);
-                            // this pill now uses the SAME
-                            // ControlDensityPrefs.scaled(32, ...) frame instead
-                            // of a content-sized padding box (12pt icon + 8pt
-                            // padding, ~28pt and never density-scaled), so the
-                            // two primary circular actions in the pane read as
-                            // the same control, not a smaller cousin.
-                            let density = ControlDensityPrefs.effective(controlDensityName)
-                            let jumpSize = ControlDensityPrefs.scaled(32, for: density)
-                            let jumpIconSize = ControlDensityPrefs.scaled(14, for: density)
-                            Button { chatJumpToken &+= 1 } label: {
-                                Image(systemName: "chevron.down")
-                                    .font(.system(size: jumpIconSize, weight: .bold))
-                                    .frame(width: jumpSize, height: jumpSize)
-                                    .background(.thinMaterial, in: Circle())
-                                    .overlay(Circle().stroke(Color.secondary.opacity(0.25)))
-                                    .contentShape(Circle())
-                            }
-                            .buttonStyle(.plain)
-                            .help("Jump to the latest message")
-                            // Explicit label (not just .help's tooltip/AX-help
-                            // text) so VoiceOver announces it and so this
-                            // control is reliably discoverable in tests --
-                            // the icon alone (chevron.down) carries no label.
-                            .accessibilityLabel("Jump to the latest message")
-                            .padding(Space.md)
-                            .transition(.opacity)
-                        }
-                    }
+                // Jump-to-latest sits in its OWN strip below the transcript,
+                // never as an overlay on it (owner report 2026-12-09: the
+                // circle covered the last bubble in both panes). An overlay
+                // draws over whatever bubble is at the bottom of the
+                // viewport; a sibling row shrinks the scroll view instead, so
+                // the two frames cannot intersect. The scroll view keeps its
+                // top origin when it shortens, so nothing visible jumps.
+                if chatScrolledUp { jumpToLatestStrip }
                 // The live token stream. In the SwiftUI path this leaf lives
                 // INSIDE the transcript's LazyVStack; the document cannot host
                 // a SwiftUI view, so it anchors directly below instead --
