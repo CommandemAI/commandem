@@ -820,7 +820,7 @@ enum LinkOpen {
         // Launchable: limited to Reveal + Copy (no Open / Open With).
         if isLaunchable(path: path, isExecutableFile: env.isExecutableFile, isDirectory: env.isDirectory,
                         resolve: env.resolveSymlinks) {
-            return [Entry(title: "Reveal in Finder", action: .reveal)] + copies
+            return [Entry(title: FileReveal.revealTitle(destination: FileLinkOpen.destination(rawValue: env.defaults.string(forKey: FileLinkOpen.prefKey)), pathemInstalled: PathemAvailability.isInstalled), action: .reveal)] + copies
         }
 
         let inRoot = containingRoot(of: path, roots: env.projectRoots) != nil
@@ -875,7 +875,7 @@ enum LinkOpen {
             Entry(title: "Open in " + title(for: effective, path: path, env: env), action: .open),
             Entry(title: "Open With", action: nil, children: openWith),
             .separator,
-            Entry(title: "Reveal in Finder", action: .reveal),
+            Entry(title: FileReveal.revealTitle(destination: FileLinkOpen.destination(rawValue: env.defaults.string(forKey: FileLinkOpen.prefKey)), pathemInstalled: PathemAvailability.isInstalled), action: .reveal),
         ] + copies
     }
 

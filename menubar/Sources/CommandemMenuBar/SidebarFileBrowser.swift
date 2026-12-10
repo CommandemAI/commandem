@@ -462,7 +462,7 @@ struct FilePaneView: View {
             } label: {
                 Image(systemName: "folder")
             }
-            .buttonStyle(.borderless).help("Reveal in Finder").accessibilityLabel("Reveal in Finder")
+            .buttonStyle(.borderless).help(FileReveal.revealTitle).accessibilityLabel(FileReveal.revealTitle)
             Button(action: onClose) { Image(systemName: "xmark.circle.fill") }
                 .buttonStyle(.borderless).help("Close file pane").accessibilityLabel("Close file pane")
                 .background {

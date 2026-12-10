@@ -55,9 +55,9 @@ struct ProjectPropertiesSheet: View {
             HStack(spacing: Space.sm) {
                 Button {
                     if !project.workingDir.isEmpty {
-                        NSWorkspace.shared.open(URL(fileURLWithPath: project.workingDir))
+                        FileReveal.openFolder(URL(fileURLWithPath: project.workingDir, isDirectory: true))
                     }
-                } label: { Label("Reveal in Finder", systemImage: "folder") }
+                } label: { Label("Open in " + FileReveal.folderDestinationName, systemImage: "folder") }
                     .disabled(project.workingDir.isEmpty)
                 Spacer()
                 Button { onChangeIcon() } label: { Label("Icon…", systemImage: "face.smiling") }

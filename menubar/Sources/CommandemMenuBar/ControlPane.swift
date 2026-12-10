@@ -700,8 +700,8 @@ struct ActionsPaneView: View {
             Button("VS Code") {
                 CommandemDispatch.openCode(commandemPath: model.commandemPath, project: project)
             }
-            Button("Finder") {
-                if !workingDir.isEmpty { NSWorkspace.shared.open(URL(fileURLWithPath: workingDir)) }
+            Button(FileReveal.folderDestinationName) {
+                if !workingDir.isEmpty { FileReveal.openFolder(URL(fileURLWithPath: workingDir, isDirectory: true)) }
             }
             .disabled(workingDir.isEmpty)
             Button("Terminal app") {

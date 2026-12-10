@@ -135,6 +135,16 @@ enum FileLinkOpen {
             LinkOpen.system.reveal(URL(fileURLWithPath: absPath))
             return
         }
+        // A folder link (markdown, bare path, file:// URL, tool chip) is not a
+        // text file: open it where the setting sends folders (FileReveal).
+        // An explicit "Open With" app still wins below.
+        var isDir: ObjCBool = false
+        FileManager.default.fileExists(atPath: absPath, isDirectory: &isDir)
+        if isDir.boolValue, case .destination = resolved {
+            guard LinkOpen.allowsExternalOpen(path: absPath) else { return }
+            FileReveal.openFolder(URL(fileURLWithPath: absPath, isDirectory: true))
+            return
+        }
         if case .application(let appURL) = resolved {
             openInApplication(absPath, appURL: appURL, model: model)
             return
