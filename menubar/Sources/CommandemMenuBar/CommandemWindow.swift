@@ -1853,6 +1853,7 @@ struct CommandemWindowView: View {
                     .environment(\.paneMaximize, PaneMaximizeContext(slot: .first, layout: paneLayout))
                     .background(PaneMarker(id: primaryPaneMarkerID))
             }
+            .modifier(CoveredPaneHiding(covered: workPane != nil))
         } else {
             fullDetailPanes
         }
@@ -1918,6 +1919,7 @@ struct CommandemWindowView: View {
                 primaryPane.tint(hostAccent).themedForeground()
                     .background(PaneMarker(id: primaryPaneMarkerID))
             }
+            .modifier(CoveredPaneHiding(covered: workPane != nil))
         } second: {
             IsolatedHost(key: secondPaneKey(companion), label: "second",
                          names: Self.secondKeyNames) {
