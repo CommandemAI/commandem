@@ -14,12 +14,12 @@ CONTENT_PAGES = (
     "guide-first-project", "guide-accounts", "guide-modes", "guide-saved-views", "guide-verified-run",
     "guide-conversations", "guide-collaboration", "guide-handoff", "releases", "release-notes", "capabilities",
     "troubleshooting", "known-issues", "support", "contribute", "research", "research-codex-pilot",
-    "research-scoring-audit", "research-completion-integrity", "journal",
+    "research-scoring-audit", "journal",
     "reference", "reference-workspaces", "reference-project", "reference-planning",
     "reference-context", "reference-profiles", "reference-collaboration", "reference-navigation",
     "reference-settings", "reference-preferences", "reference-cli",
 )
-RESEARCH_ASSETS = ("papers/commandem-completion-integrity-2026-10-18.pdf",)
+RESEARCH_ASSETS = ()
 ORIGIN = "https://commandem.ai"
 PUBLIC_REPO_URL = "https://github.com/CommandemAI/commandem"
 # Launch switch: False until the repository and its releases are public. While
