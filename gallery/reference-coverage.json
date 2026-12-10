@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "reviewed": "2026-12-10",
-  "source": "5c91925534965691127e731e3e4ce6f759432692",
+  "source": "439c0c3773c195c08db4d770ce7641fe9ce70b31",
   "surfaces": {
     "control:AutoContinueSettings:Toggle:Reject a gamed verify pass (verify-guard)": {
       "evidence": {
@@ -1225,6 +1225,22 @@
         "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
       },
       "target": "reference-navigation.html#palette-launch-squadron"
+    },
+    "palette:Next active Guard member": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Next active Guard member",
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
+      },
+      "target": "reference-navigation.html#palette-next-guard-member"
+    },
+    "palette:Previous active Guard member": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Previous active Guard member",
+        "source": "menubar/Sources/CommandemMenuBar/PaletteCommandTable.swift"
+      },
+      "target": "reference-navigation.html#palette-previous-guard-member"
     },
     "palette:Activity chart": {
       "evidence": {
