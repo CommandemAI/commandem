@@ -112,7 +112,7 @@ the check, so review the diff.
 | Gemini | API-key provider, a separate agent from Antigravity (Google moved personal accounts to Antigravity); not live-rechecked since recent fixes | Matrix; ACP adapter (`internal/agents/geminiacp.go`) |
 | Local models (OpenAI-compatible servers) | Supported for chat; tools only in watched turns, not unattended | [Capability matrix](gallery/capabilities.html) |
 | Goose | Supported with limits (resume-per-turn chat; no approvals, archive history, Profiles or Incognito); not live-rechecked since recent fixes | Matrix (`goose / cli-resume-per-turn`); `internal/agentspec/spec.go` |
-| Grok (Grok Build) | Preview (experimental); sign-in check is file-presence based; not in the review matrix | `internal/agents/grokacp.go`; [known limitations](docs/known-limitations.md) |
+| Grok (Grok Build) | Supported, with limits (Default mode with approval cards only, no Plan or Accept edits mode, no autopilot or steering; the sign-in check is file-presence based); not in the review matrix | `internal/agents/grokacp.go`; [known limitations](docs/known-limitations.md) |
 | Muse (Meta Muse Code) | Preview (experimental), not in the review matrix; tested only against a fake host, never a signed-in account | `cmd/commandem/muse_account.go` |
 | ACP presets: OpenCode, Copilot, Cursor | Preview, not in the review matrix; no verified account status | [ACP agents](docs/acp-agents.md) |
 | Custom ACP agents (`commandem acp add`) | Declared profiles; Commandem does not verify their claims | [ACP agents](docs/acp-agents.md) |
@@ -166,8 +166,8 @@ The ones that matter most today:
 - **Provider quirks.** Claude accounts with weekly-only limits behave
   differently, and some Gemini accounts are rejected by Google as ineligible
   for the consumer sign-in path.
-- **Preview agents.** Grok, Muse and the OpenCode, Copilot and Cursor ACP
-  presets can change as those tools change.
+- **Preview agents.** Muse and the OpenCode, Copilot and Cursor ACP presets
+  can change as those tools change.
 - **Flaky animation tests.** Some animation tests fail intermittently in full
   local runs.
 

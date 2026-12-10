@@ -83,8 +83,8 @@ import (
 // 2026-12-09: lane adds only the commandem lane CLI identity (reviewed against gallery/reference-cli.json, identical to man --json): 643 -> 644.
 // 2026-12-10: the push row added at 645 was removed after 9f829a650 reverted the verb: 645 -> 644.
 // 2026-12-10: the fixed push verb is on main again, so the commandem push row returns: 644 -> 645.
-const siteReferenceReviewedRowCount = "645"
-const siteReferenceAuthoredIdentitySHA256 = "edca0988dc98ec561deddf10873be14074708201dfd92eb9267df23e47a6b3dc"
+const siteReferenceReviewedRowCount = "647"
+const siteReferenceAuthoredIdentitySHA256 = "5d2f75f85862e5ed9408ce8bd1885838469e7001a35dd22fd279874c491ea64a"
 const siteReferenceServedIdentitySHA256 = "15177642f987ae9cf0a1e4bb75d81bd2e450e08d3aaf4fc0138c9d94dc9d79ef"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label

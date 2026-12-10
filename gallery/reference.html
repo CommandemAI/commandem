@@ -176,7 +176,7 @@
 </li><li data-reference-row data-kind="control"><a href="./reference-preferences.html#item-8">Manage Loadouts…</a><p>Button in General settings controls</p>
 </li><li data-reference-row data-kind="control"><a href="./reference-preferences.html#item-9">Manage Accounts…</a><p>Button in General settings controls</p>
 </li><li data-reference-row data-kind="control"><a href="./reference-preferences.html#agent-setup-declaration">Set up agent…</a><p>Button in General settings controls</p>
-</li><li data-reference-row data-kind="control" data-settings-declaration="control:SettingsWindow:Button:Sign in…"><a href="./reference-preferences.html#grok-sign-in-declaration">Sign in…</a><p>Grok Build in Settings → Profiles → Experimental agents. Opens its default-account sheet; native sign-in and credential-cache checks are separate explicit actions. Source declaration only; not authentication verification.</p>
+</li><li data-reference-row data-kind="control" data-settings-declaration="control:SettingsWindow:Button:Sign in…"><a href="./reference-preferences.html#grok-sign-in-declaration">Sign in…</a><p>Grok Build in Settings → Profiles → Grok. Opens its default-account sheet; native sign-in and credential-cache checks are separate explicit actions. Source declaration only; not authentication verification.</p>
 </li><li data-reference-row data-kind="control"><a href="./reference-preferences.html#item-10">Open Settings File…</a><p>Button in General settings controls</p>
 </li><li data-reference-row data-kind="control"><a href="./reference-preferences.html#item-11">Account evidence…</a><p>Button in General settings controls</p>
 </li><li data-reference-row data-kind="control"><a href="./reference-preferences.html#item-12">Reset</a><p>Button in General settings controls</p>
@@ -408,6 +408,9 @@
 </li><li data-reference-row data-kind="preference"><a href="./reference-preferences.html#item-124">switchOnFlag</a><p>Source initializer: false</p>
 </li><li data-reference-row data-kind="preference"><a href="./reference-preferences.html#item-125">tabBarIconsOnly</a><p>Source initializer: false</p>
 </li><li data-reference-row data-kind="preference" data-settings-declaration="preference:SettingsWindow:chatTabIconsOnly"><a href="./reference-preferences.html#chat-tab-icons-only-default">chatTabIconsOnly</a><p>Source initializer: false. Global commandem.chatTabIconsOnly; absent is false, no migration, reset restores false. Separate from commandem.tabBarIconsOnly.</p>
+</li>
+<li data-reference-row data-kind="preference" data-settings-declaration="preference:SettingsWindow:chatTabSearchSideRaw"><a href="./reference-preferences.html#chat-tab-search-side-default">chatTabSearchSideRaw</a><p>Source initializer: ChatTabSearchSide.default.rawValue. Global commandem.chatTabSearchSide, left or right; absent or unknown is right.</p>
+</li><li data-reference-row data-kind="control" data-settings-declaration="control:SettingsWindow:Picker:Tab search position"><a href="./reference-preferences.html#tab-search-position-declaration">Tab search position</a><p>Left or Right (default Right) for the chat tab search chip. Source declaration only; not runtime certification.</p>
 </li><li data-reference-row data-kind="preference"><a href="./reference-preferences.html#item-126">tabIconSizeRaw</a><p>Source initializer: &quot;medium&quot;</p>
 </li><li data-reference-row data-kind="preference"><a href="./reference-preferences.html#item-127">thinkingIcon</a><p>Source initializer: &quot;&quot;</p>
 </li><li data-reference-row data-kind="preference"><a href="./reference-preferences.html#item-128">thinkingWords</a><p>Source initializer: &quot;&quot;</p>

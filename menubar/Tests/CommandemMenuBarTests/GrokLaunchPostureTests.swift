@@ -53,7 +53,7 @@ final class GrokLaunchPostureTests: XCTestCase {
             fork: false, model: "", effort: "default", agent: "grok")
         XCTAssertTrue(args.contains("--approve"), "The disclosure is checked against the actual watched route")
         let text = SettingsWindowView.grokSupportSummary.lowercased()
-        XCTAssertTrue(text.contains("experimental"))
+        XCTAssertFalse(text.contains("experimental"), "Grok is no longer a preview agent (owner, 2026-12-10)")
         XCTAssertTrue(text.contains("chat"))
         XCTAssertTrue(text.contains("approval"))
         XCTAssertFalse(text.contains("not a chat provider"))

@@ -215,7 +215,7 @@
     },
     {
       "id": "KI-012",
-      "title": "Grok is experimental",
+      "title": "Grok runs with fewer modes than Claude and Codex",
       "area": "agents/grok",
       "kind": "limitation",
       "severity": "medium",
@@ -228,7 +228,7 @@
       "symptom": "No Plan or Accept edits mode. In Ask, Grok asks before plain reads and searches. In Full auto, it still asks before each file edit. Its sign-in check only tests that a credential file exists, so an expired token can read as signed in.",
       "workaround": "Use Ask, or plan with another agent. Approve each prompt, or use Full auto in a project you trust. Check sign-in by sending a message.",
       "status": "open",
-      "fix_ref": "experimental",
+      "fix_ref": "none planned",
       "since": "2026-10-30",
       "verification": "reproduced"
     },

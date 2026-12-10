@@ -19,8 +19,8 @@ enum AgentDisplay {
                         summary: "Google's terminal agent (gemini). API key or Google account."),
         "antigravity": Entry(label: "Antigravity",
                              summary: "Google's agent app (agy). Its own sign-in."),
-        "grok": Entry(label: "Grok Build (experimental)",
-                      summary: "xAI's terminal agent (grok), experimental. Its own sign-in."),
+        "grok": Entry(label: "Grok Build",
+                      summary: "xAI's terminal agent (grok). Its own sign-in."),
         "local": Entry(label: "Local",
                        summary: "A model on your own machine, such as ollama or LM Studio. No sign-in."),
     ]
@@ -117,7 +117,7 @@ enum AgentPickerMenu {
     /// Menu rows for the agent section: one per visible agent (subtitle, check)
     /// and, when any agent is missing, a "Show all agents" toggle at the bottom.
     /// Agents still in preview: listed under their own header when `grouped`.
-    static func isPreview(_ agent: String) -> Bool { agent == "grok" || agent.hasPrefix("acp:") }
+    static func isPreview(_ agent: String) -> Bool { agent.hasPrefix("acp:") }
 
     static func items(preferencesRaw: String?, selected: String,
                       showAll: Bool = AgentPickerPrefs.showAll,

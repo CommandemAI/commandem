@@ -63,7 +63,7 @@ final class DockMenuTests: XCTestCase {
         XCTAssertNotNil(menu.items.first(where: { $0.title.hasPrefix("Notifications") }))
         let profiles = try XCTUnwrap(menu.item(withTitle: "Accounts")?.submenu)
         XCTAssertEqual(profiles.items.filter { $0.submenu != nil }.map(\.title),
-                       ["Claude", "Codex", "Antigravity", "Gemini", "Grok Build (experimental)", "Copilot CLI (ACP, preview)"])
+                       ["Claude", "Codex", "Antigravity", "Gemini", "Grok Build", "Copilot CLI (ACP, preview)"])
         // The new default order must keep Gemini available and preserve both providers' routing.
         let antigravity = try XCTUnwrap(profiles.item(withTitle: "Antigravity")?.submenu?.items.first)
         let gemini = try XCTUnwrap(profiles.item(withTitle: "Gemini")?.submenu?.items.first)

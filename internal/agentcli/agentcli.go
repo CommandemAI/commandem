@@ -44,7 +44,7 @@ var registry = []Agent{
 	// same "never grant full access by default" floor the chat adapter
 	// applies, here satisfied by a live human sitting at the terminal
 	// instead of a live ACP approval card.
-	{Name: "grok", Bin: "grok", Label: "Grok Build (experimental)", Install: "curl -fsSL https://x.ai/cli/install.sh | bash"},
+	{Name: "grok", Bin: "grok", Label: "Grok Build", Install: "curl -fsSL https://x.ai/cli/install.sh | bash"},
 	// EXPERIMENTAL: interactive terminal dispatch launches Muse's plain TUI,
 	// whose own defaults are approval ON and sandbox ON. Chat goes through
 	// `muse serve` (internal/agents/museengine.go).

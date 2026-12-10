@@ -126,7 +126,7 @@ Generated from `docs/known-issues.json` (40 entries, as of 2026-12-09). A **know
 
 #### agents/grok
 
-- **KI-012: Grok is experimental** (medium severity; macOS; status: open; fix: experimental; since 2026-10-30)
+- **KI-012: Grok runs with fewer modes than Claude and Codex** (medium severity; macOS; status: open; fix: none planned; since 2026-10-30)
   - Symptom: No Plan or Accept edits mode. In Ask, Grok asks before plain reads and searches. In Full auto, it still asks before each file edit. Its sign-in check only tests that a credential file exists, so an expired token can read as signed in.
   - Workaround: Use Ask, or plan with another agent. Approve each prompt, or use Full auto in a project you trust. Check sign-in by sending a message.
 
@@ -347,7 +347,7 @@ Generated from `docs/known-issues.json` (40 entries, as of 2026-12-09). A **know
   ships with no claim) and `internal/providerparity`'s `SignIn`/
   `AccountCheck` surfaces for the narrower claude/codex/gemini/local
   provider-parity claims.
-- **Grok Build sign-in is EXPERIMENTAL and file-presence-based, not a real
+- **Grok Build sign-in is file-presence-based, not a real
   status check.** (2026-10-30) The installed grok 1.0.62 CLI exposes no
   status/whoami subcommand -- verified against its `--help`, `doctor
   --json` (terminal/clipboard/color/input support only), and `inspect

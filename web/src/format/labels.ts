@@ -197,7 +197,7 @@ export const AGENT_LABELS: Record<string, string> = {
   antigravity: "Antigravity",
   goose: "Goose",
   local: "Local",
-  grok: "Grok Build (experimental)",
+  grok: "Grok Build",
   muse: "Meta Muse (experimental)",
 };
 
