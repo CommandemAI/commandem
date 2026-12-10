@@ -21,6 +21,8 @@ import (
 // echoes claude's error text or a hook's output: both can carry secrets, and the
 // count and status are what the owner needs.
 
+const claudeAPIRetryNoticeCategory = "claude_api_retry"
+
 // systemSubtypeTrace counts system subtypes the mapper does not handle, so a
 // later session can decide which deserve a visible line.
 var systemSubtypeTrace = struct {
@@ -100,7 +102,7 @@ func mapSystemNote(subtype string, raw []byte, ts string) []ChatEvent {
 		if len(parts) > 0 {
 			text += " (" + strings.Join(parts, ", ") + ")"
 		}
-		return []ChatEvent{{Event: "notice", NoticeCategory: "claude_api_retry", Ts: ts, Text: text}}
+		return []ChatEvent{{Event: "notice", NoticeCategory: claudeAPIRetryNoticeCategory, Ts: ts, Text: text}}
 	case "hook_started", "hook_response":
 		var h struct {
 			Name     string `json:"hook_name"`

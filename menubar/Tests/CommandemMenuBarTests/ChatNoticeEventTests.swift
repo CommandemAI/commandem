@@ -18,12 +18,25 @@ final class ChatNoticeEventTests: XCTestCase {
         XCTAssertEqual(chat.notice, #"claude emitted an unrecognized event type "x""#)
     }
 
+    func testAPIRetryNoticeCategoryMatchesVocab() throws {
+        struct Vocab: Decodable {
+            struct Retry: Decodable { let notice_category: String }
+            let chat_api_retry: Retry
+        }
+
+        var url = URL(fileURLWithPath: #filePath)
+        for _ in 0..<4 { url.deleteLastPathComponent() }
+        url.appendPathComponent("contract/vocab.json")
+        let vocab = try JSONDecoder().decode(Vocab.self, from: Data(contentsOf: url))
+        XCTAssertEqual(ChatAPIRetryVocab.noticeCategory.rawValue, vocab.chat_api_retry.notice_category)
+    }
+
     func testAPIRetryReplacesInlineNoticeAndClearsOnSuccess() {
         let chat = CommandemChat()
         chat.busy = true
-        chat.handle(Data(#"{"event":"notice","notice_category":"claude_api_retry","text":"Retry attempt 1"}"#.utf8))
+        chat.handle(Data(#"{"event":"notice","notice_category":"\#(ChatAPIRetryVocab.noticeCategory.rawValue)","text":"Retry attempt 1"}"#.utf8))
         XCTAssertEqual(chat.apiRetryNotice, "Retry attempt 1")
-        chat.handle(Data(#"{"event":"notice","notice_category":"claude_api_retry","text":"Retry attempt 2"}"#.utf8))
+        chat.handle(Data(#"{"event":"notice","notice_category":"\#(ChatAPIRetryVocab.noticeCategory.rawValue)","text":"Retry attempt 2"}"#.utf8))
         XCTAssertEqual(chat.apiRetryNotice, "Retry attempt 2")
         XCTAssertTrue(chat.busy)
         XCTAssertNil(chat.noticeOccurrence)
