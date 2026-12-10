@@ -34,6 +34,7 @@ var RestartOpenSteps func(project string) []restartbrief.Step
 // restartSources reads the brief inputs. Each is best effort and bounded; the
 // real ones run off the pump thread, never in a render path.
 type restartSources struct {
+	Handoff  func() restartbrief.Handoff
 	Steps    func() []restartbrief.Step
 	Lanes    func() []restartbrief.Lane
 	Rules    func() []restartbrief.Rule // unused by the brief; kept so old callers compile
@@ -100,6 +101,9 @@ func gatherRestartInput(opts ChatOpts, tail []tailMsg, src restartSources) resta
 		// A private lane restarts with an empty-state brief: no turn text, no path.
 		in.Turns, in.HandoffPath, in.InFlight, in.Landings = nil, "", nil, nil
 		return in
+	}
+	if src.Handoff != nil && ChatPrivacy(opts) == PrivacyStandard {
+		in.SavedHandoff = src.Handoff()
 	}
 	for _, m := range tail {
 		if m.role == "user" || m.role == "assistant" {
@@ -270,6 +274,19 @@ func restartAction(d compactDecision, pending int32, session string, brief func(
 	}
 }
 
+// restartSavedHandoff uses only the newest transcript provenance: older
+// source rows are history, not evidence that the current fields are theirs.
+func restartSavedHandoff(project, session string) restartbrief.Handoff {
+	if project == "" || session == "" {
+		return restartbrief.Handoff{}
+	}
+	note, err := handoffnote.Load(project)
+	if err != nil || note.Project != project || len(note.Sources) == 0 || note.Sources[0].Session != session {
+		return restartbrief.Handoff{}
+	}
+	return restartbrief.Handoff{InFlight: note.InFlight, Threads: note.Threads, Plan: note.Plan}
+}
+
 // defaultRestartSources reads the real sources for a lane resumed from
 // opts.ResumeID.
 func defaultRestartSources(opts ChatOpts) restartSources {
@@ -281,6 +298,7 @@ func defaultRestartSources(opts ChatOpts) restartSources {
 // missing or unreadable source yields nothing, never an error or a block.
 func defaultRestartSourcesFor(opts ChatOpts, session string) restartSources {
 	return restartSources{
+		Handoff: func() restartbrief.Handoff { return restartSavedHandoff(opts.Project, session) },
 		Steps: func() []restartbrief.Step {
 			if RestartOpenSteps == nil {
 				return nil
