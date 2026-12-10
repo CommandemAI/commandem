@@ -56,7 +56,7 @@ enum CLIChatOpenRoute {
         let tab = ChatTabStore.addTab(to: pane)
         let key = ChatTabStore.resolvedNamespace(forLocalID: tab.selected, inPane: pane)
         ChatAgentPrefs.setAgent(request.agent, for: key)
-        AgentAccountProfiles.set(request.account, agent: request.agent, for: project, preferenceKey: key)
+        AgentAccountPrefs.set(request.account, agent: request.agent, for: project, preferenceKey: key)
         if !request.model.isEmpty {
             ChatModelPrefs.setModel(request.model, for: project, agent: request.agent, preferenceKey: key)
         }
