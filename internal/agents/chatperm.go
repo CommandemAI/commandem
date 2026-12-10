@@ -261,6 +261,7 @@ func newPermGate(emit func(ChatEvent), project string, incognito bool, postures 
 		os.RemoveAll(dir)
 		return nil, fmt.Errorf("perm gate: listen: %w", err)
 	}
+	traceApprovalSocket(sock, incognito, "create", "listening")
 	publishPermGateDiagSocket(sock)
 	return &permGate{
 		dir: dir, sock: sock, project: project, ln: ln, emit: emit, incognito: incognito,
@@ -1590,8 +1591,17 @@ func (g *permGate) close() {
 		for _, id := range remove {
 			approvals.Remove(id)
 		}
+		state := "removed"
+		if !g.incognito {
+			if _, err := os.Lstat(g.sock); os.IsNotExist(err) {
+				state = "already_missing"
+			}
+		}
 		g.ln.Close()
-		os.RemoveAll(g.dir)
+		if err := os.RemoveAll(g.dir); err != nil {
+			state = "cleanup_failed"
+		}
+		traceApprovalSocket(g.sock, g.incognito, "unlink", state)
 	}
 	for _, done := range wait {
 		<-done
