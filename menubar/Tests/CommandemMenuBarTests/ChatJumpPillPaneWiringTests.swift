@@ -260,4 +260,73 @@ final class ChatJumpPillPaneWiringTests: XCTestCase {
         }
         XCTAssertTrue(hidAgain, "the jump-to-latest pill must hide again once scrolled back to the bottom")
     }
+
+    /// RED on the overlay placement, GREEN on the strip (owner report
+    /// 2026-12-09: the circle covered the last bubble in both panes).
+    ///
+    /// Measured with AppKit layout frames, not accessibility frames (a SwiftUI
+    /// button reports a zero AX frame in this off-screen window). An overlay
+    /// draws OVER the transcript, so the transcript's scroll view keeps its
+    /// height when the pill appears; the strip takes its own row, so the
+    /// scroll view gets shorter by about the pill's height. Scrolling back to
+    /// the bottom hides the pill and restores the height (the control that
+    /// shows the measurement moves with the pill, not with anything else).
+    func testJumpPillDoesNotOverlapTranscript() throws {
+        let fixture = try Fixture()
+        defer { fixture.close() }
+        guard let scroll = try? XCTUnwrap(findTranscriptScroll(fixture.host),
+                                          "the AppKit transcript must mount (AppKitTranscriptView.enabled)")
+        else { return }
+        XCTAssertTrue(settle(fixture) {
+            guard let doc = scroll.documentView else { return false }
+            return doc.bounds.height > scroll.contentView.bounds.height + 48
+        }, "transcript must grow taller than the viewport before a scroll means anything")
+        guard let doc = scroll.documentView else { return XCTFail("no document view") }
+        func rawHeight() -> CGFloat { scroll.convert(scroll.bounds, to: nil).height }
+        // Layout settles over several run-loop turns: the SwiftUI chrome under
+        // the transcript (and the strip itself) land a few turns after the AX
+        // button appears or vanishes, in steps (observed 362 -> 347 with no pill
+        // involved). Measure only once the height holds for 100ms of turns.
+        func height() -> CGFloat {
+            var last = rawHeight(), steady = Date()
+            let deadline = Date().addingTimeInterval(10)
+            while Date().timeIntervalSince(steady) < 0.1, Date() < deadline {
+                renderTurn(fixture.host)
+                let now = rawHeight()
+                if now != last { last = now; steady = Date() }
+            }
+            return last
+        }
+
+        // The fixture does not start at the bottom: go there and wait until
+        // the pill is gone before measuring the no-pill height.
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: doc.bounds.height))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        XCTAssertTrue(settle(fixture) {
+            self.buttons("Jump to the latest message", in: fixture.host).isEmpty
+        }, "precondition: at the bottom the pill is hidden")
+        renderTurn(fixture.host)
+        let atBottom = height()
+
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: (doc.bounds.height - scroll.contentView.bounds.height) * 0.4))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        XCTAssertTrue(settle(fixture) {
+            !self.buttons("Jump to the latest message", in: fixture.host).isEmpty
+        }, "the jump-to-latest pill must render once scrolled up")
+        renderTurn(fixture.host)
+        let withPill = height()
+        // An overlay leaves the height exactly unchanged; the strip takes a
+        // row (shorter at compact density), so any real drop discriminates.
+        XCTAssertGreaterThanOrEqual(atBottom - withPill, 8,
+            "the transcript kept its height (\(atBottom) -> \(withPill)) while the pill showed, "
+            + "so the pill is drawn over it and covers the last bubble")
+
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: doc.bounds.height))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        XCTAssertTrue(settle(fixture) {
+            self.buttons("Jump to the latest message", in: fixture.host).isEmpty
+        }, "the pill must hide again at the bottom")
+        renderTurn(fixture.host)
+        XCTAssertEqual(height(), atBottom, accuracy: 1, "hiding the pill must give the transcript its row back")
+    }
 }
