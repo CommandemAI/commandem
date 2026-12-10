@@ -18,9 +18,13 @@ struct AdmiralStrip: Equatable {
     var delivery: String
     /// Everything that went wrong with recording or delivery, one line each.
     var problems: [String]
+    /// The Admiral's Guard duty count, "3 active, 1 standby, 1 parked"; nil
+    /// when there is no standing squadron.
+    var guardDuty: String? = nil
 
     static func make(phase: AdmiralStatusStore.Phase, stepCount: Int, stepFailure: String?,
-                     deliverOn: Bool, undelivered: String?, controlError: String?) -> AdmiralStrip {
+                     deliverOn: Bool, undelivered: String?, controlError: String?,
+                     guardDuty: String? = nil) -> AdmiralStrip {
         var problems: [String] = []
         let state: String
         var tone = Tone.quiet
@@ -44,7 +48,8 @@ struct AdmiralStrip: Equatable {
         if let controlError, !controlError.isEmpty { problems.append(controlError) }
         let steps = stepCount <= 0 ? nil : (stepCount == 1 ? "1 step waiting" : "\(stepCount) steps waiting")
         return AdmiralStrip(state: state, tone: tone, steps: steps,
-                            delivery: deliverOn ? "Wakes auto" : "Wakes held", problems: problems)
+                            delivery: deliverOn ? "Wakes auto" : "Wakes held", problems: problems,
+                            guardDuty: guardDuty.flatMap { $0.isEmpty ? nil : BridgeStaff.guardLabel + ": " + $0 })
     }
 
     var accessibilitySummary: String {
@@ -62,6 +67,8 @@ struct AdmiralStatusStrip: View {
     let deliver: @MainActor (String) -> Void
     /// Snapshot seam: render the problem detail already open.
     var startShowingProblems = false
+    /// BridgeStaff.dutyLine over the squadrons the caller already holds.
+    var guardDuty: String? = nil
     @State private var showProblems = false
 
     private var strip: AdmiralStrip {
@@ -69,7 +76,7 @@ struct AdmiralStatusStrip: View {
             phase: store.phase, stepCount: steps.queue.count, stepFailure: steps.failure,
             deliverOn: deliverer.deliverOn,
             undelivered: deliverer.undelivered.map { "Wake #\($0.seq) undelivered: \($0.reason)" },
-            controlError: deliverer.controlError)
+            controlError: deliverer.controlError, guardDuty: guardDuty)
     }
 
     var body: some View {
@@ -108,6 +115,10 @@ struct AdmiralStatusStrip: View {
             if let steps = s.steps {
                 Text("\u{00B7}").foregroundStyle(.secondary)
                 Text(steps).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            if let duty = s.guardDuty {
+                Text("\u{00B7}").foregroundStyle(.secondary)
+                Text(duty).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     .accessibilityIdentifier("admiral.strip.steps")
             }
         }

@@ -87,6 +87,7 @@ final class WireVocabTests: XCTestCase {
         // Squadron view (docs/design-squadron-view.md); optional until a
         // consumer needs a stricter decode.
         let squadron_member_statuses: [String]?
+        let squadron_member_duties: [String]?
         let squadron_staleness: [String]?
         let squadron_message_kinds: [String]?
         let squadron_events: [String]?
@@ -350,6 +351,8 @@ extension WireVocabTests {
         let v = try loadFixtureForExtension()
         assertSetForExtension("squadron_member_statuses",
             SquadronMemberStatusVocab.allCases.map(\.rawValue), v.squadron_member_statuses ?? [])
+        assertSetForExtension("squadron_member_duties",
+            SquadronMemberDutyVocab.allCases.map(\.rawValue), v.squadron_member_duties ?? [])
         assertSetForExtension("squadron_staleness",
             SquadronStalenessVocab.allCases.map(\.rawValue), v.squadron_staleness ?? [])
         assertSetForExtension("squadron_message_kinds",

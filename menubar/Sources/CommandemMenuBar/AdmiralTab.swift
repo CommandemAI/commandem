@@ -179,7 +179,8 @@ struct AdmiralTabHeader: View {
                         .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
                     AdmiralStatusStrip(store: store, deliverer: deliverer, steps: steps,
                                        commandemPath: commandemPath, deliver: deliver,
-                                       startShowingProblems: startShowingProblems)
+                                       startShowingProblems: startShowingProblems,
+                                       guardDuty: BridgeStaff.dutyLine(squadrons ?? SquadronStore.shared.openSquadrons))
                 }
                 .background(Color.accentColor.opacity(0.08))
             } else {

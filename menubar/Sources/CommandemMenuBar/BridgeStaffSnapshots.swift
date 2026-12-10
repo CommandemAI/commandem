@@ -9,17 +9,20 @@ enum BridgeStaffSnapshotCatalog {
 
     static var fixtureBoard: BridgeStaffBoard {
         func member(_ id: String, _ role: String, _ status: String, why: String? = nil, blocked: String? = nil,
-                    commit: String? = nil, staleness: String = "fresh") -> String {
+                    commit: String? = nil, staleness: String = "fresh", duty: String? = nil) -> String {
             func q(_ s: String?) -> String { s.map { "\"\($0)\"" } ?? "null" }
             let c = commit.map { "{\"sha\":\"abc1234\",\"subject\":\"\($0)\"}" } ?? "null"
             return """
             {"id":"\(id)","role":"\(role)","agent":"claude","status":"\(status)","staleness":"\(staleness)",
-             "why":\(q(why)),"blocked_reason":\(q(blocked)),"last_commit":\(c),"left_at":null,"dismissed":false}
+             "why":\(q(why)),"blocked_reason":\(q(blocked)),"last_commit":\(c),"left_at":null,"dismissed":false,"duty":\(q(duty))}
             """
         }
         let json = """
-        {"id":"sq-staff","title":"the Admiral's staff","project":"Harbor","open":true,"standing":true,
-         "members":[\(member("admiral", "coordinator", "running")),
+        {"id":"sq-staff","title":"the Admiral's staff","project":"Harbor","open":true,"standing":true,"coordinator":"claude-18",
+         "members":[\(member("claude-18", "coordinator", "running", why: "landing batch 5")),
+                    \(member("share-builder", "builder", "running", commit: "Export gate for shared links")),
+                    \(member("side", "builder", "done", commit: "Snapshot fixture for Harbor", duty: "standby")),
+                    \(member("reviewer", "reviewer", "stopped", why: "no review queued", duty: "parked")),
                     \(member("staff-auditor", "auditor", "done", commit: "Audit: two findings, one fixed")),
                     \(member("staff-diagnostician", "diagnostician", "blocked", blocked: "needs the crash log")),
                     \(member("staff-fleet", "fleet-watch", "running", why: "all projects quiet")),
@@ -38,7 +41,7 @@ extension Snapshot {
             let theme = toolbarFixtureThemeForBar(dark: dark)
             ThemeStore.verificationOverride = theme
             withAppearancePref(dark: dark) {
-                shot("bridge-staff-" + (dark ? "midnight" : "light") + "-760", into: dir, size: CGSize(width: 760, height: 330)) {
+                shot("bridge-staff-" + (dark ? "midnight" : "light") + "-760", into: dir, size: CGSize(width: 760, height: 440)) {
                     OverviewAppearanceBoundary(appearanceOverride: nil) {
                         BridgeStaffCard(board: BridgeStaffSnapshotCatalog.fixtureBoard, now: BridgeFixtures.now)
                     }
