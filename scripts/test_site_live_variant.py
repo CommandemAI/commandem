@@ -89,8 +89,11 @@ class LiveVariantTests(unittest.TestCase):
         return root
 
     def test_live_gate_is_red_while_digest_placeholders_remain(self):
-        # the gate must refuse the flip until release day replaces the digests
+        # the gate must refuse the flip while any digest placeholder remains;
+        # the release filled them (2026-12-10), so plant one back to keep this red
         root = self.gallery_copy()
+        page = root / "gallery" / "releases.html"
+        page.write_text(page.read_text() + "\n__RELEASE_SHA256_DESKTOP__\n")
         with self.assertRaises(ValueError) as caught:
             content.live_gate(root, good_fetch)
         self.assertIn("SHA-256 placeholder", str(caught.exception))

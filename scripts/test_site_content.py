@@ -462,16 +462,17 @@ class LiveGateTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 content.verify_download_target(url, fetch)
 
-    def test_live_gate_refuses_while_sha_placeholder_remains(self):
-        with self.assertRaises(ValueError) as caught:
-            content.live_gate(self.ROOT, self.fetcher())
-        self.assertIn("SHA-256 placeholder", str(caught.exception))
+    def test_live_gate_passes_once_release_checksums_are_filled(self):
+        # v1.0.0-beta.1 is published (2026-12-10); the checksums are filled,
+        # so the gate no longer finds a placeholder.
+        content.live_gate(self.ROOT, self.fetcher())
 
     def test_live_release_entry_has_the_required_facts(self):
         for name in ("releases.html", "release-notes.html"):
             live = content.apply_launch_state((self.ROOT / "gallery" / name).read_text(), live=True)
             for needle in ("1.0.0-beta.1", "December 2026", "macOS 14", "Apple silicon", "notarized",
-                           "__RELEASE_SHA256_DESKTOP__", "__RELEASE_SHA256_CLI__", "Commandem Desktop",
+                           "b5daa999c145a405c876753eec70561d5cdce2a8e44bd5145720c8e06753a38c",
+                           "e152f4f60123d60d49274c6c7427fa9863bc72d750c43f4d8293d5f176918cb4", "Commandem Desktop",
                            "Commandem CLI", "Apache-2.0 licensed", "Gemini", "Ask and Deny", "Plan mode is unavailable",
                            "loopback", "Workflow SDK", "Grok", "experimental", "Copilot, OpenCode and Cursor"):
                 self.assertIn(needle, live, (name, needle))
