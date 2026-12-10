@@ -100,6 +100,18 @@ enum RelaunchReattachFailure {
             return nil // closed on purpose, already running, or a teardown that owns what happens next
         case "settings_privacy_or_account_changed":
             return line("could not reconnect because its privacy, account or settings changed since the last run.")
+        case "account_changed":
+            return line("was last used on a different account. Continue to start it on the new account.")
+        case "agent_changed":
+            return line("could not reconnect because its agent changed since the last run.")
+        case "pick_changed":
+            return line("could not reconnect because a new conversation is selected.")
+        case "profile_missing":
+            return line("could not reconnect because its account is no longer set up.")
+        case "privacy_changed":
+            return line("could not reconnect because its privacy setting changed since the last run.")
+        case "chat_state_missing", "chat_missing":
+            return line("could not reconnect because its saved tab state is gone.")
         case "policy_or_ambiguous_identity_refused_record_retired":
             return line("could not reconnect because its saved record was ambiguous or no longer allowed.")
         case "prestart_state_changed":

@@ -242,6 +242,36 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
         }
     }
 
+    func testAccountChangeRefusesWithANoticeAndContinueOnTheNewAccount() async throws {
+        try await fixture { f in
+            AgentAccountPrefs.set("B", agent: "codex", for: f.project, preferenceKey: f.keys[0])
+            f.seed([f.observed(0)]) // journaled on "default"
+            var events: [String] = []
+            let recovery = LiveChatRelaunchRecovery(journal: LiveChatRelaunchJournal(directory: f.directory), trace: { events.append($0) })
+            recovery.resume(model: f.model); await recovery.waitForCompletion()
+            XCTAssertTrue(f.calls().isEmpty, "an account change must not start a child on the old account")
+            XCTAssertTrue(events.contains { $0.contains("reason=account_changed") }, "\(events)")
+            let chat = try XCTUnwrap(ChatRegistry.shared.existingChat(project: f.project, key: f.keys[0], agent: "codex"))
+            XCTAssertTrue(chat.interruptedNotice, "the tab shows a notice")
+            XCTAssertNotNil(chat.relaunchReopenAction, "with a Continue that starts on the new account")
+        }
+    }
+
+    func testRealAgentChangeStillSkipsWithAVisibleNoticeAndKeepsTheRecord() async throws {
+        try await fixture { f in
+            f.seed([f.observed(0)])
+            ChatRegistry.shared.viewState(project: f.project, key: f.keys[0]).chatAgent = "claude"
+            var events: [String] = []
+            let recovery = LiveChatRelaunchRecovery(journal: LiveChatRelaunchJournal(directory: f.directory), trace: { events.append($0) })
+            recovery.resume(model: f.model); await recovery.waitForCompletion()
+            XCTAssertTrue(f.calls().isEmpty)
+            XCTAssertTrue(events.contains { $0.contains("reason=agent_changed") }, "\(events)")
+            let chat = ChatRegistry.shared.existingChat(project: f.project, key: f.keys[0], agent: "codex")
+                ?? ChatRegistry.shared.existingChat(project: f.project, key: f.keys[0], agent: "claude")
+            XCTAssertTrue(chat?.interruptedNotice == true, "a skipped tab must show a notice")
+        }
+    }
+
     func testMissingExactSessionCardRetiresTheRecordAfterOneLaunch() async throws {
         try await fixture { f in
             let missing = LiveChatRelaunchPlan.Observed(project: f.project, namespace: f.keys[0], agent: "codex",
@@ -875,30 +905,29 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
         }
     }
 
-    func testTwoFreshLaunchesCannotRepeatAContinuationForTheSameSession() async throws {
+    /// Flipped: the claim used to be keyed by session alone, so a session could be continued once in its whole
+    /// life. Now each quit episode continues once; replaying the same episode is still refused.
+    func testEachQuitEpisodeContinuesOnceAndReplayIsRefused() async throws {
         try await fixture { f in
             f.defaults.set(true, forKey: RelaunchResumePrefs.key)
             ChatAutoContinuePrefs.setArmed(true, for: f.project)
             XCTAssertTrue(FileManager.default.createFile(atPath: f.root.appendingPathComponent("hold-result").path, contents: Data()))
-            f.seed([f.observed(1, midTurn: true)])
-            for launch in 0..<2 {
+            @MainActor func launch(_ tab:LiveChatRelaunchPlan.Observed, expectTurns: Int) async throws {
+                f.seed([tab])
                 let recovery = f.recovery() // fresh journal and recovery on the SAME directory
                 recovery.resume(model: f.model); await recovery.waitForCompletion()
-                let received = await wait { f.calls("turns").count >= launch + 1 }
-                if launch == 0 {
-                    XCTAssertTrue(received)
-                    let chat = try XCTUnwrap(ChatRegistry.shared.existingChat(project: f.project, key: f.keys[1], agent: "codex"))
-                    XCTAssertTrue(chat.busy, "the real receiver has an unfinished continuation")
-                    recovery.freezeForQuit([chat])
-                    await withCheckedContinuation { continuation in
-                        recovery.finishQuit { continuation.resume() }
-                    }
-                }
-                XCTAssertEqual(f.calls("turns").count, 1, "continuation must remain consumed across launches")
+                if expectTurns > f.calls("turns").count { _ = await wait { f.calls("turns").count >= expectTurns } }
+                try await Task.sleep(for: .milliseconds(300))
+                XCTAssertEqual(f.calls("turns").count, expectTurns)
                 ChatRegistry.shared.stopAll()
                 ChatRegistry.shared.resetStartupHistoryForTesting()
             }
-            XCTAssertEqual(f.calls().count, 2, "both launches should reattach")
+            let first = f.observed(1, midTurn: true)
+            try await launch(first, expectTurns: 1)
+            try await launch(first, expectTurns: 1) // same episode replayed
+            var later = first
+            later.quitAt = first.quitAt?.addingTimeInterval(7200)
+            try await launch(later, expectTurns: 2) // a new interruption of the same session
         }
     }
 

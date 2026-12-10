@@ -287,20 +287,26 @@ final class LiveChatRelaunchRecovery {
                 _ = registry.viewState(project: tab.project, key: tab.namespace)
                 let descriptor = OpenChatTabMount(project: tab.project, preferenceKey: tab.namespace,
                     agent: tab.agent, chatStarted: false, ephemeral: false, fileTab: false, commandemPath: path)
-                guard let config = ChatTabStartupConfiguration.read(descriptor),
-                      config.agent == tab.agent, Data(config.account.utf8) == Data(tab.account.utf8),
-                      config.pick.first != "fresh",
+                let resolved = Self.reattachConfiguration(descriptor, tab: tab)
+                guard let config = resolved.config,
                       let chat = (AdmiralTab.isTab(namespace: tab.namespace)
                         ? registry.chat(project: tab.project, key: tab.namespace, agent: tab.agent)
                         : registry.relaunchIdleChat(project: tab.project, key: tab.namespace, agent: tab.agent)),
                       Data(chat.registryPreferenceKey.utf8) == Data(tab.namespace.utf8),
                       Data(chat.registryProject.utf8) == Data(tab.project.utf8),
                       Data(chat.registryAgent.utf8) == Data(tab.agent.utf8) else {
-                    skip(tab, reason: "settings_privacy_or_account_changed")
-                    showReattachFailure(chat: registry.existingChat(project: tab.project, key: tab.namespace, agent: tab.agent),
+                    let reason = resolved.config == nil ? resolved.reason : "chat_missing"
+                    skip(tab, reason: reason)
+                    // A tab with no controller yet still shows the notice: make one for an open tab.
+                    showReattachFailure(chat: registry.existingChat(project: tab.project, key: tab.namespace, agent: tab.agent)
+                                            ?? (AdmiralTab.isTab(namespace: tab.namespace)
+                                                ? registry.chat(project: tab.project, key: tab.namespace, agent: tab.agent)
+                                                : registry.relaunchIdleChat(project: tab.project, key: tab.namespace, agent: tab.agent)),
                                         config: ChatTabStartupConfiguration.read(descriptor),
-                                        reason: "settings_privacy_or_account_changed")
-                    journal.discard(project: tab.project, namespace: tab.namespace); continue
+                                        reason: reason)
+                    // Keep the record: the conversation is still real, and the cause (a changed setting, a
+                    // missing profile) may be fixed before the next launch. Each condition has its own reason.
+                    continue
                 }
                 guard priorCounts[Array(tab.identity.prefix(2))] == 1 else {
                     skip(tab, reason: "ambiguous_identity")
@@ -544,7 +550,7 @@ final class LiveChatRelaunchRecovery {
         if ready, let generation = launchReadyGeneration, let attempt = admiralAttempt {
             let requested = attempt.config.resume == "@latest" ? nil : attempt.config.resume
             let session = requested ?? attempt.session
-            let mayContinue = launchInterrupted && (attempt.config.agent != "claude" || chat.sessionID != nil)
+            let mayContinue = launchInterrupted
             _ = chat.scheduleAdmiralLaunchWake(report.wake(interrupted: mayContinue),
                 session: session, expectedGeneration: generation)
         }
@@ -634,6 +640,25 @@ final class LiveChatRelaunchRecovery {
 
     private static func isOpenForRecovery(namespace: String) -> Bool {
         AdmiralTab.isTab(namespace: namespace) || ChatTabStore.isOpen(namespace: namespace)
+    }
+
+    /// Reads the tab's startup configuration for recovery and names why not. An account change is refused:
+    /// the owner may have switched accounts on purpose (quota, privacy), so recovery never starts a child on
+    /// the old account. The tab shows a notice with Continue on the new account instead.
+    private static func reattachConfiguration(_ descriptor: OpenChatTabMount, tab: LiveChatRelaunchPlan.Observed)
+        -> (config: ChatTabStartupConfiguration?, reason: String) {
+        if let base = ChatTabStartupConfiguration.read(descriptor) {
+            guard Data(base.agent.utf8) == Data(tab.agent.utf8) else { return (nil, "agent_changed") }
+            guard base.pick.first != "fresh" else { return (nil, "pick_changed") }
+            guard Data(base.account.utf8) == Data(tab.account.utf8) else { return (nil, "account_changed") }
+            return (base, "")
+        }
+        guard let state = ChatRegistry.shared.existingViewState(key: tab.namespace) else { return (nil, "chat_state_missing") }
+        if Data(state.chatAgent.utf8) != Data(tab.agent.utf8) { return (nil, "agent_changed") }
+        if PrivacyModePrefs.effective(project: tab.project, paneKey: tab.namespace).usesEphemeralRetention {
+            return (nil, "privacy_changed")
+        }
+        return (nil, "profile_missing")
     }
 
     private func isCurrent(_ target: Target, model: CommandemModel) -> Bool {
