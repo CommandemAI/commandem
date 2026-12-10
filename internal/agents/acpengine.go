@@ -1187,6 +1187,64 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 					continue
 				}
 			}
+			if cfg.provider == "gemini" && opts.Mode == "bypassPermissions" && !codexFullAuto(opts) && card.Tool == "Bash" {
+				// Gemini guarded is outside Ask mode too: a protected name in
+				// the command is only a hint, judged exactly as the Full gate
+				// above judges it (owner rule 2026-12-09). A real target or an
+				// unresolvable one is denied with a reason; a provably
+				// read-only line is allowed and disclosed; the owner's own Ask
+				// rule and the unlifted floor keep their card.
+				cmdText := acpCommandText(call)
+				_, floorHit := sharedUnliftedFloorMatch(eff, "Bash", cmdText)
+				if !floorHit && cmdText != call.Title {
+					_, floorHit = sharedUnliftedFloorMatch(eff, "Bash", call.Title)
+				}
+				screen := fullAutoScreen(eff, cmdText)
+				_, userAsk := policyAskMatch(eff, "Bash", cmdText)
+				if !floorHit && !userAsk && eff.ApprovalSourceError() == nil && screen != "floor" &&
+					(namesProtectedPath(cmdText) || screen == "protected") && !floorSuspect(cmdText) {
+					note, hits := namedStopFor(eff, opts.WorkingDir, "Bash", "", cmdText, false, false)
+					if note == "" && !provablyReadOnlyNamed(cmdText) {
+						note = "cannot resolve the target near a protected path"
+					}
+					if note != "" {
+						reason := "command targets a protected path: " + note
+						if note == "cannot resolve the target near a protected path" {
+							reason = note
+						}
+						optionID := acpOption(permission, "reject_once", "reject_always")
+						if err := replyPermission(acpPending{request: msg, options: permission}, optionID, optionID == ""); err != nil {
+							return sid, err
+						}
+						recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+						writeApprovalJournal(journalRow{ID: approvalID, Agent: cfg.provider, Mode: opts.Mode, Project: opts.Project,
+							Tool: card.Tool, Preview: preview, Decision: "deny", Reason: reason, Cause: CauseBuiltinCheck,
+							Resolution: ResolutionAuto, Incognito: opts.Incognito})
+						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: cfg.display + " request denied: " + reason + "."})
+						emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: call.ToolCallID, Text: "Permission denied: " + reason, ToolError: true, FailureKind: classifyToolFailure("Permission denied: "+reason, nil)})
+						continue
+					}
+					if once := acpOption(permission, "allow_once"); once != "" {
+						if err := replyPermission(acpPending{request: msg, options: permission}, once, false); err != nil {
+							return sid, err
+						}
+						recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
+						for _, h := range hits {
+							writeApprovalJournal(journalRow{ID: approvalID, Agent: cfg.provider, Mode: opts.Mode, Project: opts.Project,
+								Tool: card.Tool, Preview: preview, Decision: "allow", Cause: CauseBuiltinCheck, Causes: []string{CauseBuiltinCheck},
+								Reason:     "built-in " + h.Entry + " check, no card outside Ask mode: " + h.Why,
+								Resolution: ResolutionAuto, Incognito: opts.Incognito})
+							emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Ran without a card (not in Ask mode): " + h.Why + " (" + h.Entry + ")"})
+						}
+						writeApprovalJournal(journalRow{ID: approvalID, Agent: cfg.provider, Mode: opts.Mode, Project: opts.Project,
+							Tool: card.Tool, Preview: preview, Decision: "allow", Cause: CauseBuiltinCheck, Causes: []string{CauseBuiltinCheck},
+							Reason:     "protected name in a read-only command, no protected target resolved",
+							Resolution: ResolutionAuto, Incognito: opts.Incognito})
+						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Ran without a card (not in Ask mode): the command names a protected path but targets none; recorded in the audit log."})
+						continue
+					}
+				}
+			}
 			var grantMatch sharedGrantMatch
 			var grantErr error
 			if !unliftedFloor && !card.PolicyAsk {
