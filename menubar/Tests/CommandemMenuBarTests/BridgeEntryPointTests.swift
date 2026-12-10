@@ -70,11 +70,16 @@ final class BridgeEntryPointTests: XCTestCase {
         let bridgeArm = try XCTUnwrap(w.range(of: "case .bridge:", range: paneBody.upperBound..<w.endIndex))
         let nextArm = try XCTUnwrap(w.range(of: "case .review:", range: bridgeArm.upperBound..<w.endIndex))
         let bridgeRoute = w[bridgeArm.upperBound..<nextArm.lowerBound]
-        for input in ["return AnyView(BridgePaneView(model: model, paneHost: workPaneHost,",
-                      "previewInput: ClickWindowCapture.bridge,",
+        for input in ["return AnyView(BridgePopOutSlot(model: model, paneHost: workPaneHost,",
                       "coordinationProject: coordinationProject,",
                       "coordinationCache: workbenchLaneCache))"] {
             XCTAssertTrue(bridgeRoute.contains(input), "Bridge entry is missing \(input)")
+        }
+        let bridgeSlot = try source("PopOutBridge.swift")
+        for input in ["BridgePaneView(model: model, paneHost: paneHost, previewInput: ClickWindowCapture.bridge,",
+                      "coordinationProject: coordinationProject, coordinationCache: coordinationCache,",
+                      "popOut: popOut)"] {
+            XCTAssertTrue(bridgeSlot.contains(input), "Bridge slot is missing \(input)")
         }
         // Live Review capture supplies both the queue and its matching diff.
         let reviewEnd = try XCTUnwrap(w.range(of: "case .runner:", range: nextArm.upperBound..<w.endIndex))

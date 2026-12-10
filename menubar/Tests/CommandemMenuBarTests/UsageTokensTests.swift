@@ -97,7 +97,7 @@ final class UsageTokensTests: XCTestCase {
 
     func testTilesLabelClaudeDollarsAndNeverShowUnknownAsZero() {
         let tiles = UsageTiles.make(UsageFixtures.report())
-        XCTAssertEqual(tiles.map(\.label), ["All-agents tokens", "Cache share", "Agent runs", "Claude list-price estimate"])
+        XCTAssertEqual(tiles.map(\.label), ["All-agents tokens", "Cache share", "Agent work", "Claude list-price estimate"])
         XCTAssertEqual(tiles[0].value, "83.1B")
         XCTAssertTrue(tiles[3].note.contains("Codex and Gemini dollars are unknown"))
         let none = UsageTiles.make(UsageTokens.Report(allAgents: nil, receipts: nil))
