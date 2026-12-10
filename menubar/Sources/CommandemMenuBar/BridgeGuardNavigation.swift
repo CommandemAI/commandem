@@ -121,7 +121,9 @@ enum GuardNavigation {
     /// A short badge for the agent ("C" for claude, "X" for codex...). nil when
     /// the agent is unknown: no badge is drawn, never a "?".
     static func agentLetter(_ agent: String) -> String? {
-        guard let c = agent.trimmingCharacters(in: .whitespaces).first else { return nil }
+        let name = agent.trimmingCharacters(in: .whitespaces)
+        guard let c = name.first else { return nil }
+        if name.lowercased() == "codex" { return "X" } // "C" is Claude's badge
         return String(c).uppercased()
     }
 }
