@@ -75,12 +75,30 @@ class DemoFleetTests(unittest.TestCase):
         self.assertGreaterEqual(len(kinds - {None}), 3, kinds)
 
     def test_bridge_has_one_open_squadron_with_mixed_members(self):
-        squadrons = self._cli("squadron", "ls", "--json", "--brief")["squadrons"]
+        squadrons = [q for q in self._cli("squadron", "ls", "--json", "--brief")["squadrons"] if not q.get("standing")]
         self.assertEqual(len(squadrons), 1, "the Bridge squadron section would be empty")
         members = squadrons[0]["members"]
         self.assertIn(len(members), (4, 5))
         statuses = {m["status"] for m in members}
         self.assertTrue({"running", "waiting_build_slot", "done"} <= statuses, statuses)
+
+    def test_admirals_guard_is_one_open_standing_squadron(self):
+        squadrons = self._cli("squadron", "ls", "--json", "--brief")["squadrons"]
+        standing = [q for q in squadrons if q.get("standing")]
+        self.assertEqual(len(standing), 1, "the Admiral's Guard is not seeded")
+        members = standing[0]["members"]
+        self.assertEqual(len(members), 5)
+        self.assertEqual(sorted(m.get("duty") or "active" for m in members), ["active", "active", "parked", "standby", "standby"])
+        by_agent = {}
+        for m in members:
+            by_agent.setdefault(m["agent"], []).append(m)
+        self.assertEqual(set(by_agent), {"claude", "codex", "antigravity", "grok"})
+        self.assertEqual(by_agent["antigravity"][0].get("duty"), "standby")
+        self.assertEqual(by_agent["grok"][0].get("duty"), "standby")
+        parked = [m for m in members if m.get("duty") == "parked"]
+        self.assertTrue(parked[0].get("duty_reason"))
+        claimed = [t for t in standing[0].get("planned_tasks", []) if t.get("claimed_by")]
+        self.assertGreaterEqual(len(claimed), 2, standing[0].get("planned_tasks"))
 
     def test_admiral_reads_online_with_a_four_lane_transcript(self):
         status = self._cli("admiral", "status", "--json")["admiral"]
@@ -101,7 +119,7 @@ class DemoFleetTests(unittest.TestCase):
         grok = [r for r in agents["runs"] if r["agent"] == "grok"]
         self.assertEqual(len(grok), 1)
         self.assertEqual(grok[0]["phase"], "executing")
-        members = self._cli("squadron", "ls", "--json", "--brief")["squadrons"][0]["members"]
+        members = [m for q in self._cli("squadron", "ls", "--json", "--brief")["squadrons"] for m in q["members"]]
         self.assertIn("grok", {m["agent"] for m in members})
 
     def test_one_open_owner_decision_with_options(self):

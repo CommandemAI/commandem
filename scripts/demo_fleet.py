@@ -395,6 +395,51 @@ def squadron(support, home):
     return len(members)
 
 
+GUARD_PROJECT = "Harbor Desk"
+GUARD_MISSION = "Link the Pocket pickup"
+GUARD = (
+    # (member, role, agent, model, duty, reason)
+    ("desk-lead", "coordinator", "claude", "sonnet", "active", ""),
+    ("pocket-build", "builder", "codex", "gpt-5", "active", ""),
+    ("kiosk-build", "builder", "antigravity", "default", "standby", ""),
+    ("desk-review", "reviewer", "grok", "grok-4", "standby", ""),
+    ("night-watch", "checker", "claude", "haiku", "parked", "Off shift until the Friday pickup window opens"),
+)
+
+
+def admirals_guard(support, home):
+    """One standing squadron (UI label "Admiral's Guard") through the real verbs:
+    five members on mixed duty and claimed tasks on its Mission board. Members
+    stay silent like the regular seed (no in-process flag). Returns the member count."""
+    cli = shutil.which("commandem") or os.path.expanduser("~/go/bin/commandem")
+    env = {"PATH": os.defpath + ":/opt/homebrew/bin", "HOME": str(home), "COMMANDEM_HOME": str(support),
+           "COMMANDEM_SUPPORT_DIR": str(support)}
+
+    def verb(*args):
+        done = subprocess.run([cli, "squadron", *args], env=env, capture_output=True, text=True)
+        if done.returncode:
+            raise subprocess.SubprocessError(f"squadron {args[0]}: {done.stderr.strip()}")
+        return done.stdout.strip()
+
+    sid = verb("new", GUARD_PROJECT, "--standing", "--as", GUARD[0][0])
+    out = subprocess.run([cli, "roadmap", "--json", GUARD_PROJECT], env=env, cwd=support, capture_output=True, text=True)
+    missions = json.loads(out.stdout)["missions"] if out.returncode == 0 else []
+    mid = next((m.get("id") for m in missions if m.get("title") == GUARD_MISSION), "")
+    if not mid:
+        raise subprocess.SubprocessError("roadmap: the pickup Mission was not found")
+    verb("link", GUARD_PROJECT, sid, "--mission", mid)
+    for name, role, agent, model, duty, reason in GUARD:
+        verb("join", GUARD_PROJECT, "--squadron", sid, "--as", name, "--role", role, "--agent", agent,
+             "--model", model, "--task", "Standing duty: " + role, "--dir", str(support / "guard_lanes" / name))
+        if duty != "active":
+            verb("duty", GUARD_PROJECT, sid, "--as", name, "--" + duty, *(["--reason", reason] if reason else []))
+    verb("queue", GUARD_PROJECT, sid, "--resume")
+    # Claims last: a claim wakes a member to active, and duty is refused while one is held.
+    for name in ("desk-lead", "pocket-build"):
+        verb("claim", GUARD_PROJECT, sid, "--as", name)
+    return len(GUARD)
+
+
 ADMIRAL_HOST = "Harbor API"  # the first project by name: the pane that hosts the Admiral chat
 ADMIRAL_SESSION = "a11d0a01-0000-4000-8000-000000000001"
 ADMIRAL_TURNS = (
@@ -480,6 +525,7 @@ def seed(root, support, home):
     info = write_state(root, support, home, now)
     info["unread_sent"] = unread(support, home)
     info["squadron_members"] = squadron(support, home)
+    info["guard_members"] = admirals_guard(support, home)
     info["admiral_transcript"] = admiral(support, home, root, now)
     info["owner_step_mission"] = owner_step(support, home)
     git(root / "projects" / "harbor-desk", env, "commit", "-am", "docs(desk): ask for the pickup hold length")
