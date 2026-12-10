@@ -22,11 +22,12 @@ final class ChatTabIdentityCaptionTests: XCTestCase {
     }
 
     func testIdentityBuilderCases() {
-        XCTAssertEqual(id(.coordinator, "Orchestrator", "commandem-coord")?.caption, "Coordinator @commandem-coord")
+        XCTAssertEqual(id(.coordinator, "Orchestrator", "commandem-coord")?.caption, "Coordinator commandem-coord")
         XCTAssertEqual(id(.coordinator, "Orchestrator", "commandem-coord")?.detail,
                        "Coordinator @commandem-coord\nPersona: Orchestrator")
-        XCTAssertEqual(id(nil, nil, "commandem-coord")?.caption, "@commandem-coord")
-        XCTAssertEqual(id(.admiral, nil, "@adm")?.caption, "Admiral @adm", "a leading @ is never doubled")
+        XCTAssertEqual(id(nil, nil, "commandem-coord")?.caption, "commandem-coord")
+        XCTAssertEqual(id(.admiral, nil, "@adm")?.caption, "Admiral adm", "a leading @ is dropped from the title")
+        XCTAssertEqual(id(.admiral, nil, "@adm")?.detail, "Admiral @adm", "the tooltip keeps one @")
         XCTAssertNil(id(nil, "Reviewer", nil)?.caption, "a persona alone never becomes the caption")
         XCTAssertEqual(id(nil, "Reviewer", nil)?.detail, "Persona: Reviewer")
         XCTAssertNil(id(nil, nil, nil))
@@ -45,7 +46,7 @@ final class ChatTabIdentityCaptionTests: XCTestCase {
     }
 
     func testCompactIsHandleThenRoleAndCaptionIsCapped() throws {
-        XCTAssertEqual(try XCTUnwrap(id(.coordinator, nil, "commandem-coord")).compact, "@commandem-coord")
+        XCTAssertEqual(try XCTUnwrap(id(.coordinator, nil, "commandem-coord")).compact, "commandem-coord")
         XCTAssertEqual(try XCTUnwrap(id(.testLane, nil, nil)).compact, "Test lane")
         let long = try XCTUnwrap(id(.squadronLead, "Researcher", String(repeating: "a", count: 48)))
         XCTAssertLessThanOrEqual(long.caption?.count ?? 0, 40)
@@ -55,8 +56,8 @@ final class ChatTabIdentityCaptionTests: XCTestCase {
 
     func testWorkingRoleCaptionPersonaInTooltip() {
         let i = item(role: "orchestrator", lane: .coordinator, handle: "commandem-coord")
-        XCTAssertEqual(i.displayTitle, "Coordinator @commandem-coord")
-        XCTAssertEqual(i.narrowTitle, "@commandem-coord")
+        XCTAssertEqual(i.displayTitle, "Coordinator commandem-coord")
+        XCTAssertEqual(i.narrowTitle, "commandem-coord")
         XCTAssertEqual(i.brandTitle, "Claude Opus")
         XCTAssertTrue(i.helpText.hasPrefix("Coordinator @commandem-coord\nPersona: Orchestrator\n"))
         XCTAssertTrue(i.accessibilityText.hasPrefix("Coordinator @commandem-coord\nPersona: Orchestrator\n"))
@@ -65,8 +66,8 @@ final class ChatTabIdentityCaptionTests: XCTestCase {
 
     func testHandleOnlyAndPersonaOnly() {
         let named = item(handle: "side")
-        XCTAssertEqual(named.displayTitle, "@side")
-        XCTAssertEqual(named.narrowTitle, "@side")
+        XCTAssertEqual(named.displayTitle, "side")
+        XCTAssertEqual(named.narrowTitle, "side")
         let roled = item(role: "reviewer")
         XCTAssertEqual(roled.displayTitle, "Claude Opus", "persona alone keeps the old caption")
         XCTAssertTrue(roled.helpText.hasPrefix("Persona: Reviewer\n"))
