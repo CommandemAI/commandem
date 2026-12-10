@@ -82,15 +82,11 @@ final class FrozenDynamicColorTests: XCTestCase {
     func testTabBarOverflowButtonLayerFollowsTheViewAppearance() throws {
         let bar = underAqua { ChatTabBarContainerView(frame: NSRect(x: 0, y: 0, width: 300, height: 30)) }
         let win = hostInDark(bar)
-        func overflowLayerRed() -> CGFloat? {
-            var out: CGFloat?
-            func walk(_ v: NSView) {
-                if let b = v as? NSButton, b.layer?.cornerRadius == 6, let bg = b.layer?.backgroundColor { out = red(bg) }
-                v.subviews.forEach(walk)
-            }
-            walk(bar)
-            return out
-        }
+        // 08b8f14b6 made the chip flat: it has a fill only while hovered, and
+        // that fill is rebuilt on appearance changes. Hover it, then read it.
+        let button = try XCTUnwrap(bar.overflowButtonForTesting as? ChatTabBarIconButton)
+        button.setHovering(true)
+        func overflowLayerRed() -> CGFloat? { button.layer?.backgroundColor.map(red) }
         let before = try XCTUnwrap(overflowLayerRed(), "found no overflow button layer")
         XCTAssertLessThan(before, 0.5, "control: labelColor on Light starts dark")
         switchToDark(win, bar)
