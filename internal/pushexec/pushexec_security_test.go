@@ -45,19 +45,19 @@ func unitRepo(t *testing.T) (home, repo, bare, branch string) {
 }
 
 func TestIdentityHostAllowlistIsExactNotSubstring(t *testing.T) {
-	real, _ := Identity("git@github.com:Scarcrux/commandem.git")
+	real, _ := Identity("git@github.com:ExampleOrg/example-repo.git")
 	for _, u := range []string{
-		"git@evilgithub.example:Scarcrux/commandem.git",
-		"git@github.evil.example:Scarcrux/commandem.git",
-		"ssh://git@github-evil.example.com/Scarcrux/commandem.git",
-		"https://notgithub.com/Scarcrux/commandem",
+		"git@evilgithub.example:ExampleOrg/example-repo.git",
+		"git@github.evil.example:ExampleOrg/example-repo.git",
+		"ssh://git@github-evil.example.com/ExampleOrg/example-repo.git",
+		"https://notgithub.com/ExampleOrg/example-repo",
 	} {
 		id, r := Identity(u)
 		if r == nil && id == real {
 			t.Errorf("%q normalized to the real GitHub repository %q", u, id)
 		}
 	}
-	for _, u := range []string{"git@ssh.github.com:Scarcrux/commandem.git", "git@github-commandem-deploy:Scarcrux/commandem.git"} {
+	for _, u := range []string{"git@ssh.github.com:ExampleOrg/example-repo.git", "git@github-commandem-deploy:ExampleOrg/example-repo.git"} {
 		if id, r := Identity(u); r != nil || id != real {
 			t.Errorf("%q: %q %v, want %q", u, id, r, real)
 		}
