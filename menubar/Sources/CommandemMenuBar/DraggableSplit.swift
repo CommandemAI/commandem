@@ -140,3 +140,30 @@ struct DraggableSplit<First: View, Second: View>: View {
         }
     }
 }
+
+/// Hides a pane's hosting view while a work pane (the Bridge on first run)
+/// covers it, keeping any hidden state the split already set. A hidden
+/// hosting view leaves the key-view loop, so nothing in the covered pane can
+/// take the window's first focus. Trigger: the first-run focus ring over the
+/// Set up agents card; with Full Keyboard Access on, an unnamed proxy at the
+/// root of the covered project pane held the first responder (QA VM probe:
+/// KeyViewProxy, frame 607,261,128,24, AXUnknown, parent the
+/// PaneRoot<ProjectDetailView> hosting view).
+struct CoveredPaneHiding: ViewModifier {
+    let covered: Bool
+    @Environment(\.splitPaneHidden) private var splitHidden
+
+    /// Covered: hidden. Uncovered: the split's own state, or an explicit
+    /// false when the split sets none. Never nil once this modifier applies:
+    /// IsolatedHost only updates isHidden for a non-nil value, so returning
+    /// nil after a work pane closed left the pane hidden for good (owner,
+    /// 2026-12-10 07:38: a blank project pane after relaunch, reverted in
+    /// cbb01ce29).
+    static func hidden(covered: Bool, split: Bool?) -> Bool {
+        covered ? true : (split ?? false)
+    }
+
+    func body(content: Content) -> some View {
+        content.environment(\.splitPaneHidden, Self.hidden(covered: covered, split: splitHidden))
+    }
+}
