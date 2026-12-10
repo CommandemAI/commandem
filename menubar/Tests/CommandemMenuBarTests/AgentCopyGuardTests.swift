@@ -8,6 +8,10 @@ final class AgentCopyGuardTests: XCTestCase {
     // Routing identifiers/model IDs are not copy; the lexer excludes those
     // separately, but still checks a bare name passed to a UI text constructor.
     private static let allowed: [(file: String, substring: String)] = [
+        ("ChatTerminalHandoff.swift", "Only Claude tabs can continue in Terminal."), // Claude-only by code: pauseDecision refuses agent != "claude"; the message names the one agent that can continue in Terminal.
+        ("ChatTerminalHandoff.swift", "claude --resume <interpolation>"), // The literal Claude CLI command the owner runs to continue the session; a command, not a selected-agent label.
+        ("ReviewAction.swift", "Review with Claude (/code-review)"), // The Review action drafts Claude's /code-review command, so it names Claude, not the selected agent.
+        ("ReviewAction.swift", "Drafts /code-review in this project's Claude chat."), // Same Claude-only action: it opens the project's Claude chat to run /code-review.
         ("StuckTurnRecovery.swift", "CLAUDE_CONFIG_DIR"), // Exact Claude CLI environment variable that locates the default Claude profile's transcripts for identity checks; a wire name, not display copy.
         ("ProjectOverviewModel.swift", "Claude only: about "), // Dollars exist only for the Claude sessions (Codex has no price table); the tile must say so.
         ("ProjectOverviewModel.swift", "The legacy tokens total covers Claude main sessions only"), // Names why the old total is not used.
