@@ -81,11 +81,9 @@ import (
 // 2026-12-07: `support` adds only the commandem support CLI identity (reviewed against cmd/commandem/support_bundle.go): 640 -> 641.
 // 2026-12-08: add the pane maximize palette and YOLO CLI rows; rename the Custom auto behavior control: 641 -> 643.
 // 2026-12-09: lane adds only the commandem lane CLI identity (reviewed against gallery/reference-cli.json, identical to man --json): 643 -> 644.
-// 2026-12-10: push adds only the commandem push CLI identity (reviewed against
-// gallery/reference-cli.json and cmd/commandem/push.go; the row target is
-// reference-cli.html#command-push): 644 -> 645.
-const siteReferenceReviewedRowCount = "645"
-const siteReferenceAuthoredIdentitySHA256 = "edca0988dc98ec561deddf10873be14074708201dfd92eb9267df23e47a6b3dc"
+// 2026-12-10: the push row added at 645 was removed after 9f829a650 reverted the verb: 645 -> 644.
+const siteReferenceReviewedRowCount = "644"
+const siteReferenceAuthoredIdentitySHA256 = "0dbb471dba308a2c4e8e953361e8bcc0e4690eed4d919f0575c833338bf4e2b8"
 const siteReferenceServedIdentitySHA256 = "15177642f987ae9cf0a1e4bb75d81bd2e450e08d3aaf4fc0138c9d94dc9d79ef"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
