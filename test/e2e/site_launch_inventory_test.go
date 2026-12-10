@@ -50,7 +50,6 @@ func siteLaunchReviewedHTMLFiles() []string {
 		"release-notes.html",
 		"releases.html",
 		"research-codex-pilot.html",
-		"research-completion-integrity.html",
 		"research-scoring-audit.html",
 		"research.html",
 		"security.html",
@@ -148,7 +147,6 @@ reference.html
 release-notes.html
 releases.html
 research-codex-pilot.html
-research-completion-integrity.html
 research-scoring-audit.html
 research.html
 security.html

@@ -24,20 +24,14 @@ allow docs/research-roadmap-phase2.md                  # JOINT: teammate consent
 allow docs/design-317-capstone-product-positioning.md  # JOINT: teammate consent recorded 2026-11-19 (owner report)
 allow docs/design-317-rr1-export-validation.md         # JOINT: teammate consent recorded 2026-11-19 (owner report)
 allow gallery/research.html                            # already public on the site; owner approved shipping 2026-11-18
-allow gallery/research-completion-integrity.html       # already public on the site; owner approved shipping 2026-11-18
 allow gallery/research-codex-pilot.html                # already public on the site; owner approved shipping 2026-11-18
 allow gallery/research-scoring-audit.html              # already public on the site; owner approved shipping 2026-11-18
-allow gallery/research-paper.json                      # already public on the site; owner approved shipping 2026-11-18
 deny gallery/research*  # Withhold unlisted research pages before the general gallery allow.
-allow gallery/papers/**                                # the published manuscript; owner approved shipping 2026-11-18; teammate consent recorded 2026-11-19 (owner report)
 # The owner authorized the named byline on these published files (2026-11-18);
 # teammate consent recorded 2026-11-19 (owner report). The identity scrub rule
 # for the teammate applies everywhere else.
 # Exact paths only; the identity gate still covers every other file.
 identity-ok gallery/research.html
-identity-ok gallery/research-completion-integrity.html
-identity-ok gallery/research-paper.json
-identity-ok gallery/papers/commandem-completion-integrity-2026-10-18.pdf
 allow docs/impossiblebench-*.md                        # JOINT: teammate consent recorded 2026-11-19 (owner report)
 allow docs/oss-failure-mode-ladder-design.md           # JOINT: teammate consent recorded 2026-11-19 (owner report)
 deny docs/data-ib-zerospend-part1.jsonl                # raw upstream stderr tails; the cleaned copy under research/ ships
