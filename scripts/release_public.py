@@ -36,7 +36,7 @@ import tarfile
 import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
-MAX_ARCHIVE_BYTES = 128 * 1024 * 1024
+MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
 MAX_FILES = 20000
 SECRET_PATTERN = re.compile(
     rb"AIza[0-9A-Za-z_-]{35}|sk-(ant|proj|live)-?[A-Za-z0-9_-]{16,}|"
