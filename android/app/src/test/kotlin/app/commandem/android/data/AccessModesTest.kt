@@ -29,7 +29,7 @@ class AccessModesTest {
         assertEquals("Ask", AccessModes.label("default", "claude"))
         assertEquals("Accept edits", AccessModes.label("acceptEdits", "claude"))
         assertEquals("Auto", AccessModes.label("auto", "claude"))
-        assertEquals("Full access", AccessModes.label("bypassPermissions", "claude"))
+        assertEquals("Custom auto", AccessModes.label("bypassPermissions", "claude"))
         assertEquals("Default", AccessModes.label("default", "antigravity"))
     }
 
@@ -90,7 +90,7 @@ class AccessModesTest {
             AccessModes.warning("gemini", "acceptEdits"),
         )
         assertEquals(
-            "In Full, Gemini can run commands and change files without checking your Ask and Deny rules.",
+            "In YOLO, Gemini can run commands and change files without checking your Ask and Deny rules.",
             AccessModes.warning("gemini", "bypassPermissions"),
         )
         assertNull(AccessModes.warning("claude", "default"))

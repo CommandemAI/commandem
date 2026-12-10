@@ -124,6 +124,7 @@ class BotsModelTest {
             "squadron_template" to listOf("Squadron template", "Squadron templates"),
             "tier" to listOf("Tier", "Tiers"),
             "loadout" to listOf("Loadout", "Loadouts"),
+            "standing_squadron" to listOf("Admiral's Guard", "Admiral's Guards"),
         )
         assertEquals(want.keys, labels.keys)
         for ((id, pair) in want) {
