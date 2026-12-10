@@ -14,14 +14,18 @@
 # Exit 0 only when every PASS step passed; INFO lines never fail the run.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/.." && pwd)"
-vm="${COMMANDEM_TEST_VM:-${COMMANDEM_VM_NAME:-commandem-tahoe27-qa}}"
 app="${1:-${APP:-/Applications/Commandem.app}}"
-. "$here/vm-load-gate.sh"
-vm_load_gate "$vm" fresh-install-vm || exit $?
-. "$here/vm-orphan-cleanup.sh"; vm_cleanup_orphans
 . "$here/vm-gate-guard.sh"
-export VM_GATE_PGREP_PATTERN='scripts/(live-snapshots-vm|swift-test-batch-vm|soak-vm|packaged-install-check-vm|fresh-install-vm)\.sh'
-vm_gate_acquire "$vm" || exit 1
+trap vm_gate_release EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+vm_gate_slot yield || exit 1
+. "$here/vm-load-gate.sh"
+vm_load_gate "$(vm_gate_pin)" fresh-install-vm || exit $?
+. "$here/vm-orphan-cleanup.sh"; vm_cleanup_orphans
+vm_gate_acquire_pool || exit $?
+vm="$COMMANDEM_VM_LEASE_NAME"
 work="$(mktemp -d /tmp/commandem-fresh-install.XXXXXX)"
 trap 'rm -rf "$work"; vm_gate_release' EXIT
 mkdir -p "$work/payload"

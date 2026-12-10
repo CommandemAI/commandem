@@ -181,6 +181,40 @@ echo 'local commandem-tahoe27-qa-2 stopped'
 """)
             self.check_order(root, env, "swift-test-batch-vm", False)
 
+    def test_fresh_install_uses_the_selected_guest_and_output(self):
+        with tempfile.TemporaryDirectory(prefix="vm-pool-fresh-") as directory:
+            root = Path(directory)
+            env = self.fixture(root)
+            del env["COMMANDEM_TEST_VM"]
+            shutil.copy2(REPO / "scripts/fresh-install-vm.sh", root / "scripts")
+            self.write(root / "bin" / "tart", """#!/bin/bash
+[ "$1" = list ] || exit 99
+echo 'local commandem-tahoe27-qa stopped'
+echo 'local commandem-tahoe27-qa-2 stopped'
+""")
+            self.write(root / "scripts" / "vm-run.sh", """#!/bin/bash
+. "$(dirname "$0")/vm-gate-guard.sh"
+vm_gate_inherited || exit 98
+[ "$COMMANDEM_VM_LEASE_NAME" = commandem-tahoe27-qa-2 ] || exit 97
+while [ "$#" -gt 1 ] && [ "$1" != --fetch ]; do shift; done
+[ "$1" = --fetch ] || exit 96
+printf 'PASS %s\n' "$COMMANDEM_VM_LEASE_NAME" > "${2#fresh-out:}/result.txt"
+""")
+            app = root / "fixture.dmg"
+            app.touch()
+            primary_lock = root / "locks" / "commandem-vm-gate-commandem-tahoe27-qa.lock"
+            primary_lock.mkdir()
+            (primary_lock / "pid").write_text(f"{os.getpid()}\n")
+            result = subprocess.run(
+                ["bash", "scripts/fresh-install-vm.sh", str(app)], cwd=root,
+                env=env, capture_output=True, text=True, timeout=10
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertTrue(primary_lock.exists())
+            self.assertFalse((root / "locks" / "commandem-vm-gate-commandem-tahoe27-qa-2.lock").exists())
+            output = root / "menubar/.fresh-install-vm/commandem-tahoe27-qa-2/result.txt"
+            self.assertEqual(output.read_text(), "PASS commandem-tahoe27-qa-2\n")
+
     def plant_build_before_guard(self, root, target):
         path = root / "scripts" / (target + ".sh")
         text = path.read_text()
