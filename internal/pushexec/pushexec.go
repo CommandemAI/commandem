@@ -65,6 +65,9 @@ const (
 	OutcomeFailed  = "failed"
 	OutcomeRefused = "refused"
 	OutcomeDryRun  = "dry-run"
+	// OutcomeStarted is the row written just before the push runs; the final
+	// row for the same id follows it.
+	OutcomeStarted = "started"
 )
 
 const (
@@ -100,6 +103,12 @@ type Request struct {
 	Remote    string
 	Branch    string
 	Requester Requester
+	// Claimed is what the requester said about itself (agent, lane). It is
+	// recorded as claimed_agent / claimed_lane, never as an identity.
+	Claimed Requester
+	// KeyVerified is set by the drainer after the request MAC verified under
+	// its own chat key.
+	KeyVerified bool
 }
 
 // Plan is a validated request.
@@ -117,22 +126,31 @@ type Plan struct {
 
 // Receipt is one push-receipts.jsonl row.
 type Receipt struct {
-	SchemaVersion int       `json:"schema_version"`
-	ID            string    `json:"id"`
-	TS            string    `json:"ts"`
-	Project       string    `json:"project"`
-	Outcome       string    `json:"outcome"`
-	Reason        string    `json:"reason,omitempty"`
-	Remote        string    `json:"remote,omitempty"`
-	Branch        string    `json:"branch,omitempty"`
-	SHA           string    `json:"sha,omitempty"`
-	Identity      string    `json:"remote_identity,omitempty"`
-	Pin           string    `json:"pin,omitempty"`
-	Argv          []string  `json:"argv,omitempty"`
-	ExitCode      int       `json:"exit_code"`
-	Output        string    `json:"output,omitempty"`
-	Executor      string    `json:"executor,omitempty"` // "launchd" or "in-process"
-	Requester     Requester `json:"requester"`
+	SchemaVersion int      `json:"schema_version"`
+	ID            string   `json:"id"`
+	TS            string   `json:"ts"`
+	Project       string   `json:"project"`
+	Outcome       string   `json:"outcome"`
+	Reason        string   `json:"reason,omitempty"`
+	Remote        string   `json:"remote,omitempty"`
+	Branch        string   `json:"branch,omitempty"`
+	SHA           string   `json:"sha,omitempty"`
+	Identity      string   `json:"remote_identity,omitempty"`
+	Pin           string   `json:"pin,omitempty"`
+	Argv          []string `json:"argv,omitempty"`
+	ExitCode      int      `json:"exit_code"`
+	Output        string   `json:"output,omitempty"`
+	Executor      string   `json:"executor,omitempty"` // "launchd" or "in-process"
+	// Requester is the identity the EXECUTOR knows: for a drained request, the
+	// draining chat's own lane (authenticated by the chat ledger), not what the
+	// request said. Authenticated is kept for older readers and means the
+	// same as KeyVerified.
+	Requester Requester `json:"requester"`
+	// ClaimedAgent and ClaimedLane are what the request said about itself.
+	ClaimedAgent string `json:"claimed_agent,omitempty"`
+	ClaimedLane  string `json:"claimed_lane,omitempty"`
+	// KeyVerified: the request signature verified under the draining chat's key.
+	KeyVerified bool `json:"key_verified,omitempty"`
 }
 
 // Refusal is a validation failure with a stable machine rule.
@@ -401,8 +419,9 @@ func Validate(ctx context.Context, home, dir, remote, branch string) (*Plan, *Re
 		Argv: []string{gp, "-C", dir,
 			"-c", "protocol.ext.allow=never", "-c", "protocol.fd.allow=never",
 			"-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+			"-c", "core.sshCommand=ssh", "-c", "credential.helper=",
 			"push", "--porcelain", "--no-follow-tags", "--no-recurse-submodules",
-			remote, sha + ":refs/heads/" + branch},
+			list[0], sha + ":refs/heads/" + branch},
 	}, nil
 }
 
@@ -598,10 +617,18 @@ func FindReceipt(id string) (Receipt, bool) {
 	return found, ok
 }
 
+// FindFinalReceipt is FindReceipt that ignores the "started" row, for a caller
+// that waits for the outcome.
+func FindFinalReceipt(id string) (Receipt, bool) {
+	rc, ok := FindReceipt(id)
+	return rc, ok && rc.Outcome != OutcomeStarted
+}
+
 // Execute validates req from scratch against dir and runs the push. It always
 // writes a receipt and returns it. executor names the launcher for the row.
 func Execute(ctx context.Context, home, dir string, req Request, executor string, x ExecOpts) Receipt {
-	rc := Receipt{ID: req.ID, Project: req.Project, Remote: req.Remote, Branch: req.Branch, Executor: executor, Requester: req.Requester, ExitCode: 1}
+	rc := Receipt{ID: req.ID, Project: req.Project, Remote: req.Remote, Branch: req.Branch, Executor: executor, Requester: req.Requester, ExitCode: 1,
+		ClaimedAgent: req.Claimed.Agent, ClaimedLane: req.Claimed.Lane, KeyVerified: req.KeyVerified}
 	finish := func() Receipt {
 		if err := WriteReceipt(rc); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: push: cannot write the receipt: %v\n", err)
@@ -632,6 +659,22 @@ func Execute(ctx context.Context, home, dir string, req Request, executor string
 		}
 		return finish()
 	}
+	// The hook is repository code: it may have rewritten the remote's URL or
+	// the pin's inputs. Resolve again and refuse if the destination moved. The
+	// sha is not compared: the argv pushes the sha recorded before the hook, so
+	// a branch that moved cannot change what is sent.
+	again, rf2 := Validate(ctx, home, dir, req.Remote, req.Branch)
+	switch {
+	case rf2 != nil:
+		rc.Outcome, rc.Reason = OutcomeRefused, "changed_during_hook: "+rf2.Rule+": "+rf2.Detail
+		return finish()
+	case again.URL != plan.URL || again.Identity != plan.Identity || again.Pin != plan.Pin || again.CommonDir != plan.CommonDir:
+		rc.Outcome, rc.Reason = OutcomeRefused, "changed_during_hook: the remote's push destination changed while the pre-push hook ran ("+plan.Identity+" -> "+again.Identity+")"
+		return finish()
+	}
+	started := rc
+	started.Outcome, started.Reason = OutcomeStarted, "the push is running"
+	_ = WriteReceipt(started)
 	pctx, cancel := context.WithTimeout(ctx, PushTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(pctx, plan.Argv[0], plan.Argv[1:]...)
@@ -744,6 +787,9 @@ type Chat struct {
 	// enforces the unattended/plugin refusal on it, not on env vars.
 	Unattended bool
 	Wrap       Wrapper
+	// Identify returns the draining chat's own agent and lane as the chat
+	// ledger knows them (not as a request said). Optional.
+	Identify func() (agent, lane string)
 	// NoSandbox is set only by a caller that is itself unconfined or already
 	// confined (a lifted chat, `push --drain` run by hand).
 	NoSandbox bool
@@ -764,10 +810,15 @@ func Drain(ctx context.Context, home string, chat Chat, resolve func(name string
 		return nil
 	}
 	var out []Receipt
-	refuseQ := func(id, project, reason string, rq Requester) {
+	// refuseQ writes a refusal. Rows that cannot be attributed to a chat (a
+	// malformed or unreadable file: nobody's key signed it) are persisted but
+	// not returned, so they never read as this chat's own result.
+	refuseQ := func(id, project, reason string, rq Requester, attributed bool) {
 		rc := Receipt{ID: id, Project: project, Outcome: OutcomeRefused, Reason: reason, Executor: executor, Requester: rq, ExitCode: 1}
 		_ = WriteReceipt(rc)
-		out = append(out, rc)
+		if attributed {
+			out = append(out, rc)
+		}
 	}
 	for _, e := range entries {
 		name := e.Name()
@@ -779,6 +830,16 @@ func Drain(ctx context.Context, home string, chat Chat, resolve func(name string
 		b, err := readRegular(path, maxReqBytes, false)
 		var q queued
 		if err != nil || json.Unmarshal(b, &q) != nil || q.ID != id {
+			// Unreadable, a symlink, oversize or malformed: no chat signed it,
+			// so any drainer may refuse it. Removing the entry claims it; only
+			// one drainer wins, so the row is written once.
+			why := "malformed: the request file is not a valid request"
+			if err != nil {
+				why = "unreadable: " + err.Error()
+			}
+			if os.Remove(path) == nil {
+				refuseQ(id, "", why, Requester{}, false)
+			}
 			continue
 		}
 		switch {
@@ -787,31 +848,42 @@ func Drain(ctx context.Context, home string, chat Chat, resolve func(name string
 			if q.Project != chat.Project || os.Remove(path) != nil {
 				continue
 			}
-			refuseQ(id, q.Project, "unauthenticated: the request carries no chat key", Requester{})
+			refuseQ(id, q.Project, "unauthenticated: the request carries no chat key", Requester{}, true)
 			continue
 		case q.KeyID != chat.Auth.KeyID:
-			continue // another lane's request
+			// Another chat's request: its own drainer takes it. One that
+			// outlived the TTL has no live drainer; expire it with a receipt.
+			if t, err := time.Parse(time.RFC3339, q.Created); err == nil && time.Since(t) > 2*RequestTTL && os.Remove(path) == nil {
+				refuseQ(id, q.Project, "expired: no live chat claimed the request within "+(2*RequestTTL).String(), Requester{}, false)
+			}
+			continue
 		}
 		if os.Remove(path) != nil {
 			continue // another drainer claimed it
 		}
 		if !chat.Auth.verify(q) {
-			refuseQ(id, q.Project, "unauthenticated: the request signature does not match this chat's key", Requester{})
+			refuseQ(id, q.Project, "unauthenticated: the request signature does not match this chat's key", Requester{}, true)
 			continue
 		}
-		q.Requester.Authenticated = true
+		// The receipt's requester is this chat's own identity; the request's
+		// agent and lane are only claims.
+		claimed := Requester{Agent: q.Requester.Agent, Lane: q.Requester.Lane}
+		own := Requester{Authenticated: true}
+		if chat.Identify != nil {
+			own.Agent, own.Lane = chat.Identify()
+		}
 		if q.Project != chat.Project {
-			refuseQ(id, q.Project, "wrong_project: the request names another project than this chat's", q.Requester)
+			refuseQ(id, q.Project, "wrong_project: the request names another project than this chat's", own, true)
 			continue
 		}
-		req := Request{ID: id, Project: q.Project, Remote: q.Remote, Branch: q.Branch, Requester: q.Requester}
+		req := Request{ID: id, Project: q.Project, Remote: q.Remote, Branch: q.Branch, Requester: own, Claimed: claimed, KeyVerified: true}
 		if t, err := time.Parse(time.RFC3339, q.Created); err != nil || time.Since(t) > RequestTTL {
-			refuseQ(id, q.Project, "expired: the request was older than "+RequestTTL.String(), q.Requester)
+			refuseQ(id, q.Project, "expired: the request was older than "+RequestTTL.String(), own, true)
 			continue
 		}
 		dir, ok := resolve(q.Project)
 		if !ok {
-			refuseQ(id, q.Project, "unknown_project: not a registered project", q.Requester)
+			refuseQ(id, q.Project, "unknown_project: not a registered project", own, true)
 			continue
 		}
 		out = append(out, Execute(ctx, home, dir, req, executor, ExecOpts{Wrap: chat.Wrap, NoSandbox: chat.NoSandbox, Unattended: chat.Unattended}))

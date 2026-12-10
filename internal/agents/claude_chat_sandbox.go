@@ -191,7 +191,16 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 		contains(profile, workspace) || contains(workspace, profile) {
 		return ctx, nil, errors.New("Claude chat requires separate workspace, provider state, and Commandem support roots")
 	}
-	temp, err := os.MkdirTemp("", "commandem-claude-chat-")
+	// Every chat's scratch lives under one folder so a chat's floor can deny
+	// reading the whole folder and re-allow only its own (security review
+	// 2026-12-09: the push key sits in the scratch, and the app TMPDIR is a
+	// granted root, so a sibling chat could read it). Names stay short: the
+	// scratch is a unix-socket parent.
+	chatsDir := filepath.Join(os.TempDir(), "cmdm-chats")
+	if err := os.MkdirAll(chatsDir, 0o700); err != nil {
+		return ctx, nil, fmt.Errorf("create Claude chat scratch folder: %w", err)
+	}
+	temp, err := os.MkdirTemp(chatsDir, "c")
 	if err != nil {
 		return ctx, nil, fmt.Errorf("create Claude chat scratch: %w", err)
 	}
@@ -263,6 +272,12 @@ func PrepareClaudeChatSandbox(ctx context.Context, opts ChatOpts) (context.Conte
 	}
 	// Read denials apply in every mode, Plan included.
 	prepared.readDenials = laneReadDenials(home, profile)
+	chatsResolved, err := filepath.EvalSymlinks(chatsDir)
+	if err != nil {
+		cleanup()
+		return ctx, nil, fmt.Errorf("canonicalize the chat scratch folder: %w", err)
+	}
+	prepared.readDenials = append(prepared.readDenials, chatsResolved, sandbox.ReadReallowPrefix+resolved)
 	if opts.Mode != "plan" {
 		prepared.roots = append(prepared.roots, workspace)
 		if err := prepared.addLanePaths(opts.WorkingDir, workspace, home, supportRoot); err != nil {

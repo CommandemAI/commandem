@@ -131,7 +131,7 @@ func pushDrainVerb(args []string, jsonOut bool) int {
 	if !ok {
 		return pushFail(jsonOut, "not_executed", "no chat sandbox for the hook")
 	}
-	rcs := pushDrain(sctx, pushexec.Chat{Project: proj.Name, Auth: auth, Unattended: pushexec.Unattended(), Wrap: hs.Wrap, NoSandbox: hs.Lifted})
+	rcs := pushDrain(sctx, pushexec.Chat{Project: proj.Name, Auth: auth, Unattended: pushexec.Unattended(), Wrap: hs.Wrap, NoSandbox: hs.Lifted, Identify: pushChatIdentity})
 	if jsonOut {
 		return emitJSON(map[string]any{"push": map[string]any{"drained": rcs}})
 	}
@@ -225,6 +225,14 @@ func pushRequester() pushexec.Requester {
 		}
 	}
 	return r
+}
+
+// pushChatIdentity is this chat proxy's own lane as the chat ledger records it.
+func pushChatIdentity() (agent, lane string) {
+	if id, ok := laneid.AuthenticatedChatProcess(); ok {
+		return id.Agent, id.Address
+	}
+	return "", ""
 }
 
 // pushOwnerHome is the home the push runs with: ssh keys and git config come
@@ -328,7 +336,7 @@ func pushQueueAndWait(req pushexec.Request, auth pushexec.Auth) (pushexec.Receip
 		time.Sleep(200 * time.Millisecond)
 	}
 	for deadline := time.Now().Add(pushexec.PushTimeout + 30*time.Second); time.Now().Before(deadline); time.Sleep(300 * time.Millisecond) {
-		if rc, ok := pushexec.FindReceipt(req.ID); ok {
+		if rc, ok := pushexec.FindFinalReceipt(req.ID); ok {
 			return rc, ""
 		}
 	}
@@ -350,6 +358,6 @@ func startPushServe(ctx context.Context, project string, unattended bool) func()
 		return nil
 	}
 	sctx, cancel := context.WithCancel(ctx)
-	go pushServe(sctx, pushexec.Chat{Project: project, Auth: auth, Unattended: unattended || pushexec.Unattended(), Wrap: hs.Wrap})
+	go pushServe(sctx, pushexec.Chat{Project: project, Auth: auth, Unattended: unattended || pushexec.Unattended(), Wrap: hs.Wrap, Identify: pushChatIdentity})
 	return cancel
 }
