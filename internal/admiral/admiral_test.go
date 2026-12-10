@@ -429,3 +429,27 @@ func TestT7UsesOnlyTheRecordedLiveSession(t *testing.T) {
 		})
 	}
 }
+
+func TestFromViewMarksOffDutyMembersButNeverAClaimHolder(t *testing.T) {
+	v := squadron.View{
+		ID: "sq-1", Title: "t", Project: "P", Open: true, Standing: true, StaleMinutes: 10,
+		PlannedTasks: []squadron.PlannedTask{{Ref: "1", State: squadron.TaskClaimed, ClaimedBy: "holder", Attempts: 1}},
+		Members: []squadron.MemberView{
+			{Member: squadron.Member{ID: "idle", Duty: squadron.DutyStandby}},
+			{Member: squadron.Member{ID: "parked", Duty: squadron.DutyParked}},
+			{Member: squadron.Member{ID: "active", Duty: squadron.DutyActive}},
+			// Defensive: a claim holder is never treated as off duty.
+			{Member: squadron.Member{ID: "holder", Duty: squadron.DutyStandby}},
+		},
+	}
+	got := map[string]bool{}
+	for _, m := range FromView(v, nil, nil).Members {
+		got[m.ID] = m.OffDuty
+	}
+	want := map[string]bool{"idle": true, "parked": true, "active": false, "holder": false}
+	for id, off := range want {
+		if got[id] != off {
+			t.Errorf("%s OffDuty = %t, want %t", id, got[id], off)
+		}
+	}
+}

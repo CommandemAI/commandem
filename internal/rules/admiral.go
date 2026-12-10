@@ -62,6 +62,9 @@ type AdmMember struct {
 	Claims            []string // planned task refs this member holds
 	NeverBeat         bool     // joined and never beat (T3 wakes without a claim)
 	SubAgent          bool     // an in-process sub-agent of the lead (T3 waits on the lead)
+	// OffDuty is a standby or parked member of a standing squadron. It spends no
+	// tokens: no trigger flags it and nothing wakes it. A claim wakes it.
+	OffDuty bool
 }
 
 // AdmReport is one batched receipt the lead was sent; it wakes the Lookout once.
@@ -268,13 +271,20 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 		stale := time.Duration(AdmiralStaleFactor*staleMinutes(q.StaleMinutes)) * time.Minute
 		verifiedPeers := 0
 		for _, m := range q.Members {
-			if m.ID != q.Coordinator && m.Live && m.SessionVerified && m.Status != "done" && m.Status != "stopped" {
+			if m.ID != q.Coordinator && m.Live && !m.OffDuty && m.SessionVerified && m.Status != "done" && m.Status != "stopped" {
 				verifiedPeers++
 			}
 		}
 		coordinatorWaiting := false
+		coordinatorOffDuty := false
 		for _, m := range q.Members {
 			if !m.Live {
+				continue
+			}
+			if m.OffDuty {
+				// Standby and parked members spend no tokens: no trigger
+				// flags them and nothing wakes them. A claim does.
+				coordinatorOffDuty = coordinatorOffDuty || m.ID == q.Coordinator
 				continue
 			}
 			mref := sref + "/" + m.ID
@@ -352,7 +362,7 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 		// a working peer (a fresh beat or a build-slot wait) holds T7 unless the coordinator cannot act: its
 		// process is dead or its account is at its limit.
 		silent := time.Duration(q.CoordinatorSilentSeconds) * time.Second
-		if q.Coordinator != "" && !coordinatorWaiting && !q.CoordinatorBuildSlot && verifiedPeers > 0 && silent > liveWindow &&
+		if q.Coordinator != "" && !coordinatorOffDuty && !coordinatorWaiting && !q.CoordinatorBuildSlot && verifiedPeers > 0 && silent > liveWindow &&
 			!q.CoordinatorActivity.Live(s.Now, liveWindow) {
 			working := 0
 			coordDead, coordLimited := false, false
@@ -362,7 +372,7 @@ func EvaluateAdmiral(s AdmiralSnapshot) []AdmiralEscalation {
 					coordLimited = m.Account != "" && limited[m.Agent+"\x00"+m.Account]
 					continue
 				}
-				if m.Live && m.SessionVerified && m.Status != "done" && m.Status != "stopped" &&
+				if m.Live && !m.OffDuty && m.SessionVerified && m.Status != "done" && m.Status != "stopped" &&
 					(m.Staleness == "fresh" || m.WaitingBuildSlot || m.Status == "waiting_build_slot") {
 					working++
 				}

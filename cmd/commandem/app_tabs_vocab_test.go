@@ -90,6 +90,7 @@ func TestConceptLabelsVocabIsPinned(t *testing.T) {
 		"guardrails":        {"Guardrails", "Guardrails"},
 		"member":            {"Member", "Members"},
 		"squadron_template": {"Squadron template", "Squadron templates"},
+		"standing_squadron": {"Admiral's Guard", "Admiral's Guards"},
 		"tier":              {"Tier", "Tiers"},
 		"loadout":           {"Loadout", "Loadouts"},
 	}

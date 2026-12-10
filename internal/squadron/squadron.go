@@ -38,7 +38,9 @@ import (
 // Schema 13 fences writers that do not enforce the durable member lane route.
 // Schema 14 fences writers that would drop Member.ReadyReport (added
 // additively in 875aa98d6 without a stamp).
-const CurrentSchemaVersion = 14
+// Schema 15 fences writers that would drop Member.Duty, DutySince and DutyReason
+// (the Admiral's Guard standing duty states).
+const CurrentSchemaVersion = 15
 
 // BaseSchemaVersion identifies pre-handoff records.
 const BaseSchemaVersion = 3
@@ -282,6 +284,12 @@ type Member struct {
 	PriorStatus Status `json:"prior_status,omitempty"`
 	// RelaunchDelivery records the last launch that assigned work to this member.
 	RelaunchDelivery *RelaunchDelivery `json:"relaunch_delivery,omitempty"`
+	// Duty is the standing-board duty state (vocab squadron_member_duties).
+	// Empty reads active. It is separate from Status: a standby member keeps
+	// its last reported status, so a beat cannot overwrite the duty.
+	Duty       Duty       `json:"duty,omitempty"`
+	DutySince  *time.Time `json:"duty_since,omitempty"`
+	DutyReason string     `json:"duty_reason,omitempty"`
 }
 
 // Span is one stretch of a member reporting one status.

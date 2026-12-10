@@ -134,6 +134,8 @@ func PendingReports(s *Squadron, v View, now time.Time) []ReportItem {
 			}
 			add(ReportItem{Key: fmt.Sprintf("done:%s:%d", mv.ID, at.Unix()), Kind: ReportDone, Member: mv.ID, At: at,
 				Text: mv.ID + " is done" + taskSuffix(mv.Member)})
+		case mv.OffDuty():
+			// Standby and parked members are never pinged or flagged.
 		case mv.Live() && mv.Status != StatusStopped && mv.NeverBeat():
 			if neverBeat := max(neverBeatThrFactor*StaleThreshold(v.StaleMinutes), thr); now.Sub(mv.JoinedAt) > neverBeat {
 				at := mv.JoinedAt.Add(neverBeat)

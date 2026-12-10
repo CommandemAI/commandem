@@ -42,6 +42,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/roadmap"
 	"github.com/CommandemAI/commandem/internal/squadron"
+	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/CommandemAI/commandem/internal/swarm"
 	"github.com/CommandemAI/commandem/internal/workbench"
@@ -100,6 +101,8 @@ func cmdSquadron(cmd *cobra.Command, args []string) int {
 		return squadronHandoff(cmd, rest)
 	case "bind":
 		return squadronBind(cmd, rest)
+	case "duty":
+		return squadronDuty(cmd, rest)
 	case "claim", "done":
 		return squadronClaimOrDone(cmd, rest, action == "done")
 	case "queue", "release":
@@ -107,7 +110,7 @@ func cmdSquadron(cmd *cobra.Command, args []string) int {
 	case "messages":
 		return squadronMessages(cmd, rest)
 	}
-	return squadronUsage(fmt.Sprintf("unknown squadron action %q (new, fanout, join, beat, leave, ls, show, stop, close, link, rename, handoff, bind, claim, done, queue, release, messages)", action))
+	return squadronUsage(fmt.Sprintf("unknown squadron action %q (new, fanout, join, beat, leave, ls, show, stop, close, link, rename, handoff, bind, duty, claim, done, queue, release, messages)", action))
 }
 
 // squadronBaseName resolves a project pattern to its BASE project name: a
@@ -466,15 +469,32 @@ func squadronNew(cmd *cobra.Command, rest []string) int {
 	if len(rest) == 1 {
 		pattern = rest[0]
 	}
-	if strings.TrimSpace(title) == "" {
+	standing, _ := cmd.Flags().GetBool("standing")
+	if strings.TrimSpace(title) == "" && !standing {
 		return squadronUsage("squadron new needs --title")
+	}
+	if strings.TrimSpace(title) == "" {
+		title = "Standing squadron"
 	}
 	base, cfg, code := squadronBaseName(pattern)
 	if base == "" {
 		return code
 	}
+	if standing {
+		unlock, err := store.Lock(filepath.Join(squadron.Open().Dir(), "standing-new"))
+		if err != nil {
+			return squadronErr(err)
+		}
+		defer unlock()
+		if existing, err := squadronOpenStanding(base); err != nil {
+			return squadronErr(err)
+		} else if existing != nil {
+			return squadronEmitNew(existing, jsonOut)
+		}
+	}
 	now := time.Now()
 	sq := squadron.New(title, base, now)
+	sq.Standing = standing
 	sq.SwarmID = swarmID
 	sq.OriginChat = strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ADDRESS"))
 	chatAddress, _ := cmd.Flags().GetString("chat-address")
@@ -522,6 +542,10 @@ func squadronNew(cmd *cobra.Command, rest []string) int {
 	if err := squadron.Open().Create(sq); err != nil {
 		return squadronErr(err)
 	}
+	return squadronEmitNew(sq, jsonOut)
+}
+
+func squadronEmitNew(sq *squadron.Squadron, jsonOut bool) int {
 	if jsonOut {
 		return emitJSON(map[string]any{"squadron": squadronView(sq)})
 	}

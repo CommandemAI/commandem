@@ -1218,7 +1218,7 @@ func subcommands() []*cobra.Command {
 				fs.String("by", "", "With set: who parked the lane, such as the coordinator or the Admiral.")
 				fs.Bool("json", false, "Emit a named JSON object, lane_park for set and clear, lane_parks for ls.")
 			}, cmdLanePark),
-		withProjectCompletion(leafCobra("squadron [new|fanout|join|beat|leave|ls|show|stop|close|link|rename|handoff|bind|claim|done|queue|release|messages] [<project>] [<id>]", "A group of agent lanes working one job. Fan out disjoint slices from a checked plan, report progress, claim tasks, and stop through scoped controls.",
+		withProjectCompletion(leafCobra("squadron [new|fanout|join|beat|leave|ls|show|stop|close|link|rename|handoff|bind|duty|claim|done|queue|release|messages] [<project>] [<id>]", "A group of agent lanes working one job. Fan out disjoint slices from a checked plan, report progress, claim tasks, and stop through scoped controls.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit a named JSON object (squadron, squadrons, member, stop, queue, binding or squadron_fanout).")
 				fs.String("title", "", "With new: the squadron's title. With rename: the new title (the handle follows).")
@@ -1226,6 +1226,10 @@ func subcommands() []*cobra.Command {
 				fs.String("chat", "", "With link: move the squadron to a stable chat tab identity in the same project.")
 				fs.String("chat-label", "", "With link --chat: the destination tab's display name for the move notice.")
 				fs.String("swarm", "", "With new: link a launched squadron by id.")
+				fs.Bool("standing", false, "With new: the project's standing squadron (Admiral's Guard); idempotent, returns the open one if it exists. Needs no --title.")
+				fs.Bool("active", false, "With duty: put the member on duty.")
+				fs.Bool("standby", false, "With duty: standby; the member is not polled, alerted on or woken until it claims a task.")
+				fs.Bool("parked", false, "With duty: parked; a dead process is expected and nothing alerts.")
 				fs.String("to", "", "With handoff or bind: the live member who becomes the coordinator (recorded additively; Lookout follows it).")
 				fs.String("lane-key", "", "With bind: independently verified live lane key for the selected member.")
 				fs.String("confirm", "", "With bind: confirm the exact coordinator change from a matching preview.")
