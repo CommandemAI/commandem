@@ -269,6 +269,8 @@ struct ChangeReviewCard: View {
                 ChatRegistry.shared.viewState(for: project).tab = .chat
             }
             .help("Hands the review to this project's chat as an editable draft.")
+            Button(ReviewAction.buttonTitle) { ReviewAction.open(project: project) }
+                .help(ReviewAction.help)
             Spacer()
         }
         .buttonStyle(.bordered)
