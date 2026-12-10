@@ -294,7 +294,7 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
         }
     }
 
-    func testStoredLiveTabsResumeExactSessionsOnceWhileIdleAndClosedRemainUnstarted() async throws {
+    func testStoredOpenTabsResumeExactSessionsOnceAndClosedRemainUnstarted() async throws {
         try await fixture { f in
             let calibration = await HistoryPageCapture.read(executable: f.cli.path,
                 arguments: ["sessions", "--session", "owned-relaunch-0"])
@@ -310,12 +310,13 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
             recovery.resume(model: f.model)
             print("LIVE_RELAUNCH_DISPATCH_SECONDS \(ProcessInfo.processInfo.systemUptime-began)")
             await recovery.waitForCompletion()
-            XCTAssertEqual(f.calls().count, 1, "actual exact live startup is missing")
-            XCTAssertEqual(f.calls().first?["sid"] as? String, "owned-relaunch-0")
-            if let argv = f.calls().first?["argv"] as? [String] { XCTAssertFalse(argv.contains("@latest")) }
+            // 2026-12-09: the idle open tab (index 1) is replayed too; only the closed tab stays unstarted.
+            XCTAssertEqual(f.calls().count, 2, "live and idle open tabs both reattach; the closed one does not")
+            XCTAssertEqual(Set(f.calls().compactMap { $0["sid"] as? String }), ["owned-relaunch-0", "owned-relaunch-1"])
+            for call in f.calls() { if let argv = call["argv"] as? [String] { XCTAssertFalse(argv.contains("@latest")) } }
             recovery.resume(model: f.model)
             await recovery.waitForCompletion()
-            XCTAssertEqual(f.calls().count, 1, "repeat launch selection must not repeat a start")
+            XCTAssertEqual(f.calls().count, 2, "repeat launch selection must not repeat a start")
             XCTAssertTrue(f.calls("turns").isEmpty, "restart mode Off reattaches without spending a turn")
         }
     }

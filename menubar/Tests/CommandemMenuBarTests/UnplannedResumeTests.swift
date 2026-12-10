@@ -22,6 +22,32 @@ final class UnplannedResumeTests: XCTestCase {
                                      facts: RelaunchResumeFacts(enabled: enabled))
     }
 
+    private func decide(_ state: UnplannedTurnState, mark: ChatTurnGuardPrefs.Mark? = nil,
+                        workInFlight: Bool) -> UnplannedResumePolicy.Outcome {
+        UnplannedResumePolicy.decide(agent: "claude", session: "s1", state: state, mark: mark,
+                                     facts: RelaunchResumeFacts(enabled: true), workInFlight: workInFlight)
+    }
+
+    /// Owner approval 2026-12-09: a finished or unreadable transcript no longer vetoes a lane that had work in
+    /// flight (an idle lane with a squadron claim). Both skips used to leave the lane idle or behind a banner.
+    func testWorkInFlightOutranksAFinishedOrUnknownTranscript() {
+        XCTAssertEqual(decide(.finished, workInFlight: false), .none(.turnFinished), "control: no work, no continue")
+        XCTAssertEqual(decide(.unknown, workInFlight: false), .none(.transcriptUnknown), "control")
+        XCTAssertEqual(decide(.finished, workInFlight: true), .policy(.autoSend))
+        XCTAssertEqual(decide(.unknown, workInFlight: true), .policy(.autoSend))
+    }
+
+    /// The owner's Stop, an open approval card and the policy's own vetoes still win over work in flight.
+    func testWorkInFlightNeverOverridesStopApprovalOrTheSetting() {
+        XCTAssertEqual(decide(.ownerStopped, workInFlight: true), .none(.ownerStopped))
+        XCTAssertEqual(decide(.finished, mark: .stopped, workInFlight: true), .none(.ownerStopped))
+        XCTAssertEqual(decide(.finished, mark: .approval, workInFlight: true), .none(.approvalPending))
+        XCTAssertEqual(UnplannedResumePolicy.decide(agent: "claude", session: "s1", state: .finished, mark: nil,
+            facts: RelaunchResumeFacts(enabled: false), workInFlight: true), .policy(.offerContinue))
+        XCTAssertEqual(UnplannedResumePolicy.decide(agent: "claude", session: nil, state: .finished, mark: nil,
+            facts: RelaunchResumeFacts(), workInFlight: true), .none(.noSession))
+    }
+
     func testCutOffClaudeTurnAutoContinuesAfterAnyRestart() {
         XCTAssertEqual(UnplannedTurnProbe.state(agent: "claude", lines: [human, toolUse]), .cutOff)
         XCTAssertEqual(decide(.cutOff), .policy(.autoSend))
