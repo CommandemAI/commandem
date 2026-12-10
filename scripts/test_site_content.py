@@ -565,3 +565,15 @@ class AccountNotifySiteTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BoxedLegendPaddingTests(unittest.TestCase):
+    def test_storefront_kind_legend_is_padded_inside_its_border(self):
+        html = (Path(__file__).resolve().parent.parent / "gallery" / "storefront.html").read_text()
+        rule = re.search(r"\.kindsplit \{([^}]*)\}", html).group(1)
+        self.assertRegex(rule, r"padding:\s*\d+px \d+px")
+
+    def test_pages_hold_no_em_dashes_in_prose(self):
+        for page in sorted((Path(__file__).resolve().parent.parent / "gallery").glob("guide-*.html")):
+            self.assertNotIn("\u2014", page.read_text(), page.name)
+            self.assertNotIn("&mdash;", page.read_text(), page.name)
