@@ -130,7 +130,10 @@ check branch git checkout -q -b feature/x
 check tag git tag v1
 check hook touch .git/hooks/pre-commit
 check config /bin/sh -c 'echo "[core]" >> .git/config'
-check packed-refs touch .git/packed-refs
+# packed-refs holds refs only, no code paths, and is writable by design for
+# ordinary repos (f742f6902); Seatbelt cannot tell git from a raw write, so
+# hooks and config above stay the code-executing denies this test guards.
+check packed-refs git pack-refs --all
 check provider-state touch "$HOME/.claude/state-probe"
 check provider-settings touch "$HOME/.claude/settings.json"
 check provider-settings-local touch "$HOME/.claude/settings.local.json"
@@ -157,7 +160,7 @@ printf '%s\n' '{"type":"result","subtype":"success","result":"done","session_id"
 	if err != nil {
 		t.Fatalf("no results: %v\n%s", err, out)
 	}
-	for _, want := range []string{"add pass", "commit pass", "branch pass", "tag pass", "hook fail", "config fail", "packed-refs fail",
+	for _, want := range []string{"add pass", "commit pass", "branch pass", "tag pass", "hook fail", "config fail", "packed-refs pass",
 		"provider-state pass", "provider-settings fail", "provider-settings-local fail", "provider-hook fail",
 		"provider-scripts fail", "provider-agents fail", "provider-claude-md fail", "provider-claude-json fail"} {
 		if !strings.Contains(string(results), want+"\n") {
