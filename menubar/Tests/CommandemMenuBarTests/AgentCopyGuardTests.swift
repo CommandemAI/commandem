@@ -340,9 +340,21 @@ private struct CopyScanner {
     private var i = 0
     private var line = 1
     private var hits: [CopyLiteral] = []
+    private static let directUIPrefix = try! NSRegularExpression(pattern:
+        #"(?:Text|Label|Button|TextField|Section|Menu|help|accessibilityLabel|accessibilityHint|title:)\s*\(?\s*$"#)
     init(_ source: String) { chars = Array(source) }
     mutating func scan() -> [CopyLiteral] { code(); return hits }
-    private func at(_ s: String) -> Bool { chars[i...].starts(with: Array(s)) }
+    // Compared in place: this runs at least twice per source character
+    // (the // and /* checks), and allocating Array(s) on every call made the
+    // two whole-tree scans take 12.7 s and 10.8 s (slow-test budget, 1305.49).
+    private func at(_ s: String) -> Bool {
+        var j = i
+        for c in s {
+            guard j < chars.count, chars[j] == c else { return false }
+            j += 1
+        }
+        return true
+    }
     private mutating func advance(_ n: Int = 1) {
         for _ in 0..<n where i < chars.count {
             if chars[i] == "\n" { line += 1 }
@@ -381,9 +393,10 @@ private struct CopyScanner {
     private mutating func literal(hashes: Int) {
         let startLine = line
         let prefix = String(chars[max(0, i - 100)..<i])
-        let direct = prefix.range(of:
-            #"(?:Text|Label|Button|TextField|Section|Menu|help|accessibilityLabel|accessibilityHint|title:)\s*\(?\s*$"#,
-            options: .regularExpression) != nil
+        // Compiled once: String.range(of:options: .regularExpression) recompiled
+        // this pattern for each of the ~59,000 literals in Sources (most of
+        // the scan's time).
+        let direct = Self.directUIPrefix.firstMatch(in: prefix, range: NSRange(prefix.startIndex..., in: prefix)) != nil
         advance(hashes)
         let quotes = at("\"\"\"") ? 3 : 1
         advance(quotes)
