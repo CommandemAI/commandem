@@ -2336,7 +2336,7 @@ func subcommands() []*cobra.Command {
 				fs.String("add-task", "", "With --set N: add a checklist task to Mission N.")
 				fs.Int("toggle-task", 0, "With --set N: toggle task M of Mission N done/undone.")
 				fs.Int("cycle-task", 0, "With --set N: cycle task M's state pending->done->ask->skip.")
-				fs.String("task-state", "", "With --set N: set task M's state as \"M=state\" (state: pending|done|ask|skip); with --add-task a bare state applies to the new task. ask = an owner step: an agent stops + prompts here and it appears under Your steps in Needs you; skip = agents pass over it.")
+				fs.Var(new(roadmapTaskStateFlag), "task-state", "With --set N: set task M's state as \"M=state\" (state: pending|done|ask|skip); with --add-task a bare state applies to the new task. ask = an owner step: an agent stops + prompts here and it appears under Your steps in Needs you; skip = agents pass over it.")
 				fs.Int("rm-task", 0, "With --set N: remove task M from Mission N.")
 				fs.String("task-note", "", "With --add-task: steps, a link or a command for the task (shown copyable on an owner step). With --set and no --add-task: \"M=text\" replaces the note on task M. An owner step (ask) needs a note; a decision needs an options block.")
 				fs.String("from-chat", "", "With --add-task --task-state ask: the chat session that raised this owner step (defaults to $COMMANDEM_CHAT_ADDRESS).")

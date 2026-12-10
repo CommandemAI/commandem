@@ -1579,6 +1579,23 @@ func normStatus(s, fallback string) string {
 	return fallback
 }
 
+// roadmapTaskStateFlag keeps the single-edit syntax and rejects repeats at
+// flag parsing time, before any task can be changed.
+type roadmapTaskStateFlag struct {
+	value string
+	set   bool
+}
+
+func (f *roadmapTaskStateFlag) String() string { return f.value }
+func (f *roadmapTaskStateFlag) Type() string   { return "string" }
+func (f *roadmapTaskStateFlag) Set(value string) error {
+	if f.set {
+		return fmt.Errorf("--task-state may be specified only once; use a separate roadmap command for each task")
+	}
+	f.value, f.set = value, true
+	return nil
+}
+
 // parseTaskState parses a --task-state "M=state" value into a 1-based task
 // index and a validated state token. ok=false on a malformed value or an
 // unknown state.
