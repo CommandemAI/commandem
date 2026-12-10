@@ -137,7 +137,7 @@ host form refuses:
 All the VM targets (`swift-test-batch-vm`, `live-snapshots-vm`, `soak-vm`, `packaged-install-check-vm`, `update-path-test-vm`) share `scripts/vm-load-gate.sh` (refuse with exit 75 when
 the 1-minute load is 14 or more, or two VMs already run; `COMMANDEM_VM_GATE_WAIT=<s>`
 waits) and `vm-gate-guard.sh` (one gate run per VM). Swift batches, live snapshots,
-soaks, and standalone VM runs reserve the first stopped, unlocked guest from
+soaks, fresh-install checks, and standalone VM runs reserve the first stopped, unlocked guest from
 `commandem-tahoe27-qa` and `commandem-tahoe27-qa-2`. If only one guest is
 installed, jobs wait for it or exit 75. Use `COMMANDEM_QA_VM=<name>` to pin a
 guest. The pin takes precedence over `COMMANDEM_TEST_VM` and `COMMANDEM_VM_NAME`.
