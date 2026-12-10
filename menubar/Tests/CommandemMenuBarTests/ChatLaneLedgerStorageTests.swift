@@ -27,7 +27,7 @@ final class ChatLaneLedgerStorageTests: XCTestCase {
         XCTAssertEqual(initial.lstart, birth)
         XCTAssertEqual(initial.ownerPid, ownerPID)
         XCTAssertEqual(initial.ownerLstart, ownerBirth)
-        XCTAssertEqual(initial.preferenceKey, "fixture-pane")
+        XCTAssertEqual(initial.preferenceKey, "fixture-pane\u{01}tab:0")
         XCTAssertNil(initial.sessionID)
         XCTAssertNil(initial.state)
 
