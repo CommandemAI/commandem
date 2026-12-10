@@ -171,7 +171,8 @@ enum SquadronChatUpdates {
     }
 
     private static func finishTime(_ finish: String) -> String {
-        ISODateCache.parse(finish)?.formatted(date: .abbreviated, time: .shortened) ?? finish
+        if let year = Int(finish.prefix(4)), year < GoTime.minRealYear { return "--" }
+        return ISODateCache.parse(finish)?.formatted(date: .abbreviated, time: .shortened) ?? finish
     }
 
     private static func finishSummary(_ squadron: SquadronJSON, at finish: String) -> String {
