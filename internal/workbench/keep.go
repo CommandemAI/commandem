@@ -137,7 +137,11 @@ func commitKeptIndex(st State, expectedHead, message string) (string, error) {
 	}
 	cmd := safegit.CommandWithHooks(nil, st.Dir, "commit", "-m", message)
 	if output, err := cmd.CombinedOutput(); err != nil {
-		return "", fmt.Errorf("keep-work commit failed: %w\n%s", err, strings.TrimSpace(string(output)))
+		detail := strings.TrimSpace(string(output))
+		if keepSwiftFileTransportRefused(detail) {
+			detail += fmt.Sprintf("\nRun `swift package resolve` in %q from your Terminal, then retry keeping the workbench.", filepath.Join(st.Dir, "menubar"))
+		}
+		return "", fmt.Errorf("keep-work commit failed: %w\n%s", err, detail)
 	}
 	next, err := keepHead(st)
 	if err != nil {
@@ -152,6 +156,20 @@ func commitKeptIndex(st State, expectedHead, message string) (string, error) {
 		return "", fmt.Errorf("kept commit tree differs from the verified staged tree")
 	}
 	return next, nil
+}
+
+func keepSwiftFileTransportRefused(output string) bool {
+	swiftHook := false
+	for line := range strings.SplitSeq(output, "\n") {
+		line = strings.TrimSpace(line)
+		if hook, ok := strings.CutPrefix(line, "- hook id: "); ok {
+			swiftHook = hook == "swift-test-menubar"
+		}
+		if swiftHook && (line == "fatal: transport 'file' not allowed" || line == "fatal: transport file not allowed") {
+			return true
+		}
+	}
+	return false
 }
 
 func verifyKeepWorktree(st State, expectedHead string) error {
