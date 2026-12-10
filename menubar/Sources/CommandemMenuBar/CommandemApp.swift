@@ -2556,6 +2556,10 @@ struct CommandemCommands: Commands {
                 .keyboardShortcut(.downArrow, modifiers: [.control, .option])
             Button("Previous Project") { run("project:prev") }
                 .keyboardShortcut(.upArrow, modifiers: [.control, .option])
+            Button("Next Active Guard Member") { run("guard:next") }
+                .keyboardShortcut("]", modifiers: [.control, .command])
+            Button("Previous Active Guard Member") { run("guard:prev") }
+                .keyboardShortcut("[", modifiers: [.control, .command])
             Divider()
             Group {
                 // Every destination, in toolbar order (ToolbarShortcuts.menuOrder).

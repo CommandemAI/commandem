@@ -4607,6 +4607,10 @@ struct CommandemWindowView: View {
             case "chatTab:prev": cycleChatTab(-1)
             case "chatTab:next": cycleChatTab(1)
             case "chatTab:search": openChatTabSearch()
+            case "guard:next":
+                if let notice = GuardNavigator.shared.cycle(1) { model.flash(notice) }
+            case "guard:prev":
+                if let notice = GuardNavigator.shared.cycle(-1) { model.flash(notice) }
             case let command where command.hasPrefix("tabSearchOther:") && LiveSnapshot.enabled:
                 tabSearchOtherFixture(String(command.dropFirst("tabSearchOther:".count)))
             case let c where c.hasPrefix("loadout:"): LoadoutShortcut.post(command: c, project: selection)

@@ -19,6 +19,8 @@ enum BridgeEffect: Equatable {
     case handoff(WorkPaneHandoff)
     case revealSquadronWorkbench(String)
     case openSquadronChat(project: String, member: SquadronMemberJSON)
+    /// Focus an existing tab only; a member without one flashes a notice.
+    case focusGuardMember(project: String, member: SquadronMemberJSON)
     /// Stop a whole squadron: asks first unless the remembered answer says never ask.
     case stopSquadron(project: String, squadron: String, confirm: Bool)
     case flash(String)
@@ -92,6 +94,13 @@ enum BridgeActionMap {
                 return .flash("This member has no recorded chat.")
             }
             return .openSquadronChat(project: project, member: member)
+        case .focusGuardMember:
+            let squadronID = String(id.prefix(while: { $0 != "/" }))
+            guard let member = context.squadronMembers[id], let project = context.squadronProjects[squadronID],
+                  [member.chat_address, member.session_id].contains(where: { $0?.isEmpty == false }) else {
+                return .flash(GuardNavigation.noTabNotice)
+            }
+            return .focusGuardMember(project: project, member: member)
         case .openSquadronWorkbench:
             guard let path = context.squadronMembers[id]?.workbench_dir, !path.isEmpty else {
                 return .flash("This member has no recorded workbench.")
@@ -143,6 +152,19 @@ struct BridgePendingAction: Identifiable {
     var runAlways: (() -> Void)? = nil
 }
 
+private struct BridgeActionPerformKey: EnvironmentKey {
+    static let defaultValue: (BridgeAction.Verb, String) -> Void = { _, _ in }
+}
+
+extension EnvironmentValues {
+    /// The host's one Bridge action route, for views that act without a URL
+    /// (the Admiral's Guard card). Inert outside a bridgeActions host.
+    var bridgeActionPerform: (BridgeAction.Verb, String) -> Void {
+        get { self[BridgeActionPerformKey.self] }
+        set { self[BridgeActionPerformKey.self] = newValue }
+    }
+}
+
 /// Hosts the link handling, confirmations and the Debrief sheet for a document.
 struct BridgeActionHost: ViewModifier {
     let model: CommandemModel
@@ -164,6 +186,7 @@ struct BridgeActionHost: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .environment(\.bridgeActionPerform, { verb, id in perform(verb: verb, id: id) })
             .environment(\.squadronExpandedHost,
                          SquadronExpandedHost(commandemPath: model.commandemPath, flash: { model.flash($0) }))
             .environment(\.openURL, OpenURLAction { url in
@@ -235,6 +258,8 @@ struct BridgeActionHost: ViewModifier {
             FileReveal.reveal(path: path, isDirectory: true)
         case .openSquadronChat(let project, let member):
             openSquadronChat(project: project, member: member)
+        case .focusGuardMember(let project, let member):
+            if !focusLiveChat(project: project, member: member) { model.flash(GuardNavigation.noTabNotice) }
         case .flash(let message):
             model.flash(message)
         case .stopSquadron(let project, let squadron, let confirm):
@@ -263,20 +288,8 @@ struct BridgeActionHost: ViewModifier {
     }
 
     private func openSquadronChat(project: String, member: SquadronMemberJSON) {
+        if focusLiveChat(project: project, member: member) { return }
         let registry = ChatRegistry.shared
-        let addresses = [member.chat_address, member.session_id].compactMap { $0 }
-        let chat = addresses.lazy.compactMap { registry.runningChat(announceAddress: $0) }.first
-        if let chat, !chat.registryPreferenceKey.isEmpty {
-            let namespace = chat.registryPreferenceKey
-            let pane = ChatTabStore.currentOwner(of: namespace) ?? ChatRegistry.basePaneKey(namespace)
-            let tabs = ChatTabStore.state(for: pane)
-            if let tab = tabs.ids.first(where: { ChatTabStore.resolvedNamespace(forLocalID: $0, inPane: pane) == namespace }) {
-                ChatTabStore.select(tab, in: pane)
-                registry.viewState(project: project, key: namespace).tab = .chat
-                model.navigate(to: project, reason: "opened from the squadron")
-                return
-            }
-        }
         guard let session = member.session_id, !session.isEmpty,
               session != member.chat_address,
               session.range(of: #"^[a-z][a-z0-9:_-]*@[0-9a-f-]{36}$"#, options: .regularExpression) == nil else {
@@ -285,6 +298,22 @@ struct BridgeActionHost: ViewModifier {
         }
         registry.viewState(for: project).selectSession(session, agent: member.agent, account: member.account)
         model.navigate(to: project, reason: "opened from the squadron")
+    }
+
+    /// Selects the member's existing chat tab; false when it has none open.
+    private func focusLiveChat(project: String, member: SquadronMemberJSON) -> Bool {
+        let registry = ChatRegistry.shared
+        let key = GuardNavigation.tabKey(chatAddress: member.chat_address, sessionID: member.session_id) {
+            registry.runningChat(announceAddress: $0)?.registryPreferenceKey
+        }
+        guard let namespace = key else { return false }
+        let pane = ChatTabStore.currentOwner(of: namespace) ?? ChatRegistry.basePaneKey(namespace)
+        let tabs = ChatTabStore.state(for: pane)
+        guard let tab = tabs.ids.first(where: { ChatTabStore.resolvedNamespace(forLocalID: $0, inPane: pane) == namespace }) else { return false }
+        ChatTabStore.select(tab, in: pane)
+        registry.viewState(project: project, key: namespace).tab = .chat
+        model.navigate(to: project, reason: "opened from the squadron")
+        return true
     }
 
     private func runCLI(_ args: [String], success: String) async {
