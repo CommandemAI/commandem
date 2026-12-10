@@ -723,14 +723,10 @@ final class LiveChatRelaunchRecovery {
                     && target.resume.observation.awaitingDecision != true)
                 let decision = interrupted
                     ? RelaunchResumePolicy.decide(chat.relaunchResumeFacts(interrupted: true, enabled: enabled)) : .none(.notInterrupted)
-                // Claude hello follows only a bounded refusal peek. It permits
-                // reattachment, not an automatic input before native init.
-                if decision == .autoSend, config.agent == "claude", chat.sessionID == nil {
-                    skip(target.resume.observation, reason: "native_session_unconfirmed_no_message")
-                    chat.showRelaunchInterruption("Session reattached, but \(ChatAgentPrefs.label(config.agent)) has not confirmed its session. No automatic message was sent. Reconnect manually.",
-                                                 awaitingNativeSession: target.resume.exactSessionID)
-                    return
-                }
+                // Claude stream-json is silent until its first stdin, so its session id cannot
+                // confirm before a continuation. The exact `--resume <id>` hello (checked by
+                // exactResumedSessionReady above) is the admission; init is verified afterward
+                // and a differing id stops the chat with a visible notice.
                 note("RELAUNCH-RESTORE step=policy project=\(config.project.debugDescription) agent=\(config.agent) interrupted=\(interrupted) enabled=\(enabled) decision=\(decision)")
                 let claimed = decision == .none(.notInterrupted) ? false
                     : (decision == .autoSend || decision == .offerContinue
