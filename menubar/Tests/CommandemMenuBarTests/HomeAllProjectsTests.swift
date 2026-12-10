@@ -498,8 +498,8 @@ final class HomeAllProjectsTests: XCTestCase {
         let cases = Snapshot.homeRedesignCases()
         XCTAssertEqual(cases.count, 16, "12 standing cases + 4 other-workspaces cases")
         for c in cases {
-            let host = NSHostingView(rootView: c.make().frame(width: c.size.width, height: c.size.height)
-                .background(Color(nsColor: .windowBackgroundColor)))
+            let host = NSHostingView(rootView: AnyView(c.make().frame(width: c.size.width, height: c.size.height)
+                .background(Color(nsColor: .windowBackgroundColor))))
             host.frame = NSRect(origin: .zero, size: c.size)
             let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: c.size.width, height: c.size.height),
                                   styleMask: [.borderless], backing: .buffered, defer: false)
@@ -509,7 +509,10 @@ final class HomeAllProjectsTests: XCTestCase {
             window.setIsVisible(true)
             window.makeFirstResponder(nil)
             defer { window.contentView = nil; window.close() }
-            RunLoop.current.run(until: Date().addingTimeInterval(1.2))
+            // Settle until the pixels stop changing (0.4 s quiet), never
+            // longer than the old fixed 1.2 s: same worst case, ~16 x 0.7 s
+            // less in the common case (was 20.4 s for 16 fixed waits).
+            Snapshot.settleUntilStable(host: host, hardCap: 1.2)
             host.layoutSubtreeIfNeeded()
             let image = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: image)
