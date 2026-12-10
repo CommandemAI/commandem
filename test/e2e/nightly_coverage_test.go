@@ -115,6 +115,40 @@ func TestNightlyRunsSwiftCohortAndPlantedFailureFilesOwnerStep(t *testing.T) {
 	}
 }
 
+// A failed Swift batch leaves its failing test names in the durable log: the
+// scratch checkout (and its menubar/.swift-batch-vm) is deleted on exit, and
+// summary.txt only counts failures (2026-12-10: 3 failures, none named).
+func TestNightlyKeepsFailingSwiftTestNamesAfterCleanup(t *testing.T) {
+	mk := "test:\n\t@echo ok\n" +
+		"swift-test-batch-vm:\n\t@mkdir -p menubar/.swift-batch-vm\n" +
+		"\t@printf '%s\\n' \"/x/FooTests.swift:12: error: -[App.FooTests testAlpha] : XCTAssertEqual failed: (a) is not equal to (b)\" \"Test Case '-[App.FooTests testAlpha]' failed (0.1 seconds).\" \"Test Case '-[App.BarTests testBeta]' failed (0.2 seconds).\" \"Test Case '-[App.BarTests testOk]' passed (0.2 seconds).\" > menubar/.swift-batch-vm/ordinary.log\n" +
+		"\t@echo 'guest: cohort ordinary exit 1 (1 passed, 2 failed)' > menubar/.swift-batch-vm/summary.txt\n\t@exit 1\n"
+	home, work, _, _, env := nightlyFixture(t, mk)
+	if out, code := runNightly(t, work, env); code == 0 {
+		t.Fatalf("a failing Swift batch must fail the nightly:\n%s", out)
+	}
+	logs, _ := filepath.Glob(filepath.Join(home, "logs", "*"))
+	var all string
+	for _, l := range logs {
+		if b, err := os.ReadFile(l); err == nil {
+			all += string(b)
+		}
+	}
+	for _, want := range []string{"nightly-swift: failed App.FooTests/testAlpha", "nightly-swift: failed App.BarTests/testBeta",
+		"nightly-swift: first-assertion App.FooTests/testAlpha: ", "XCTAssertEqual failed", "nightly-swift: summary guest: cohort ordinary exit 1"} {
+		if !strings.Contains(all, want) {
+			t.Fatalf("durable log missing %q after cleanup:\n%s", want, all)
+		}
+	}
+	if strings.Contains(all, "failed App.BarTests/testOk") {
+		t.Fatalf("a passing test must not be named as failed:\n%s", all)
+	}
+	kept, _ := filepath.Glob(filepath.Join(home, "logs", "*.swift-batch-vm", "ordinary.log"))
+	if len(kept) != 1 {
+		t.Fatalf("the cohort log must be copied under the log dir, got %v", kept)
+	}
+}
+
 func TestNightlySwiftIsCoveredBySwiftFullMemoForTheSameTree(t *testing.T) {
 	home, work, _, _, env := nightlyFixture(t, swiftMakefile)
 	cmd := exec.Command("bash", filepath.Join(work, "scripts", "git-hooks", "tested-tree.sh"), "record", "swift-full")

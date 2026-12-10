@@ -67,6 +67,71 @@ os.replace(tmp, path)
 PY
 }
 
+# Name the failures before nightly-suite.sh deletes the scratch checkout
+# (2026-12-10: "3 failed" with no names). Reads the cohort logs and summary.txt
+# the VM batch fetches into menubar/.swift-batch-vm (BATCHVM_OUT overrides),
+# appends `nightly-swift: failed <Class>/<method>` per failed test case plus
+# its first assertion line, and keeps a capped copy beside the log. Capped:
+# NAMES 40 failures, 300 chars per line, 2 MB per copied file, 5 kept copies.
+# Best effort; it never changes the result or the exit status.
+keep_failures() {
+    local out=${BATCHVM_OUT:-$checkout/menubar/.swift-batch-vm}
+    [[ -d "$out" ]] || { echo "nightly-swift: no $out to read failing test names from" >> "$log"; return 0; }
+    python3 - "$out" "$log" <<'PY' >> "$log" 2>&1 || true
+import glob, os, re, shutil, sys
+out, log = sys.argv[1:3]
+MAXN, MAXC, MAXB, KEEP = 40, 300, 2 * 1024 * 1024, 5
+def clip(x): return x.replace("\n", " ")[:MAXC]
+try:
+    for ln in open(os.path.join(out, "summary.txt"), errors="replace"):
+        if ln.strip():
+            print("nightly-swift: summary " + clip(ln.strip()))
+except OSError:
+    print("nightly-swift: no summary.txt in " + out)
+case = re.compile(r"Test Case '-\[(\S+) (\S+)\]' failed")
+err = re.compile(r"error: -\[(\S+) (\S+)\] : (.*)")
+seen, first, n = set(), {}, 0
+for path in sorted(glob.glob(os.path.join(out, "*.log"))):
+    cohort = os.path.basename(path)[:-4]
+    try:
+        f = open(path, errors="replace")
+    except OSError:
+        continue
+    for ln in f:
+        m = err.search(ln)
+        if m:
+            first.setdefault((m.group(1), m.group(2)), m.group(3))
+            continue
+        m = case.search(ln)
+        if m and (m.group(1), m.group(2)) not in seen:
+            seen.add((m.group(1), m.group(2)))
+            n += 1
+            if n <= MAXN:
+                k = "%s/%s" % m.groups()
+                print(clip("nightly-swift: failed %s (cohort %s)" % (k, cohort)))
+                if (m.group(1), m.group(2)) in first:
+                    print(clip("nightly-swift: first-assertion %s: %s" % (k, first[(m.group(1), m.group(2))])))
+if n > MAXN:
+    print("nightly-swift: %d more failures not listed (cap %d)" % (n - MAXN, MAXN))
+if n == 0:
+    print("nightly-swift: no failed Test Case lines in the cohort logs (harness failure or timeout?)")
+dest = log + ".swift-batch-vm"
+try:
+    os.makedirs(dest, mode=0o700, exist_ok=True)
+    for name in os.listdir(out):
+        src = os.path.join(out, name)
+        if os.path.isfile(src) and (name.endswith(".log") or name.endswith(".txt") or name.endswith(".status")):
+            with open(src, "rb") as a, open(os.path.join(dest, name), "wb") as b:
+                b.write(a.read(MAXB))
+    print("nightly-swift: batch output kept at " + dest)
+    old = sorted(glob.glob(os.path.join(os.path.dirname(log), "*.swift-batch-vm")), key=os.path.getmtime, reverse=True)
+    for d in old[KEEP:]:
+        shutil.rmtree(d, ignore_errors=True)
+except OSError as e:
+    print("nightly-swift: could not keep batch output: %s" % e)
+PY
+}
+
 if [[ -z "${COMMANDEM_NIGHTLY_SWIFT_CMD:-}" && "$(uname -s)" != Darwin ]]; then
     line skipped "reason=not-macos"
     exit 0
@@ -91,6 +156,7 @@ if [[ "$status" == 0 ]]; then
     line pass
     exit 0
 fi
+keep_failures
 record fail
 line fail "exit=$status"
 exit "$status"
