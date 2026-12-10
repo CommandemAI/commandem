@@ -18,8 +18,8 @@ enum BridgeStaffSnapshotCatalog {
             """
         }
         let json = """
-        {"id":"sq-staff","title":"the Admiral's staff","project":"Harbor","open":true,"standing":true,"coordinator":"claude-18",
-         "members":[\(member("claude-18", "coordinator", "running", why: "landing batch 5")),
+        {"id":"sq-staff","title":"the Admiral's staff","project":"Harbor","open":true,"standing":true,"coordinator":"lane-18",
+         "members":[\(member("lane-18", "coordinator", "running", why: "landing batch 5")),
                     \(member("share-builder", "builder", "running", commit: "Export gate for shared links")),
                     \(member("side", "builder", "done", commit: "Snapshot fixture for Harbor", duty: "standby")),
                     \(member("reviewer", "reviewer", "stopped", why: "no review queued", duty: "parked")),
