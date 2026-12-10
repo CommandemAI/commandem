@@ -493,13 +493,8 @@ exit "$FIXTURE_TEST_EXIT"
                 self.assertEqual(len(logs), 1 if status == 0 else 2)
                 for log in logs:
                     self.assertIn("fixture suite ran", log.read_text())
-                if status:
-                    self.assertIn(f"--set 2 --expect-id m-now --add-task Nightly suite failed at {self.main}", calls)
-                    self.assertIn("--task-state ask --step-kind task", calls)
-                    self.assertIn("--task-note make test exited 23. Log:", calls)
-                    self.assertTrue(any(str(log) in calls for log in logs))
-                else:
-                    self.assertNotIn("roadmap", calls)
+                # A failed suite is a health signal (record fail), never an owner step.
+                self.assertNotIn("roadmap", calls)
                 self.assertEqual(self.git("worktree", "list", "--porcelain"), before)
 
     def caffeinate_shim(self):
@@ -556,7 +551,7 @@ exec "$@"
                 self.assertEqual(result.returncode, check_exit, result.stdout)
                 if check_exit:
                     self.assertIn("commandem check Commandem exit 5", result.stdout)
-                    self.assertIn("--task-note commandem check Commandem exited 5. Log:", calls)
+                    self.assertNotIn("roadmap", calls)
                 else:
                     self.assertNotIn("roadmap", calls)
 

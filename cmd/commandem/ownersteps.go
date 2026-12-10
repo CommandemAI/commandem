@@ -272,6 +272,18 @@ type ownerStepWire struct {
 	Category string `json:"category"`
 }
 
+// ownerStepsWeekCount counts the steps that need the owner this week (the
+// panel header number); later steps are listed but not counted.
+func ownerStepsWeekCount(steps []rules.OwnerStep) int {
+	n := 0
+	for _, s := range steps {
+		if s.Urgency == rules.UrgencyWeek {
+			n++
+		}
+	}
+	return n
+}
+
 func cmdOwnerSteps(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	done, _ := cmd.Flags().GetString("done")
@@ -333,7 +345,7 @@ func cmdOwnerSteps(cmd *cobra.Command, args []string) int {
 		rows = append(rows, ownerStepWire{OwnerStep: s, ID: s.ID(), Age: s.Age(now), Category: rules.CategoryYourSteps})
 	}
 	if jsonOut {
-		out := map[string]any{"owner_steps": rows, "count": len(rows)}
+		out := map[string]any{"owner_steps": rows, "count": len(rows), "week_count": ownerStepsWeekCount(steps)}
 		if len(closedSteps) > 0 {
 			closedRows := make([]ownerStepWire, 0, len(closedSteps))
 			for _, s := range closedSteps {
