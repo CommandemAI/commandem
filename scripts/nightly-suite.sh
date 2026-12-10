@@ -22,7 +22,12 @@ log_dir=${COMMANDEM_NIGHTLY_LOG_DIR:-$HOME/Library/Logs/Commandem/nightly}
 mkdir -p -- "$log_dir"
 log_dir=$(cd -- "$log_dir" && pwd -P)
 log=$(mktemp "$log_dir/$sha.XXXXXX")
-scratch=$(mktemp -d "${TMPDIR:-/tmp}/commandem-nightly.XXXXXX")
+# The checkout lives under the home directory: the Tart guest
+# (swift-test-batch-guest.sh) refuses a host checkout path outside
+# /Users/*/*/*, so a TMPDIR checkout made the Swift phase a harness failure.
+scratch_root=${COMMANDEM_NIGHTLY_SCRATCH_DIR:-$HOME/Library/Caches/commandem/nightly}
+mkdir -p -- "$scratch_root"
+scratch=$(mktemp -d "$scratch_root/run.XXXXXX")
 checkout=$scratch/main
 added=0
 cleanup() {
