@@ -1097,10 +1097,13 @@ struct ReceiptJSON: Decodable, Identifiable, Equatable {
         // always stamps a real FinishedAt before writing, so this guards a
         // hand-edited/corrupted receipts.jsonl line or a future caller that
         // forgets to stamp it, never a real receipt.
+        // A numeric year before GoTime.minRealYear is Go's zero placeholder:
+        // check it before parsing, because ISODateCache.parse returns nil for
+        // it (bc714a0e1) and the raw-prefix fallback below is for corrupt text.
+        if let year = Int(finished_at.prefix(4)), year < GoTime.minRealYear { return "--" }
         guard let d = ISODateCache.parse(finished_at) else {
             return finished_at.prefix(16).description
         }
-        guard GoTime.hasRealYear(finished_at) else { return "--" }
         return receiptTimeFmt.string(from: d)
     }
 
