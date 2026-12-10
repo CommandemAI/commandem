@@ -31,6 +31,17 @@ struct InputStateSnapshot: Equatable {
     var lastMenuBegin: Double = 0
     var lastMenuEnd: Double = 0
     var lastRightMouseDown: Double = 0
+    /// The first responder's frame in window coordinates, and its view
+    /// ancestry (nearest first), so a private proxy class still says where
+    /// it sits and what owns it. Empty when it is not a view.
+    var firstResponderFrame: String = ""
+    var firstResponderAncestry: String = ""
+    /// System keyboard navigation (Full Keyboard Access), which decides
+    /// whether ordinary controls can take focus at all.
+    var fullKeyboardAccess: Bool = false
+    /// The first responder's accessibility role, label and identifier, which
+    /// name the SwiftUI element behind a private proxy view.
+    var firstResponderAX: String = ""
 }
 
 enum InputStateRecord {
@@ -58,6 +69,10 @@ enum InputStateRecord {
             ("windowUnderMouse", s.windowUnderMouse),
             ("windowUnderMouseIgnoresMouseEvents", "\(s.windowUnderMouseIgnoresMouse)"),
             ("firstResponder", s.firstResponder),
+            ("firstResponderFrame", s.firstResponderFrame.isEmpty ? "none" : s.firstResponderFrame),
+            ("firstResponderAncestry", s.firstResponderAncestry.isEmpty ? "none" : s.firstResponderAncestry),
+            ("fullKeyboardAccess", "\(s.fullKeyboardAccess)"),
+            ("firstResponderAX", s.firstResponderAX.isEmpty ? "none" : s.firstResponderAX),
             ("hostconstraints", "swallowed:\(s.hostConstraintsSwallowed) passed:\(s.hostConstraintsPassed)"),
             ("menuBegin", String(format: "%.3f", s.lastMenuBegin)),
             ("menuEnd", String(format: "%.3f", s.lastMenuEnd)),
@@ -298,7 +313,45 @@ final class InputDiagnostics {
             firstResponder: app?.keyWindow?.firstResponder.map { "\(type(of: $0))" } ?? "none",
             hostConstraintsSwallowed: Int(clamping: hc.swallowed), hostConstraintsPassed: Int(clamping: hc.passed),
             attachedSheet: name(app?.keyWindow?.attachedSheet ?? app?.mainWindow?.attachedSheet),
-            lastMenuBegin: menuTrackingSince, lastMenuEnd: lastMenuEnd, lastRightMouseDown: lastRightMouseDown)
+            lastMenuBegin: menuTrackingSince, lastMenuEnd: lastMenuEnd, lastRightMouseDown: lastRightMouseDown,
+            firstResponderFrame: Self.responderFrame(app?.keyWindow?.firstResponder),
+            firstResponderAncestry: Self.responderAncestry(app?.keyWindow?.firstResponder),
+            fullKeyboardAccess: app?.isFullKeyboardAccessEnabled ?? false,
+            firstResponderAX: Self.responderAX(app?.keyWindow?.firstResponder))
+    }
+
+    /// "x,y,w,h" of a responder view in its window (origin bottom-left).
+    static func responderFrame(_ r: NSResponder?) -> String {
+        guard let v = r as? NSView else { return "" }
+        let f = v.convert(v.bounds, to: nil)
+        return String(format: "%.0f,%.0f,%.0f,%.0f", f.minX, f.minY, f.width, f.height)
+    }
+
+    /// Accessibility role|label|identifier of the responder, then of the
+    /// element its parent reports, joined by "|" (spaces become "_").
+    static func responderAX(_ r: NSResponder?) -> String {
+        guard let v = r as? NSView else { return "" }
+        func clean(_ s: String?) -> String { (s ?? "").replacingOccurrences(of: " ", with: "_") }
+        var parts = [clean(v.accessibilityRole()?.rawValue), clean(v.accessibilityLabel()),
+                     clean(v.accessibilityIdentifier()), clean(v.accessibilityTitle())]
+        if let parent = v.accessibilityParent() as? NSAccessibilityElementProtocol & NSObject {
+            parts.append("parent=" + clean((parent as? NSView)?.accessibilityLabel() ?? String(describing: type(of: parent))))
+        }
+        if let next = v.nextValidKeyView {
+            parts.append("next=" + String(describing: type(of: next)) + ":" + clean(next.accessibilityLabel()))
+        }
+        return parts.joined(separator: "|")
+    }
+
+    /// Up to eight superview classes, nearest first, joined by ">".
+    static func responderAncestry(_ r: NSResponder?) -> String {
+        var names: [String] = []
+        var v = (r as? NSView)?.superview
+        while let view = v, names.count < 8 {
+            names.append(String(describing: type(of: view)))
+            v = view.superview
+        }
+        return names.joined(separator: ">")
     }
 
     /// Append completion is the only success receipt for the manual route.
