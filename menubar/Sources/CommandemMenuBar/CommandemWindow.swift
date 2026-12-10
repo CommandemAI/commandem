@@ -6821,7 +6821,13 @@ struct ProjectDetailView: View {
         },
         handle: { id in ChatTabHandleCache.shared.handle(for: .init(project: project.name, preferenceKey: chatNamespace(id))) },
         nameKey: { id in .init(project: project.name, preferenceKey: chatNamespace(id)) },
-        needsYou: chatTabNeedsYou, failed: chatTabFailed, lastActive: chatTabLastActive)
+        needsYou: chatTabNeedsYou, failed: chatTabFailed, lastActive: chatTabLastActive,
+        guardLabel: { id in
+            let open = SquadronStore.shared.openSquadrons
+            guard !open.isEmpty else { return nil }
+            let handle = ChatTabHandleCache.shared.handle(for: .init(project: project.name, preferenceKey: chatNamespace(id)))
+            return ChatTabShortLabel.guardLabel(handle: handle, squadrons: open)
+        })
     }
 
     private func chatTabFailed(_ id: Int) -> Bool {

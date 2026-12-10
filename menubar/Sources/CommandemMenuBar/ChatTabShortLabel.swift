@@ -88,22 +88,49 @@ enum ChatTabShortLabel {
         let detail: String
     }
 
-    static func identity(workingRole: OperationalLaneRole?, personaTitle: String?, handle: String?) -> Identity? {
+    static func identity(workingRole: OperationalLaneRole?, personaTitle: String?, handle: String?,
+                         guardLabel: String? = nil) -> Identity? {
         let working = workingRole?.title ?? ""
         let persona = personaTitle.map(normalize) ?? ""
         var name = handle.map(normalize) ?? ""
         if name.hasPrefix("@") { name.removeFirst() }
+        // The address is typed, so it stays "@name" in the tooltip; the tab
+        // TITLE never shows the "@" (owner 2026-12-10).
         let at = name.isEmpty ? "" : "@" + name
+        let seat = guardLabel.map(normalize) ?? ""
         func cap(_ text: String, _ limit: Int) -> String {
             text.count <= limit ? text : String(text.prefix(limit - 1)) + "\u{2026}"
         }
-        let head = [working, at].filter { !$0.isEmpty }.joined(separator: " ")
+        let title = !seat.isEmpty ? seat : [working, name].filter { !$0.isEmpty }.joined(separator: " ")
+        let head = [!seat.isEmpty ? seat : working, at].filter { !$0.isEmpty }.joined(separator: " ")
         let lines = [head, persona.isEmpty ? "" : "Persona: " + persona].filter { !$0.isEmpty }
         guard !lines.isEmpty else { return nil }
-        let compact = at.isEmpty ? working : at
-        return Identity(caption: head.isEmpty ? nil : cap(head, 40),
+        let compact = !seat.isEmpty ? seat : (name.isEmpty ? working : name)
+        return Identity(caption: title.isEmpty ? nil : cap(title, 40),
                         compact: compact.isEmpty ? nil : cap(compact, 28),
                         detail: lines.joined(separator: "\n"))
+    }
+
+    /// The Admiral's Guard seat label for a lane: its member's role word, then
+    /// its short name ("Coordinator"; "Builder: claude-18"). Nil when the lane
+    /// holds no live seat on an open standing board. Pure: reads the squadron
+    /// data the app already holds; the lane matches by member id or address.
+    static func guardLabel(handle: String?, squadrons: [SquadronJSON]) -> String? {
+        var name = handle.map(normalize) ?? ""
+        if name.hasPrefix("@") { name.removeFirst() }
+        guard !name.isEmpty else { return nil }
+        for squadron in squadrons where squadron.standing == true && squadron.open != false {
+            for member in squadron.members where member.isLive {
+                let address = member.chat_address ?? ""
+                guard member.id == name || address == name || address.hasSuffix("@" + name) else { continue }
+                let role = member.role?.lowercased() ?? ""
+                let isCoordinator = member.id == squadron.effectiveCoordinator
+                let word = BridgeStaff.rosterLabel(role, isCoordinator: isCoordinator)
+                if isCoordinator || role == "coordinator" { return word }
+                return word + ": " + member.id
+            }
+        }
+        return nil
     }
 
     static func labels(for inputs: [Input]) -> [Label] { resolution(for: inputs).labels }

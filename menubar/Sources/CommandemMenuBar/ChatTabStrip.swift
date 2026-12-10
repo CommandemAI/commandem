@@ -132,12 +132,17 @@ struct ChatTabStrip: View {
         /// the persona `roleID`. Nil when the app does not know one.
         var laneRole: OperationalLaneRole? = nil
 
+        /// The Admiral's Guard seat label ("Coordinator", "Builder: claude-18"),
+        /// resolved from squadron data already in memory; nil outside the Guard.
+        var guardLabel: String? = nil
+
         /// Working role and @name for the caption, persona for the tooltip.
         /// Nil for a file tab or a lane with none of the three.
         var identity: ChatTabShortLabel.Identity? {
             guard filePath == nil else { return nil }
             return ChatTabShortLabel.identity(workingRole: laneRole,
-                                              personaTitle: OperatorNoteRoles.role(roleID)?.title, handle: handle)
+                                              personaTitle: OperatorNoteRoles.role(roleID)?.title, handle: handle,
+                                              guardLabel: guardLabel)
         }
 
         /// What an owner-named or identity-less chip shows. An owner's own
@@ -319,6 +324,9 @@ struct ChatTabStrip: View {
             guard item.handle == nil, let key = item.nameKey, let name = handles.handle(for: key) else { return item }
             var copy = item
             copy.handle = name
+            if copy.guardLabel == nil {
+                copy.guardLabel = ChatTabShortLabel.guardLabel(handle: name, squadrons: SquadronStore.shared.openSquadrons)
+            }
             return copy
         }
     }
@@ -344,7 +352,8 @@ struct ChatTabStrip: View {
                       nameKey: (Int) -> ChatTabHandleCache.Key? = { _ in nil },
                       needsYou: (Int) -> Bool = { _ in false },
                       failed: (Int) -> Bool = { _ in false },
-                      lastActive: (Int) -> Date? = { _ in nil }) -> [Item] {
+                      lastActive: (Int) -> Date? = { _ in nil },
+                      guardLabel: (Int) -> String? = { _ in nil }) -> [Item] {
         var chatNumber = 0
         var names: [ChatTabShortLabel.Name?] = []
         var items = ids.map { id in
@@ -373,7 +382,8 @@ struct ChatTabStrip: View {
                         customCaption: { if case .custom? = explicitName { return true }; return false }(), roleID: roleID(id),
                         localModelDetail: local?.tooltip, needsYou: needsYou(id),
                         failed: failed(id), lastActive: lastActive(id),
-                        handle: handle(id), nameKey: nameKey(id), laneRole: laneRole(id))
+                        handle: handle(id), nameKey: nameKey(id), laneRole: laneRole(id),
+                        guardLabel: guardLabel(id))
         }
         let chatIndices = items.indices.filter { items[$0].filePath == nil }
         let labels = ChatTabShortLabel.labels(for: chatIndices.map { index in

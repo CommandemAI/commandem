@@ -1276,6 +1276,19 @@ enum Snapshot {
                     .preferredColorScheme(scheme)
             }
         }
+        // Friendly tab labels (owner 2026-12-10): a Guard coordinator, a Guard
+        // builder and a plain tab; no "@" in any title.
+        shot("tab-friendly-labels", into: dir, size: CGSize(width: 680, height: 70)) {
+            let guardLabels: [String?] = ["Coordinator", "Builder: lane-18", nil]
+            let handles: [String?] = ["commandem-coord", "lane-18", nil]
+            ChatTabStrip(items: ChatTabStrip.items(ids: [0, 1, 2],
+                agent: { _ in "claude" }, busy: { _ in false },
+                modelLabel: { _ in "claude-opus-5-5" },
+                name: { _ in .automatic }, handle: { handles[$0] },
+                guardLabel: { guardLabels[$0] }),
+                selected: 0, onSelect: { _ in }, onClose: { _ in }, onAdd: {})
+                .padding(12)
+        }
         let hover = ChatTabHoverSnapshotProvider.capture(project: "Synthetic workspace", agent: "codex",
             configuredModel: "default", effort: "high", account: "fixture-profile",
             chat: chat, codexQuota: quota, now: now)
