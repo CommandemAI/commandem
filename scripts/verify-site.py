@@ -303,7 +303,7 @@ def main():
 
     homepage = (DIST / "index.html").read_text() if (DIST / "index.html").is_file() else ""
     required_copy = [
-        "open-source agentic orchestrator",
+        "agentic orchestrator",
         "Command 'em all", "Chat", "Plan", "Review",
         "Works with the agents you already use", "Runs on your Mac",
     ]

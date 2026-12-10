@@ -174,7 +174,15 @@ class LaunchSectionTests(unittest.TestCase):
     def test_launch_switch_both_states(self):
         html = (self.ROOT / "gallery/index.html").read_text()
         pre = content.apply_launch_state(html, live=False)
-        self.assertIn("Public beta coming in early December", pre)
+        self.assertIn("Public release coming soon", pre)
+        self.assertIn("Private beta for invited Mac testers now. Open-source release coming soon.", pre)
+        self.assertIn("Free and open source at public release", pre)
+        self.assertIn("Apache-2.0 (source release coming soon)", pre)
+        self.assertNotIn("early December", pre)
+        self.assertNotIn("Apache-2.0 licensed", pre)
+        self.assertIn("Free Agentic Orchestrator</title>", pre)
+        self.assertNotIn("Open-Source Agentic", pre)
+        self.assertNotIn("next week", pre)
         self.assertIn("Join the Discord", pre)
         self.assertIn("https://commandem.ai/discord", pre)
         self.assertIn("Follow @CommandemAI on X", pre)
@@ -289,14 +297,14 @@ class LaunchSectionTests(unittest.TestCase):
     def test_pre_launch_text_does_not_contradict_itself(self):
         for name in content.pages(self.ROOT):
             html = content.apply_launch_state((self.ROOT / "gallery" / name).read_text(), live=False)
-            if "Public beta coming in early December" in html:
+            if "Public release coming soon" in html:
                 self.assertNotIn("repository decision", html, name)
 
     def test_research_source_note_follows_launch_state(self):
         html = (self.ROOT / "gallery/research-completion-integrity.html").read_text()
         pre = content.apply_launch_state(html, live=False)
         live = content.apply_launch_state(html, live=True)
-        self.assertIn("private until the public beta", pre)
+        self.assertIn("private until the public release", pre)
         self.assertNotIn("is public", pre)
         self.assertIn("__REPO_URL__", live)
         self.assertNotIn("private until", live)
@@ -451,7 +459,7 @@ class LiveGateTests(unittest.TestCase):
     def test_live_release_entry_has_the_required_facts(self):
         for name in ("releases.html", "release-notes.html"):
             live = content.apply_launch_state((self.ROOT / "gallery" / name).read_text(), live=True)
-            for needle in ("1.0.0-beta.1", "Early December 2026", "macOS 14", "Apple silicon", "notarized",
+            for needle in ("1.0.0-beta.1", "December 2026", "macOS 14", "Apple silicon", "notarized",
                            "__RELEASE_SHA256_DESKTOP__", "__RELEASE_SHA256_CLI__", "Commandem Desktop",
                            "Commandem CLI", "Apache-2.0 licensed", "Gemini", "Ask and Deny", "Plan mode is unavailable",
                            "loopback", "Workflow SDK", "Grok", "experimental", "Copilot, OpenCode and Cursor"):
