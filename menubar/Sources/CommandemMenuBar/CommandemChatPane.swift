@@ -1258,6 +1258,7 @@ struct ChatPaneView: View {
                         .layoutPriority(1)
                     if privacyHeaderControlVisible { privacyHeaderControl(compact: compact) }
                     workbenchControls(compact: true)
+                    if chat.ultracode && UltracodeKeyword.appliesTo(agent: chatAgent) { UltracodeChip() }
                     if pendingAgentAccount != nil {
                         Text("Account queued")
                             .font(.caption2)

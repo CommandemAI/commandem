@@ -3,7 +3,7 @@ import XCTest
 
 /// claude accepts --effort low|medium|high|xhigh|max (internal/agents.effortArgs).
 /// The Swift side previously forwarded only low|medium|high, so choosing
-/// Extra high or Ultracode silently ran at claude's default.
+/// Extra high or Max silently ran at claude's default.
 @MainActor
 final class ClaudeEffortArgsTests: XCTestCase {
     private func args(_ effort: String) -> [String] {

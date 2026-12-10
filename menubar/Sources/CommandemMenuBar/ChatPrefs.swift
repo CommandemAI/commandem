@@ -1301,8 +1301,8 @@ enum ChatEffortPrefs {
         .init(agent == "claude" ? "commandem.chatEffort." : "commandem.chatEffort." + agent + ".", owner: owner)
     }
     // Friendly labels matching Claude Code's own effort presentation. "default"
-    // = pass no --effort (claude picks). The top tier is branded "Ultracode"
-    // (Claude Code's name for its highest effort), so commandem reads the same.
+    // = pass no --effort (claude picks). The top tier is "Max"
+    // (the same name Claude Code uses for its highest effort level).
     static func label(_ e: String) -> String {
         switch e {
         case "default": return "Claude's default"
@@ -1310,7 +1310,7 @@ enum ChatEffortPrefs {
         case "medium": return "Medium"
         case "high": return "High"
         case "xhigh": return "Extra high"
-        case "max": return "Ultracode"
+        case "max": return "Max"
         default: return e
         }
     }
@@ -1663,7 +1663,7 @@ final class ProjectViewState: ObservableObject {
             chatMode = ChatModePrefs.mode(for: project, agent: chatAgent, preferenceKey: prefKey)
             chatModel = ChatModelPrefs.model(for: project, agent: chatAgent, preferenceKey: prefKey)
             // Effort is provider-isolated like the model: switching agents
-            // restores THAT provider's effort (395.1), so a Claude "Ultracode"
+            // restores THAT provider's effort (395.1), so a Claude "Max"
             // can never ride into a codex session.
             chatEffort = ChatEffortPrefs.effort(for: project, agent: chatAgent, preferenceKey: prefKey)
             chatWorkbench = ChatWorkbenchPrefs.enabled(

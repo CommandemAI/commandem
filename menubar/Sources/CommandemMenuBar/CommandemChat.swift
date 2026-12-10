@@ -822,6 +822,8 @@ final class CommandemChat {
     // taking over (a manual send refills the budget). Off by default -- an
     // interactive chat has no goal, so unbounded auto-continue would loop and
     // burn quota; the cap + the "ask, don't guess" continuation are the floor.
+    /// Per-tab, in-memory Ultracode opt-in (Claude only). See UltracodeKeyword.
+    var ultracode = false
     var autoContinue = false {
         didSet {
             if autoContinue && !oldValue { autoContinueRemaining = autoContinueCap }
@@ -2892,7 +2894,7 @@ final class CommandemChat {
             if model != "" && model != "default" { args += ["--model", model] }
             // The accepted set is low|medium|high|xhigh|max, matching
             // internal/agents.effortArgs. It was ["low","medium","high"], so
-            // picking Extra high or Ultracode SILENTLY passed no --effort and
+            // picking Extra high or Max SILENTLY passed no --effort and
             // ran at claude's default -- a silent capability loss, not an error.
             if ChatEffortPrefs.all.contains(effort), effort != "default" {
                 args += ["--effort", effort]

@@ -1300,7 +1300,7 @@ extension ChatPaneView {
             // the new settings (resuming this session) and deliver the message
             // once ready. pendingImages ride along -- the ready-drain attaches
             // them to the resend -- so they are NOT cleared here.
-            chat.pendingResend = text
+            chat.pendingResend = UltracodeKeyword.outgoing(text, agent: chatAgent, enabled: chat.ultracode)
             chat.pendingResendAuthorship = authorship
             chat.pendingResendRoadmapRef = roadmapRef
             restartOnCurrentSettings()
@@ -1313,7 +1313,8 @@ extension ChatPaneView {
                       roadmapRef: roadmapRef, authorship: authorship)
             chat.pendingImages.removeAll()
         } else {
-            chat.sendOwnerMessage(text, images: chat.pendingImages, roadmapRef: roadmapRef, authorship: authorship)
+            chat.sendOwnerMessage(UltracodeKeyword.outgoing(text, agent: chatAgent, enabled: chat.ultracode),
+                                  images: chat.pendingImages, roadmapRef: roadmapRef, authorship: authorship)
             chat.pendingImages.removeAll()
         }
         draft = ""

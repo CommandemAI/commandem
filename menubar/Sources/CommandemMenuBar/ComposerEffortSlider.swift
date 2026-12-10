@@ -35,7 +35,7 @@ final class ComposerEffortSliderView: NSView {
         case "default": return "Provider default"
         case "minimal": return "Minimal"
         case "xhigh": return "Extra high"
-        case "max": return agent == "claude" ? "Ultracode" : "Max"
+        case "max": return "Max"
         case "ultra": return "Ultra"
         default: return ChatEffortPrefs.label(value)
         }
