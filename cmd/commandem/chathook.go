@@ -121,7 +121,8 @@ func cmdChatPermissionHook(args []string) int {
 		return 0
 	}
 	tookFallback := false
-	decision, reason := askProxyWithFallback(*sock, payload, func() (string, string) {
+	decision, reason := askProxyWithFallback(*sock, payload, func(dialErr error) (string, string) {
+		agents.TraceApprovalSocketDialFailure(*sock, *private, dialErr)
 		if *posture == "" {
 			return "deny", "commandem: chat proxy not reachable"
 		}
@@ -141,14 +142,14 @@ func askProxy(sock string, payload []byte) (decision, reason string) {
 	return askProxyWithFallback(sock, payload, nil)
 }
 
-func askProxyWithFallback(sock string, payload []byte, fallback func() (string, string)) (decision, reason string) {
+func askProxyWithFallback(sock string, payload []byte, fallback func(error) (string, string)) (decision, reason string) {
 	if sock == "" {
 		return "deny", "commandem: no permission socket"
 	}
 	conn, err := net.DialTimeout("unix", sock, 5*time.Second)
 	if err != nil {
 		if fallback != nil && (errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED)) {
-			decision, reason := fallback()
+			decision, reason := fallback(err)
 			// These are failures of the lane's socket, not app liveness.
 			// Keep the detail categorical so the hook never echoes a path.
 			if errors.Is(err, os.ErrNotExist) {
