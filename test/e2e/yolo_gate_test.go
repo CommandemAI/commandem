@@ -59,7 +59,19 @@ type spawnRecord struct {
 // spawnYOLO runs `commandem chat` against a fake engine and records the spawn.
 func spawnYOLO(t *testing.T, e yoloEngine, mode string, extraArgs, extraEnv []string) spawnRecord {
 	t.Helper()
+	return spawnYOLOWithPolicy(t, e, mode, extraArgs, extraEnv, "")
+}
+
+// spawnYOLOWithPolicy is spawnYOLO with a global policy.toml written first.
+func spawnYOLOWithPolicy(t *testing.T, e yoloEngine, mode string, extraArgs, extraEnv []string, policyFile string) spawnRecord {
+	t.Helper()
 	c := newCLI(t)
+	if policyFile != "" {
+		if err := os.MkdirAll(supportPath(c.home), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		writeF(t, filepath.Join(supportPath(c.home), "policy.toml"), policyFile)
+	}
 	proj := c.gitRepo("yg")
 	rec := filepath.Join(proj, ".spawn-rec")
 	outside := filepath.Join(c.home, "outside-write")
@@ -227,7 +239,18 @@ func TestYOLOGateEveryEngineAndMode(t *testing.T) {
 				for _, v := range gateViolations(e, mode, r) {
 					t.Error(v)
 				}
-				if mode == "bypassPermissions" && e.agent != "antigravity" && !liftsConfinement(e, r) {
+				if mode == "bypassPermissions" && e.agent == "codex" {
+					// c99f65c6cc (owner decisions 2026-12-05, 2026-12-09): Codex
+					// Full stays sandboxed (workspace-write); danger-full-access
+					// needs the explicit [claude_sandbox] mode = "off" setting.
+					if liftsConfinement(e, r) {
+						t.Errorf("codex Full lifted the floor without the explicit setting: %q", r.argv)
+					}
+					lifted := spawnYOLOWithPolicy(t, e, mode, nil, nil, "[claude_sandbox]\nmode = \"off\"\n")
+					if !lifted.ran || !liftsConfinement(e, lifted) {
+						t.Errorf("codex Full with the explicit lift did not use danger-full-access: %q", lifted.argv)
+					}
+				} else if mode == "bypassPermissions" && e.agent != "antigravity" && !liftsConfinement(e, r) {
 					t.Errorf("%s explicit Full did not lift the floor: %q", e.agent, r.argv)
 				}
 			})
