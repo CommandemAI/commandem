@@ -32,6 +32,37 @@ final class CommandemChatPaneTests: XCTestCase {
         super.tearDown()
     }
 
+    @MainActor
+    func testColdPaneUsesProjectAndExplicitTabAccountsBeforeAppearance() {
+        let oldCatalog = Dictionary(uniqueKeysWithValues: AgentAccountProfiles.supportedProviders
+            .filter { AgentAccountProfiles.isLoaded($0) }
+            .map { ($0, AgentAccountProfiles.accounts(for: $0)) })
+        AgentAccountProfiles.installForTesting(["claude": [
+            .init(name: "default", managed: false),
+            .init(name: "project-account", managed: true),
+            .init(name: "tab-account", managed: true),
+        ]])
+        defer { AgentAccountProfiles.installForTesting(oldCatalog) }
+        let project = "Synthetic startup project"
+        let namespace = project + "\u{1}tab:0"
+        let chat = CommandemChat()
+        chat.registryPreferenceKey = namespace
+        let model = CommandemModel(notificationCenter: NotificationCenterStore(defaults: defaults),
+                                   synchronizeManifestPreferences: false)
+        let pane = ChatPaneView(project: project, model: model, chat: chat,
+            mode: .constant("default"), chatModel: .constant("default"), chatEffort: .constant("default"),
+            chatAgent: .constant("claude"), chatWorkbench: .constant(false), pick: .constant(.auto),
+            reloadNonce: .constant(0), findRequest: .constant(0))
+        AgentAccountPrefs.set("project-account", agent: "claude", for: project)
+        XCTAssertEqual(pane.activeSessionPreferenceKey,
+                       AgentAccountPrefs.sessionPreferenceKey(namespace, agent: "claude", account: "project-account"))
+        AgentAccountPrefs.set("tab-account", agent: "claude", for: project, preferenceKey: namespace)
+        XCTAssertEqual(pane.activeSessionPreferenceKey,
+                       AgentAccountPrefs.sessionPreferenceKey(namespace, agent: "claude", account: "tab-account"))
+        AgentAccountPrefs.set("default", agent: "claude", for: project, preferenceKey: namespace)
+        XCTAssertEqual(pane.activeSessionPreferenceKey, namespace, "an explicitly chosen default tab wins")
+    }
+
     func testHeaderProfileValueStaysReadableAndBounded() {
         XCTAssertEqual(ChatPaneView.compactHeaderValue("default"), "default")
         let compact = ChatPaneView.compactHeaderValue("reg-at-example-corp")

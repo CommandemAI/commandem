@@ -344,17 +344,18 @@ extension ChatPaneView {
     // resuming this same conversation. The brief delay lets the stopped
     // process flush its session file so the resume finds the latest state.
     func restartOnCurrentSettings() {
-        let sid = privacyMode.usesEphemeralRetention ? nil
+        let account = startupAccount
+        let resume = privacyMode.usesEphemeralRetention ? nil
             : chat.restartResume(agent: chatAgent, pick: pick, project: project,
-                                 account: agentAccount)
+                                 account: account) ?? effectiveResume
         chat.stop()
         let restartGen = chat.generation  // superseded-restart guard (m-b8e348b0)
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 300_000_000)
             chat.start(commandemPath: model.commandemPath, project: project,
-                       mode: mode, resume: sid ?? effectiveResume,
+                       mode: mode, resume: resume,
                        model: chatModel, effort: chatEffort, agent: chatAgent,
-                       account: agentAccount,
+                       account: account,
                        workbench: chatWorkbench,
                        privacyMode: privacyMode, expectedGeneration: restartGen)
         }
@@ -377,7 +378,7 @@ extension ChatPaneView {
         chat.start(commandemPath: model.commandemPath, project: project,
                    mode: mode, resume: effectiveResume,
                    model: chatModel, effort: chatEffort, agent: chatAgent,
-                   account: agentAccount,
+                   account: startupAccount,
                    workbench: chatWorkbench,
                    privacyMode: privacyMode)
     }
@@ -401,7 +402,7 @@ extension ChatPaneView {
             chat.start(commandemPath: model.commandemPath, project: project,
                        mode: mode, resume: effectiveResume,
                        model: chatModel, effort: chatEffort, agent: chatAgent,
-                       account: agentAccount,
+                       account: startupAccount,
                        workbench: chatWorkbench,
                        privacyMode: privacyMode, expectedGeneration: restartGen)
         }
@@ -690,7 +691,7 @@ extension ChatPaneView {
         chat.start(commandemPath: model.commandemPath, project: project,
                    mode: mode, resume: effectiveResume,
                    model: chatModel, effort: chatEffort, agent: chatAgent,
-                   account: agentAccount,
+                   account: startupAccount,
                    workbench: chatWorkbench,
                    privacyMode: privacyMode)
     }

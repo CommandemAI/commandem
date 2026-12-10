@@ -460,6 +460,7 @@ struct ChatPaneView: View {
     // during a refresh can briefly present Claude history in a Codex menu.
     @State private var sessionsIdentity = ""
     @State var agentAccount = "default"
+    @State private var resolvedAccountIdentity: PaneAgentIdentity?
     // Presentation only: active selection is separate from a failed occurrence.
     @State private var agentSetupLiveContext: ChatAgentSetupContext?
     @State private var agentSetupEpoch: UInt64 = 0
@@ -606,10 +607,26 @@ struct ChatPaneView: View {
         chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
     }
 
+    private var accountIdentity: PaneAgentIdentity {
+        PaneAgentIdentity(project: project, namespace: chatNamespace, agent: chatAgent)
+    }
+
+    private func resolvePaneAccount() -> String {
+        guard AgentAccountPrefs.supports(chatAgent) else { return "default" }
+        let started = chat.startedAccount
+        return ProfileDefaultAccountSwitch.account(agent: chatAgent, for: project,
+            preferenceKey: chatNamespace, startedOn: started?.agent == chatAgent ? started?.account : nil)
+    }
+
+    // SwiftUI can start the identity task before appearance or a tab-change
+    // callback seeds the display state. Resolve for the incoming identity
+    // first, then honor the account the pane has selected for that identity.
+    var startupAccount: String {
+        resolvedAccountIdentity == accountIdentity ? agentAccount : resolvePaneAccount()
+    }
+
     var activeSessionPreferenceKey: String {
-        let base = chatNamespace
-        return AgentAccountPrefs.sessionPreferenceKey(base, agent: chatAgent,
-                                                       account: agentAccount)
+        AgentAccountPrefs.sessionPreferenceKey(chatNamespace, agent: chatAgent, account: startupAccount)
     }
 
     // internal (not private): ChatActions' restartOnCurrentSettings resumes by it.
@@ -690,7 +707,7 @@ struct ChatPaneView: View {
             mode: mode, agent: chatAgent,
             autonomy: ChatAutonomyPrefs.effective(agent: chatAgent, defaults: TestPrefsOverride.defaults),
             allowElevated: chatAllowElevated, allowOverride: chatAllowOverride,
-            workbench: chatWorkbench, account: agentAccount, privacyMode: privacyMode,
+            workbench: chatWorkbench, account: startupAccount, privacyMode: privacyMode,
             namespace: chatNamespace, checkScopeID: chat.checkScopeID, reloadNonce: reloadNonce)
     }
 
@@ -2324,21 +2341,23 @@ struct ChatPaneView: View {
             // spawned a brand-new session and the current one "disappeared"
             // (field report 2026-08-22). Captured BEFORE stop() in case teardown
             // clears it; a fresh chat with no turn yet has no id and falls back.
+            let account = startupAccount
+            let launchKey = chatKey
             let resumeTarget = privacyMode.usesEphemeralRetention ? nil
                 : chat.checkScopeID != nil ? chat.sessionID : chat.restartResume(agent: chatAgent, pick: pick, project: project,
-                                     account: agentAccount)
+                                     account: account)
             let restart = PaneRestartClassifier.classify(
-                oldKey: chat.controlKey, newKey: chatKey,
+                oldKey: chat.controlKey, newKey: launchKey,
                 isRunning: chat.isRunning, stagedResume: chat.hasStagedLimitResume)
             let restartLine = PaneRestartClassifier.traceLine(
-                restart, oldKey: chat.controlKey, newKey: chatKey, account: agentAccount,
+                restart, oldKey: chat.controlKey, newKey: launchKey, account: account,
                 agent: chatAgent, mode: mode)
             Task.detached(priority: .utility) { ChatTrace.note(restartLine) }
             // A passive remount (same key) during a limit hold must not stop() the chat:
             // stop() cancels the staged resume. A real binding change keeps stop + start.
             if restart.decision == .keepStagedResume { return }
             chat.stop()
-            chat.controlKey = chatKey
+            chat.controlKey = launchKey
             if let handoff = pendingAgentHandoff, handoff.targetAgent == chatAgent,
                let delivery = handoff.matrixBridgeDelivery {
                 chat.armMatrixBridgeDelivery(delivery)
@@ -2346,7 +2365,7 @@ struct ChatPaneView: View {
             chat.start(commandemPath: model.commandemPath, project: project,
                        mode: mode, resume: resumeTarget,
                        model: chatModel, effort: chatEffort, agent: chatAgent,
-                       account: agentAccount,
+                       account: account,
                        workbench: chatWorkbench,
                        privacyMode: privacyMode,
                        handoffFromSession: pendingAgentHandoff?.targetAgent == chatAgent
@@ -2358,7 +2377,7 @@ struct ChatPaneView: View {
             }
             if model.commandemPath != nil {
                 ProfileDefaultAccountSwitch.persistStartedAccount(
-                    agentAccount, agent: chatAgent, project: project,
+                    account, agent: chatAgent, project: project,
                     preferenceKey: chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey)
             }
         }
@@ -2381,7 +2400,7 @@ struct ChatPaneView: View {
             chat.start(commandemPath: path, project: project,
                        mode: mode, resume: effectiveResume,
                        model: chatModel, effort: chatEffort, agent: chatAgent,
-                       account: agentAccount,
+                       account: startupAccount,
                        workbench: chatWorkbench,
                        privacyMode: privacyMode,
                        handoffFromSession: pendingAgentHandoff?.targetAgent == chatAgent
@@ -2585,6 +2604,7 @@ struct ChatPaneView: View {
             // owns project AND namespace changes; this handler owns a provider
             // change inside the same conversation.
             guard next.project == project, next.namespace == chatNamespace else { return }
+            defer { resolvedAccountIdentity = next }
             let newAgent = next.agent
             let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
             pendingAgentAccount = nil
@@ -2669,11 +2689,8 @@ struct ChatPaneView: View {
             }
             consumePendingDraft()
             if let personaLoadout = ChatTabPersonaLoadout.consume(namespace: key) { applyWorkModeToPane(personaLoadout) }
-            agentAccount = AgentAccountPrefs.supports(chatAgent)
-                ? ProfileDefaultAccountSwitch.account(
-                    agent: chatAgent, for: project, preferenceKey: key,
-                    startedOn: ProfileDefaultAccountSwitch.startedAccount(
-                        agent: chatAgent, project: project, preferenceKey: key)) : "default"
+            agentAccount = resolvePaneAccount()
+            resolvedAccountIdentity = accountIdentity
             activeWorkModeID = WorkModeStore.activeID(project: project, paneKey: key) ?? ""
             // Seed the model-switch settle-guard so the pane's first-ever
             // genuine model/effort change (with no prior agent switch to
@@ -2737,6 +2754,7 @@ struct ChatPaneView: View {
                         agent: newAgent, project: newProject, preferenceKey: key)) : "default"
             if switchedAccount != agentAccount { accountMovedBySwitch = true }
             agentAccount = switchedAccount
+            resolvedAccountIdentity = PaneAgentIdentity(project: newProject, namespace: key, agent: newAgent)
             // Read side of the account trace (writes trace in AgentAccountPrefs):
             // which agent + key a switch resolved, so a wrong account on
             // switch shows whether the value or the lookup was wrong.
