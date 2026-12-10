@@ -416,7 +416,7 @@ tracked separately). Items not yet merged onto `main` are marked **pending**.
   `auto` is refused, unconfined YOLO requires the explicit two-key owner switch
   (refused in unattended or plugin runs), and the shared `SpawnDisclosure`
   reports the approval gate as `none` until native hook enforcement under skip
-  is proven live. The desktop label for that gated Full mode is `Full auto (Preview)`:
+  is proven live. The desktop label for that gated Full mode is `Custom auto (Preview)`:
   OS sandbox on, Commandem approval gate on, guardrail floor enforced.
 - **Account-holding resume (`98a47cea6`, `155819f4a`, `cfeefc7b3`):** when `chat
   --agent antigravity --resume <id>` runs without an explicit `--account`,
