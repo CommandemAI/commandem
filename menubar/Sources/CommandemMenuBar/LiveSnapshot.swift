@@ -5659,7 +5659,13 @@ extension LiveSnapshot {
                 swiftUITested += 1
                 let hit = host.hitTest(root.convert(point, to: host))
                 if let hit, hit === owner || hit.isDescendant(of: owner) { swiftUIReached += 1 }
-                else { misses.append("button \(combinedID(n) ?? "?") owner=\(type(of: owner)) hit=\(hit.map { String(describing: type(of: $0)) } ?? "nil")") }
+                else {
+                    // Roadmap 1267.16: name the view that took the click, not
+                    // just its class, so the next miss convicts the overlay
+                    // (or the probe geometry) instead of guessing at a tooltip.
+                    misses.append("button \(combinedID(n) ?? "?") owner=\(type(of: owner)) hit=\(hit.map { String(describing: type(of: $0)) } ?? "nil") "
+                        + admiralMissDetail(point: point, ownerFrame: root.convert(owner.visibleRect, from: owner), hit: hit, root: root))
+                }
             }
         }
         tested += swiftUITested; reached += swiftUIReached
@@ -5696,6 +5702,16 @@ extension LiveSnapshot {
     /// tab strip still reports a frame whose center sits over whatever is
     /// beneath the strip (the transcript). Aim at the part the owner really
     /// shows, or nil when none of it is on screen.
+    /// Where a click-through miss happened: the probe point, the owner's visible
+    /// frame, and the hit view's frame and ancestor chain (root coordinates).
+    @MainActor static func admiralMissDetail(point: CGPoint, ownerFrame: NSRect, hit: NSView?, root: NSView) -> String {
+        var chain: [String] = []
+        var cur = hit?.superview
+        while let c = cur, chain.count < 6 { chain.append(String(describing: type(of: c))); cur = c.superview }
+        let hitFrame = hit.map { NSStringFromRect(root.convert($0.bounds, from: $0).integral) } ?? "nil"
+        return "point=\(NSStringFromPoint(point)) ownerVisible=\(NSStringFromRect(ownerFrame.integral)) "
+            + "hitFrame=\(hitFrame) hitChain=\(chain.joined(separator: "<"))"
+    }
     @MainActor static func admiralProbePoint(frame r: NSRect, owner: NSView, root: NSView) -> CGPoint? {
         let shown = root.convert(owner.visibleRect, from: owner).intersection(r)
         guard !shown.isNull, shown.width >= 1, shown.height >= 1 else { return nil }
