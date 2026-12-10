@@ -99,7 +99,8 @@ final class RelaunchResumeTests: XCTestCase {
                        "prestart_state_changed", "exact_saved_session_missing", "saved_session_selection_mismatch",
                        "saved_history_scope_refused_record_retired", "process_exited_before_ready",
                        "exact_session_not_confirmed", "started_state_changed", "readiness_timeout",
-                       "native_session_unconfirmed_no_message", "some_future_reason"]
+                       "native_session_unconfirmed_no_message", "some_future_reason", "account_changed", "agent_changed",
+                       "pick_changed", "profile_missing", "privacy_changed", "chat_state_missing", "chat_missing"]
         for reason in reasons {
             let line = RelaunchReattachFailure.line(forSkipReason: reason)
             XCTAssertNotNil(line, reason)
@@ -118,5 +119,8 @@ final class RelaunchResumeTests: XCTestCase {
         let a = RelaunchReattachFailure.line(forSkipReason: "settings_privacy_or_account_changed")?.text
         let b = RelaunchReattachFailure.line(forSkipReason: "prestart_state_changed")?.text
         XCTAssertNotNil(a); XCTAssertNotEqual(a, b)
+        let names = ["account_changed", "agent_changed", "pick_changed", "profile_missing", "privacy_changed", "chat_missing"]
+        let lines = names.compactMap { RelaunchReattachFailure.line(forSkipReason: $0)?.text }
+        XCTAssertEqual(Set(lines).count, names.count, "each condition reads differently")
     }
 }
