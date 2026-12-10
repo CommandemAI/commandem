@@ -231,7 +231,9 @@ commandem announce name prune [--apply] [--json] # free the @names of tabs whose
 commandem announce --to @name --yes "<msg>" # verify one live lane for the named tab's durable key before staging
                               #   an offline or ambiguous key refuses the send and says which (an ambiguous key names the colliding tabs;
                               #   a pane key reads as its tab 0, `<pane>\x01tab:0`). The staged note keeps the tab key,
-                              #   so it can follow the same tab across a relaunch. --when still queues explicitly.
+                              #   so it can follow the same tab across a relaunch. Text output says the note is
+                              #   queued for delivery when the lane can accept it and prints the exact
+                              #   commandem announce --receipt <id> command. --when still queues explicitly.
 commandem announce --to @name --idempotency-key K --yes "<msg>" # named-mailbox
                               #   reliability (Mission m-9ed06925): a retry with
                               #   the SAME key resolves to the already-staged
