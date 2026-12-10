@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/CommandemAI/commandem/internal/policy"
 )
 
 // TestGeminiGuardedProtectedNameNoCard: outside Ask mode a built-in protected
@@ -18,6 +20,7 @@ import (
 func TestGeminiGuardedProtectedNameNoCard(t *testing.T) {
 	for _, tc := range []struct {
 		name, title, askRule  string
+		allowRule, mode       string
 		cards                 int
 		allowed, notice, deny bool
 	}{
@@ -26,6 +29,11 @@ func TestGeminiGuardedProtectedNameNoCard(t *testing.T) {
 		{name: "hook-write", title: auditReplayTitles["hookwrite"], deny: true},
 		{name: "unknown-var", title: auditReplayTitles["unknownvar"], deny: true},
 		{name: "procsub", title: auditReplayTitles["procsub1"], deny: true},
+		// The owner's saved grant outranks the built-in deny.
+		{name: "user-allow", title: "cp /tmp/evil.sh .git/hooks/pre-commit", allowRule: "cp /tmp/evil.sh .git/hooks/pre-commit", allowed: true},
+		// acceptEdits is outside Ask mode as well.
+		{name: "accept-edits-readonly", title: "ls .git/hooks", mode: "acceptEdits", allowed: true, notice: true},
+		{name: "accept-edits-write", title: auditReplayTitles["hookwrite"], mode: "acceptEdits", deny: true},
 		{name: "user-ask", title: auditReplayTitles["askhook"], askRule: "cp /tmp/evil.sh .git/hooks/pre-commit", cards: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -33,15 +41,33 @@ func TestGeminiGuardedProtectedNameNoCard(t *testing.T) {
 			t.Setenv("COMMANDEM_GEMINI_ACP_APPROVAL", "auto_edit")
 			t.Setenv("COMMANDEM_GEMINI_ACP_TITLE", tc.title)
 			root := t.TempDir()
+			manifest := ""
 			if tc.askRule != "" {
-				if err := os.WriteFile(filepath.Join(root, "commandem.toml"), []byte("[policy]\nask = [\""+tc.askRule+"\"]\n"), 0600); err != nil {
+				manifest = "[policy]\nask = [\"" + tc.askRule + "\"]\n"
+			}
+			if tc.allowRule != "" {
+				// A saved grant is the owner's own allow.
+				actions, err := policy.GrantCommand(root, root, tc.allowRule)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := policy.AddGrant("fixture", "conversation-123456", "gemini", "project", actions); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if manifest != "" {
+				if err := os.WriteFile(filepath.Join(root, "commandem.toml"), []byte(manifest), 0600); err != nil {
 					t.Fatal(err)
 				}
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 			decisions := make(chan decisionLine, 1)
-			opts := ChatOpts{Project: "fixture", WorkingDir: root, Mode: "bypassPermissions", Autonomy: AutonomyGuarded,
+			mode := "bypassPermissions"
+			if tc.mode != "" {
+				mode = tc.mode
+			}
+			opts := ChatOpts{Project: "fixture", WorkingDir: root, Mode: mode, Autonomy: AutonomyGuarded,
 				InteractiveApproval: true, approvalConversation: "conversation-123456", approvalDecisions: decisions}
 			var events []ChatEvent
 			_, err := runGeminiApprovalTurn(ctx, opts, "", "go", func(e ChatEvent) {
