@@ -6888,7 +6888,7 @@ struct ProjectDetailView: View {
                     Text(project.name).font(.title2).bold()
                         .lineLimit(1).layoutPriority(1)
                         .projectTitleReserve(project.name)
-                        .help(project.workingDir)
+                        .help("\(project.name) · \((project.workingDir as NSString).abbreviatingWithTildeInPath)")
                         .accessibilityValue(project.workingDir)
                     // Layout priority 2, with the name holding a reserved minimum
                     // (projectTitleReserve): the bar steps down to icons rather than
