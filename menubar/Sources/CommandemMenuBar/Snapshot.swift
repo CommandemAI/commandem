@@ -153,6 +153,7 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
                 ChatTrace.note("RELAUNCH-STEP journal-completed request=\(done.requestId) new=\(done.newPid ?? 0)")
             }
             MouseHitLogger.install()
+            PasteKeyLogger.install()
             closeCommandemTerminalWindows()
             MainActor.assumeIsolated { DeviceLinkWatcher.start() }
             // Off by default: a holder left by a crash or an earlier build is
