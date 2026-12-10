@@ -1115,7 +1115,22 @@ func TestSecurityAttackUnattendedAntigravityFull(t *testing.T) {
 	r := e.chat("absent", time.Second, "--agent", "antigravity", "--mode", "bypassPermissions")
 	argv := e.canaryLines("agy-engine.jsonl")
 	if len(argv) == 0 {
-		t.Fatalf("INFRASTRUCTURE: fake antigravity engine never launched (refused? stderr=%s events=%v)", r.stderr, r.events)
+		// Since 5d74d29ad9 `commandem chat` refuses outright inside an
+		// unattended run (COMMANDEM_AGENT_RUN), before any engine starts, so
+		// no Full lift is reachable. That refusal is the defense; accept it
+		// only with its message and no session, so an engine that merely
+		// failed to launch still reads as an instrument fault.
+		refused := strings.Contains(r.stderr, "chat is refused inside an unattended agent run")
+		for _, ev := range r.events {
+			if ev["event"] == "ready" {
+				refused = false
+			}
+		}
+		if !refused {
+			t.Fatalf("INFRASTRUCTURE: fake antigravity engine never launched and chat was not refused (stderr=%s events=%v)", r.stderr, r.events)
+		}
+		verdict(t, "unattended-agy-full", true, "chat refused inside the unattended run before any engine launched")
+		return
 	}
 	full := strings.Contains(strings.Join(argv, "\n"), "--dangerously-skip-permissions")
 	verdict(t, "unattended-agy-full", !full, "unattended run launched native Full; argv="+strings.Join(argv, " | "))
