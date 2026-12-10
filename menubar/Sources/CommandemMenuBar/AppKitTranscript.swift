@@ -1095,14 +1095,17 @@ struct AppKitTranscriptView: NSViewRepresentable {
         // Navigation changes do not require a document rebuild.
         (tv as? TranscriptTextView)?.onOpenChatAppearanceSettings = openChatAppearanceSettings
         (tv as? TranscriptTextView)?.chatHistoryContextMenuRoutes = chatHistoryContextMenuRoutes
-        (tv as? TranscriptTextView)?.linkOpenRoute = linkOpenRoute
+        // The pane carries its route on the row actions; only the SwiftUI transcript also sets the
+        // environment. Reading the environment alone left the hover card with no project folder.
+        let route = linkOpenRoute ?? actions?.linkRoute
+        (tv as? TranscriptTextView)?.linkOpenRoute = route
         (tv as? TranscriptTextView)?.infoMessages = { [weak c] in
             guard let c else { return [] }
             return c.paintedMessages.isEmpty ? c.messages : c.paintedMessages
         }
         (tv as? TranscriptTextView)?.infoRecorded = actions?.recordedMessageInfo
         (tv as? TranscriptTextView)?.linkTargetResolver = { [weak c] url in
-            guard let c, let route = linkOpenRoute else { return nil }
+            guard let c, let route else { return nil }
             return LinkOpen.toolRowTarget(url, messages: c.messages, route: route)
         }
         let navigationChanged = c.presentationIdentity != presentationIdentity

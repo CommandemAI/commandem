@@ -5853,10 +5853,11 @@ struct TranscriptDocView: NSViewRepresentable {
         // the same (String) -> Void shape the hover bar's openFile already uses.
         let openCB = onOpenFile
         context.coordinator.onOpenPath = openCB
-        context.coordinator.onProjectRoots = linkOpenRoute?.ownProjectRoots
+        let route = linkOpenRoute ?? rowActions?.linkRoute
+        context.coordinator.onProjectRoots = route?.ownProjectRoots
         (tv as? TranscriptTextView)?.onOpenImage = onOpenImage
-        (tv as? TranscriptTextView)?.linkOpenRoute = linkOpenRoute
-        (tv as? TranscriptTextView)?.linkTargetResolver = LinkOpen.toolRowResolver(messages: msgs, route: linkOpenRoute)
+        (tv as? TranscriptTextView)?.linkOpenRoute = route
+        (tv as? TranscriptTextView)?.linkTargetResolver = LinkOpen.toolRowResolver(messages: msgs, route: route)
         context.coordinator.onOpenFile = { id in
             guard let m = msgs.first(where: { $0.id == id }), !m.filePath.isEmpty else { return }
             openCB?(m.filePath)
