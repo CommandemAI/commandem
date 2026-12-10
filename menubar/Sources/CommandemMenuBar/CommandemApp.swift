@@ -850,6 +850,8 @@ struct CommandemApp: App {
         // (milliseconds) from the defaults; registering keeps it per-launch
         // without persisting to the user's global domain.
         UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 150])
+        // Fresh installs only: write the 2026-12-10 first-run defaults.
+        FreshInstallDefaults.seedAtLaunch()
     }
 
     // No-op unless POLARIS_SNAPSHOT is set, in which case it renders
