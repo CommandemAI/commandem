@@ -203,8 +203,6 @@ final class LiveChatRelaunchRecovery {
         let configuration: ChatTabStartupConfiguration
         let resume: LiveChatRelaunchPlan.Resume
         let generation: Int
-        /// The journaled account, when it differs from the account preference and the conversation lives there.
-        var accountOverride: String? = nil
     }
     private weak var lastModel: CommandemModel?
 
@@ -277,7 +275,6 @@ final class LiveChatRelaunchRecovery {
             }
             let visibleNamespaces = ChatStartupHistory.visibleNamespaces(projects: Set(model.projects.map(\.name)))
             var configurations: [[Data]: (CommandemChat, ChatTabStartupConfiguration)] = [:]
-            var accountOverridden: Set<[Data]> = []
             var current: [LiveChatRelaunchPlan.Current] = []
             let projects = Set(model.projects.map { Data($0.name.utf8) })
             let priorCounts = Dictionary(grouping: previous, by: { Array($0.identity.prefix(2)) }).mapValues(\.count)
@@ -290,30 +287,20 @@ final class LiveChatRelaunchRecovery {
                 _ = registry.viewState(project: tab.project, key: tab.namespace)
                 let descriptor = OpenChatTabMount(project: tab.project, preferenceKey: tab.namespace,
                     agent: tab.agent, chatStarted: false, ephemeral: false, fileTab: false, commandemPath: path)
-                let resolved = Self.reattachConfiguration(descriptor, tab: tab)
-                guard let config = resolved.config,
+                guard let config = ChatTabStartupConfiguration.read(descriptor),
+                      config.agent == tab.agent, Data(config.account.utf8) == Data(tab.account.utf8),
+                      config.pick.first != "fresh",
                       let chat = (AdmiralTab.isTab(namespace: tab.namespace)
                         ? registry.chat(project: tab.project, key: tab.namespace, agent: tab.agent)
                         : registry.relaunchIdleChat(project: tab.project, key: tab.namespace, agent: tab.agent)),
                       Data(chat.registryPreferenceKey.utf8) == Data(tab.namespace.utf8),
                       Data(chat.registryProject.utf8) == Data(tab.project.utf8),
                       Data(chat.registryAgent.utf8) == Data(tab.agent.utf8) else {
-                    let reason = resolved.config == nil ? resolved.reason : "chat_missing"
-                    skip(tab, reason: reason)
-                    // A tab with no controller yet still shows the notice: make one for an open tab.
-                    showReattachFailure(chat: registry.existingChat(project: tab.project, key: tab.namespace, agent: tab.agent)
-                                            ?? (AdmiralTab.isTab(namespace: tab.namespace)
-                                                ? registry.chat(project: tab.project, key: tab.namespace, agent: tab.agent)
-                                                : registry.relaunchIdleChat(project: tab.project, key: tab.namespace, agent: tab.agent)),
+                    skip(tab, reason: "settings_privacy_or_account_changed")
+                    showReattachFailure(chat: registry.existingChat(project: tab.project, key: tab.namespace, agent: tab.agent),
                                         config: ChatTabStartupConfiguration.read(descriptor),
-                                        reason: reason)
-                    // Keep the record: the conversation is still real, and the cause (a changed setting, a
-                    // missing profile) may be fixed before the next launch. Each condition has its own reason.
-                    continue
-                }
-                if resolved.accountOverridden {
-                    accountOverridden.insert(tab.identity)
-                    note("CHAT-RELAUNCH project=\(tab.project.debugDescription) namespace=\(tab.namespace.debugDescription) reason=account_differs_reattach_on_journaled_account journaled=\(tab.account.debugDescription)")
+                                        reason: "settings_privacy_or_account_changed")
+                    journal.discard(project: tab.project, namespace: tab.namespace); continue
                 }
                 guard priorCounts[Array(tab.identity.prefix(2))] == 1 else {
                     skip(tab, reason: "ambiguous_identity")
@@ -401,8 +388,7 @@ final class LiveChatRelaunchRecovery {
                         chat.showRelaunchInterruption("Saved history could not be admitted for the exact previous conversation. Reconnect manually.")
                         continue
                     }
-                    targets.append(Target(chat: chat, configuration: config, resume: resume, generation: chat.generation,
-                        accountOverride: accountOverridden.contains(resume.observation.identity) ? config.account : nil))
+                    targets.append(Target(chat: chat, configuration: config, resume: resume, generation: chat.generation))
                 }
             }
             // Run the dedicated Admiral before the visibility queue can promote
@@ -558,7 +544,7 @@ final class LiveChatRelaunchRecovery {
         if ready, let generation = launchReadyGeneration, let attempt = admiralAttempt {
             let requested = attempt.config.resume == "@latest" ? nil : attempt.config.resume
             let session = requested ?? attempt.session
-            let mayContinue = launchInterrupted
+            let mayContinue = launchInterrupted && (attempt.config.agent != "claude" || chat.sessionID != nil)
             _ = chat.scheduleAdmiralLaunchWake(report.wake(interrupted: mayContinue),
                 session: session, expectedGeneration: generation)
         }
@@ -650,32 +636,6 @@ final class LiveChatRelaunchRecovery {
         AdmiralTab.isTab(namespace: namespace) || ChatTabStore.isOpen(namespace: namespace)
     }
 
-    /// Reads the tab's startup configuration for recovery and names why not. When the account is the only
-    /// mismatch, the conversation lives on the journaled account, so reattach there.
-    private static func reattachConfiguration(_ descriptor: OpenChatTabMount, tab: LiveChatRelaunchPlan.Observed)
-        -> (config: ChatTabStartupConfiguration?, reason: String, accountOverridden: Bool) {
-        let base = ChatTabStartupConfiguration.read(descriptor)
-        if let base {
-            guard Data(base.agent.utf8) == Data(tab.agent.utf8) else { return (nil, "agent_changed", false) }
-            guard base.pick.first != "fresh" else { return (nil, "pick_changed", false) }
-            if Data(base.account.utf8) == Data(tab.account.utf8) { return (base, "", false) }
-        }
-        if AgentAccountPrefs.supports(tab.agent),
-           let onJournaled = ChatTabStartupConfiguration.read(descriptor, accountOverride: tab.account),
-           Data(onJournaled.agent.utf8) == Data(tab.agent.utf8), onJournaled.pick.first != "fresh" {
-            return (onJournaled, "", true)
-        }
-        if base != nil { return (nil, AgentAccountPrefs.supports(tab.agent) ? "profile_missing" : "account_changed", false) }
-        guard let state = ChatRegistry.shared.existingViewState(key: tab.namespace) else {
-            return (nil, "chat_state_missing", false)
-        }
-        if Data(state.chatAgent.utf8) != Data(tab.agent.utf8) { return (nil, "agent_changed", false) }
-        if PrivacyModePrefs.effective(project: tab.project, paneKey: tab.namespace).usesEphemeralRetention {
-            return (nil, "privacy_changed", false)
-        }
-        return (nil, "profile_missing", false)
-    }
-
     private func isCurrent(_ target: Target, model: CommandemModel) -> Bool {
         let config = target.configuration
         guard !Task.isCancelled, !frozen, !KillSentinel.active, model.commandemPath == config.path,
@@ -683,8 +643,7 @@ final class LiveChatRelaunchRecovery {
               Self.isOpenForRecovery(namespace: config.key),
               ChatRegistry.shared.existingChat(project: config.project, key: config.key, agent: config.agent) === target.chat,
               let current = ChatTabStartupConfiguration.read(.init(project: config.project, preferenceKey: config.key,
-                agent: config.agent, chatStarted: false, ephemeral: false, fileTab: false, commandemPath: config.path),
-                accountOverride: target.accountOverride),
+                agent: config.agent, chatStarted: false, ephemeral: false, fileTab: false, commandemPath: config.path)),
               current.selectionSettings == config.selectionSettings, Self.permits(current, exact: target.resume.exactSessionID)
         else { return false }
         return true
