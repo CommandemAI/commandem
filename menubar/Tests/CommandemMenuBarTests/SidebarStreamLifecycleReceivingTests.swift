@@ -121,6 +121,10 @@ final class SidebarStreamLifecycleReceivingTests: XCTestCase {
     func test01HealthyTermActuallyClosesReadersAndRequester() throws { try parent(.healthy) }
     func test02WrongGuardianBirthRefusesBeforeTermResistance() throws { try parent(.wrongBirth) }
     func test04WatchdogTermIgnoringPeerRequiresActualJoin() throws { try parent(.ignoreTerm) }
+    func testWatchdogDefaultsStayProduction() {
+        XCTAssertEqual(CommandemStream.defaultStaleThreshold, 20)
+        XCTAssertEqual(CommandemStream.defaultWatchdogPollNanoseconds, 5_000_000_000)
+    }
     func test05ExitedLeaderWithHeldStdoutRequiresActualJoin() throws { try parent(.heldStdout) }
     func test06ExitedLeaderWithContinuouslyWritingStdoutRequiresBoundedReaderRetirement() throws { try parent(.busyHeldStdout) }
 
@@ -323,7 +327,13 @@ final class SidebarStreamLifecycleReceivingTests: XCTestCase {
         _ = WebServerSupervisor.shared.restoreIfEnabled(commandemPath: nil, boundURL: "", defaults: defaults)
         let model = CommandemModel(notificationCenter: NotificationCenterStore(defaults: defaults), synchronizeManifestPreferences: false)
         let diagnosticsURL = root.appendingPathComponent("support/render_storms.log")
-        let stream = CommandemStream(model: model, diagnosticsSink: { line in RenderWatch.persistForTesting(line, to: diagnosticsURL) })
+        // The TERM-ignoring case exercises the real silence watchdog; a 3 s
+        // threshold polled every 0.5 s reaches it without the production
+        // 20 s wait (testWatchdogDefaultsStayProduction pins the defaults).
+        let fastWatchdog = selected == .ignoreTerm
+        let stream = CommandemStream(model: model, diagnosticsSink: { line in RenderWatch.persistForTesting(line, to: diagnosticsURL) },
+            staleThreshold: fastWatchdog ? 3 : CommandemStream.defaultStaleThreshold,
+            watchdogPollNanoseconds: fastWatchdog ? 500_000_000 : CommandemStream.defaultWatchdogPollNanoseconds)
         defer { stream.stop(); TestPrefsOverride.active = prior; defaults.removePersistentDomain(forName: suite) }
         let expectedCLI = root.appendingPathComponent("home/go/bin/commandem")
         guard let resolved = CommandemExec.commandemBinaryPath(), let expectedPath = realpath(expectedCLI.path, nil) else { throw Self.invalid("private_cli_resolver") }
@@ -495,7 +505,7 @@ final class SidebarStreamLifecycleReceivingTests: XCTestCase {
                 try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
             }
             if selected == .ignoreTerm {
-                let fired = try await Self.wait(seconds: 28) { attempt.snapshot().watchdogTermRequested }
+                let fired = try await Self.wait(seconds: 10) { attempt.snapshot().watchdogTermRequested }
                 guard fired else { throw Self.invalid("watchdog_delivery_unconvicted") }
                 let delivered = try await Self.wait(seconds: 1) {
                     try Self.events(root).contains { $0["event"] as? String == "term_received" && $0["survives"] as? Bool == true }
