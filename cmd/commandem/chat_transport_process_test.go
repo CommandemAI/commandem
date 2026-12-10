@@ -1735,7 +1735,7 @@ func TestChatTransportStdioOwnerGoneKeepsGate(t *testing.T) {
 	}
 	defer conn.Close()
 	decision, err := bridgeReadHookDecision(conn, 3*time.Second)
-	if err != nil || decision.Decision != "deny" || !strings.Contains(decision.Reason, "Commandem is not running") {
+	if err != nil || decision.Decision != "deny" || !strings.Contains(decision.Reason, "chat approval reader disconnected") {
 		t.Fatalf("ownerless pending tool did not receive an immediate refusal: %v, %+v", err, decision)
 	}
 	f.assertSameAlive(proxy)

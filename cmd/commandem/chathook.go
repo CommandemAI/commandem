@@ -148,7 +148,13 @@ func askProxyWithFallback(sock string, payload []byte, fallback func() (string, 
 	conn, err := net.DialTimeout("unix", sock, 5*time.Second)
 	if err != nil {
 		if fallback != nil && (errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED)) {
-			return fallback()
+			decision, reason := fallback()
+			// These are failures of the lane's socket, not app liveness.
+			// Keep the detail categorical so the hook never echoes a path.
+			if errors.Is(err, os.ErrNotExist) {
+				return decision, "Approval socket path missing. " + reason
+			}
+			return decision, "Approval socket connection refused. " + reason
 		}
 		return "deny", "commandem: chat proxy not reachable"
 	}
