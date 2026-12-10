@@ -12,8 +12,21 @@ struct BridgeStaffSeat: Equatable, Identifiable {
     let state: String?
     let tone: DashTone
     let lastResult: String?
+    /// The seat holder's duty; nil for an empty seat.
+    var duty: SquadronMemberDutyVocab? = nil
     var id: String { role }
     var isEmpty: Bool { memberID == nil }
+}
+
+/// One live member of the standing squadron who is not a staff seat: the
+/// coordinator, builders, the reviewer, then anyone else.
+struct BridgeGuardMember: Equatable, Identifiable {
+    let id: String
+    let roleLabel: String
+    let state: String
+    let tone: DashTone
+    let duty: SquadronMemberDutyVocab
+    let lastResult: String?
 }
 
 struct BridgeStaffBoard: Equatable, Identifiable {
@@ -21,9 +34,47 @@ struct BridgeStaffBoard: Equatable, Identifiable {
     let project: String
     let title: String
     let seats: [BridgeStaffSeat]
+    var roster: [BridgeGuardMember] = []
 }
 
 enum BridgeStaff {
+    /// The standing squadron's UI label (owner 2026-12-10). One constant: every
+    /// surface that names the board reads it from here.
+    static let guardLabel = "Admiral's Guard"
+
+    static func dutyLabel(_ d: SquadronMemberDutyVocab) -> String {
+        switch d {
+        case .active: return "Active"
+        case .standby: return "Standby"
+        case .parked: return "Parked"
+        }
+    }
+
+    /// The Admiral strip's one line over every open standing board's live
+    /// members: "3 active, 1 standby, 1 parked". nil when there is no standing
+    /// board, so the strip says nothing rather than "0 active".
+    static func dutyLine(_ squadrons: [SquadronJSON]?) -> String? {
+        let boards = (squadrons ?? []).filter { $0.standing == true && $0.open != false }
+        guard !boards.isEmpty else { return nil }
+        var n: [SquadronMemberDutyVocab: Int] = [:]
+        for m in boards.flatMap({ $0.members.filter(\.isLive) }) { n[m.dutyVocab, default: 0] += 1 }
+        return SquadronMemberDutyVocab.allCases.map { "\(n[$0] ?? 0) \($0.rawValue)" }.joined(separator: ", ")
+    }
+
+    /// Display order for the non-seat roster: coordinator, builders, reviewer, others.
+    static func rosterRank(_ role: String, isCoordinator: Bool) -> Int {
+        if isCoordinator || role == "coordinator" { return 0 }
+        if role == "builder" || role.hasSuffix("-builder") { return 1 }
+        if role == "reviewer" { return 2 }
+        return 3
+    }
+
+    static func rosterLabel(_ role: String, isCoordinator: Bool) -> String {
+        if isCoordinator || role == "coordinator" { return "Coordinator" }
+        if role.isEmpty { return "Member" }
+        let words = role.replacingOccurrences(of: "-", with: " ")
+        return words.prefix(1).uppercased() + words.dropFirst()
+    }
     /// The five fixed staff roles, in display order.
     static let roles = ["auditor", "diagnostician", "fleet-watch", "release-watch", "researcher"]
 
@@ -55,9 +106,21 @@ enum BridgeStaff {
                 return BridgeStaffSeat(role: role, memberID: nil, state: nil, tone: .neutral, lastResult: nil)
             }
             return BridgeStaffSeat(role: role, memberID: member.id, state: BridgeDoc.memberStatusWord(member),
-                                   tone: tone(member), lastResult: lastResult(member))
+                                   tone: tone(member), lastResult: lastResult(member), duty: member.dutyVocab)
         }
-        return BridgeStaffBoard(id: squadron.id, project: squadron.project, title: squadron.title, seats: seats)
+        let coordinator: String? = squadron.effectiveCoordinator
+        var ranked: [(rank: Int, member: BridgeGuardMember)] = []
+        for m in live where !roles.contains(normalized(m.role)) {
+            let role: String = normalized(m.role)
+            let isCoord: Bool = m.id == coordinator
+            let row = BridgeGuardMember(id: m.id, roleLabel: rosterLabel(role, isCoordinator: isCoord),
+                                        state: BridgeDoc.memberStatusWord(m), tone: tone(m),
+                                        duty: m.dutyVocab, lastResult: lastResult(m))
+            ranked.append((rosterRank(role, isCoordinator: isCoord), row))
+        }
+        ranked.sort { a, b in a.rank != b.rank ? a.rank < b.rank : a.member.id < b.member.id }
+        let roster: [BridgeGuardMember] = ranked.map { $0.member }
+        return BridgeStaffBoard(id: squadron.id, project: squadron.project, title: squadron.title, seats: seats, roster: roster)
     }
 
     /// Reuses the squadron member tone mapping, but separates the two states
@@ -97,9 +160,11 @@ struct BridgeStaffCard: View {
             HStack(spacing: Space.sm) {
                 Image(systemName: "person.badge.shield.checkmark.fill").font(.system(size: 13))
                     .foregroundStyle(appearance.dash(.info)).accessibilityHidden(true)
-                Text("Admiral's staff").font(.system(size: 13, weight: .semibold)).foregroundStyle(appearance.primary)
+                Text(BridgeStaff.guardLabel).font(.system(size: 13, weight: .semibold)).foregroundStyle(appearance.primary)
                 Text(board.project).font(.system(size: 11)).foregroundStyle(appearance.secondary)
             }
+            ForEach(board.roster) { member in BridgeGuardRow(member: member) }
+            if !board.roster.isEmpty { Divider().opacity(0.5) }
             ForEach(board.seats) { seat in
                 HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
                     Circle().fill(seat.isEmpty ? appearance.secondary.opacity(0.35) : appearance.dash(seat.tone))
@@ -109,6 +174,7 @@ struct BridgeStaffCard: View {
                     Text(seat.state ?? BridgeStaff.emptySeatText).font(.system(size: 11))
                         .foregroundStyle(seat.isEmpty ? appearance.secondary : appearance.dashInk(seat.tone))
                         .frame(width: 130, alignment: .leading)
+                    if let duty = seat.duty { BridgeDutyChip(duty: duty) }
                     if !seat.isEmpty {
                         Text(BridgeDoc.clip(seat.lastResult ?? BridgeStaff.noResultText, 120))
                             .font(.system(size: 11)).foregroundStyle(appearance.secondary).lineLimit(1)
@@ -121,5 +187,45 @@ struct BridgeStaffCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .overviewCardSurface()
         .accessibilityIdentifier("bridge.staff")
+    }
+}
+
+/// A member's duty as a small chip: active reads as working, standby and
+/// parked as quieter states.
+struct BridgeDutyChip: View {
+    let duty: SquadronMemberDutyVocab
+    @Environment(\.overviewAppearance) private var appearance
+
+    var body: some View {
+        let tone: DashTone = duty == .active ? .good : .neutral
+        Text(BridgeStaff.dutyLabel(duty))
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(duty == .parked ? appearance.secondary : appearance.dashInk(tone))
+            .padding(.horizontal, 6).padding(.vertical, 1)
+            .background(Capsule().fill(appearance.dash(tone).opacity(duty == .active ? 0.18 : 0.10)))
+            .frame(width: 62, alignment: .leading)
+            .accessibilityLabel("Duty: " + BridgeStaff.dutyLabel(duty))
+    }
+}
+
+/// One non-seat member of the Admiral's Guard: role, state, duty, last result.
+struct BridgeGuardRow: View {
+    let member: BridgeGuardMember
+    @Environment(\.overviewAppearance) private var appearance
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+            Circle().fill(appearance.dash(member.tone))
+                .frame(width: 7, height: 7).accessibilityHidden(true)
+            Text(member.roleLabel).font(.system(size: 12, weight: .medium))
+                .foregroundStyle(appearance.primary).frame(width: 110, alignment: .leading)
+            Text(member.state).font(.system(size: 11))
+                .foregroundStyle(appearance.dashInk(member.tone)).frame(width: 130, alignment: .leading)
+            BridgeDutyChip(duty: member.duty)
+            Text(BridgeDoc.clip(member.lastResult ?? member.id, 120))
+                .font(.system(size: 11)).foregroundStyle(appearance.secondary).lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
