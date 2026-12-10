@@ -46,7 +46,7 @@ struct AdmiralGuardRow: View {
     var body: some View {
         // Widest first; each narrower variant drops one more chip into "+N".
         ViewThatFits(in: .horizontal) {
-            ForEach(Array((0...max(items.count - 1, 0)).reversed()), id: \.self) { dropped in
+            ForEach(Array(0...max(items.count - 1, 0)), id: \.self) { dropped in
                 chips(shown: items.count - dropped)
             }
         }
