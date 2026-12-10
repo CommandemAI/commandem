@@ -609,6 +609,23 @@ extension RoadmapView {
         return (now, nxt, other, done)
     }
 
+    /// The evidence line under a done task: grade label, then the ref in monospace.
+    static func taskEvidenceLine(_ ev: TaskDoneEvidence) -> NSAttributedString {
+        let ps = NSMutableParagraphStyle()
+        ps.headIndent = 30
+        ps.firstLineHeadIndent = 30
+        let tone: NSColor = ev.grade == .unrecorded ? .tertiaryLabelColor : .secondaryLabelColor
+        let out = NSMutableAttributedString(string: ev.grade.label, attributes: [
+            .font: NSFont.systemFont(ofSize: 10, weight: .medium),
+            .foregroundColor: tone, .paragraphStyle: ps])
+        if let ref = ev.ref {
+            out.append(NSAttributedString(string: "  " + ref, attributes: [
+                .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .regular),
+                .foregroundColor: NSColor.tertiaryLabelColor, .paragraphStyle: ps]))
+        }
+        return out
+    }
+
     /// The PHASE DETAIL document (owner: owner decision). The list view truncates
     /// hard -- a 280-char title slice, a clipped note, a task COUNT, a comment
     /// COUNT -- because it has to stay scannable at 190 missions. This is where
@@ -688,6 +705,12 @@ extension RoadmapView {
                 out.append(line("\(glyph)  " + t.title, body, color, indent: 8,
                                 link: RoadmapView.glanceLink("task", index, ti)))
                 out.append(NSAttributedString(string: "\n"))
+                // How "done" is known: grade label plus a receipt or commit, in
+                // the same document (no extra rows, no reads).
+                if let ev = TaskDoneEvidence.evidence(for: t) {
+                    out.append(taskEvidenceLine(ev))
+                    out.append(NSAttributedString(string: "\n"))
+                }
             }
         }
 
@@ -5212,6 +5235,12 @@ struct RoadmapTask: Codable, Hashable {
     var state: String?
     /// Durable task id (t-xxxxxxxx); nil on an older CLI.
     var id: String? = nil
+    /// Free-text evidence on the task (Go `note`); read only for a receipt or commit.
+    var note: String? = nil
+    /// Go `closed_by`: (owner request) when the owner's reply closed an owner step.
+    var closed_by: String? = nil
+    /// Reserved, decoded only if a future CLI emits it: (owner request), (owner request) or (owner request).
+    var grade: String? = nil
 
     // effectiveState collapses done + state, mirroring the Go registry.TaskState.
     var effectiveState: String {

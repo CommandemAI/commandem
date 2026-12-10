@@ -617,7 +617,8 @@ struct ReviewPaneView: View {
             if let shown {
                 let view = derivedView(shown)
                 ReviewDiffPaneHost(derived: view, now: now, commandemPath: model.commandemPath,
-                                   previewContent: previewInput == nil ? nil : previewDiff)
+                                   previewContent: previewInput == nil ? nil : previewDiff,
+                                   filter: activeFilter, onEmptyAction: emptyAction)
                 .bridgeActions(model: model, paneHost: paneHost, context: context(shown),
                                onChanged: { Task { await reloadReceipts() } })
             } else if failed {
@@ -653,6 +654,13 @@ struct ReviewPaneView: View {
         guard key != derivedFor else { return }
         derived = ReviewDashboard.derive(input: shown, scope: scope, now: now, filter: activeFilter)
         derivedFor = key
+    }
+
+    private func emptyAction(_ kind: ReviewEmptyState.Kind) {
+        switch kind {
+        case .nothingToReview: paneHost?.handoff(.pane(.receipts))
+        case .filterHidesAll: filter = nil; rederive()
+        }
     }
 
     private func selectTile(_ id: String) {
