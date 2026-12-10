@@ -189,7 +189,7 @@ final class ChatTabBarOverflowTests: XCTestCase {
     /// Owner 2026-12-09: the search chip sits at the strip's Left or Right end; default Right.
     func testSearchChipSideFollowsTheSettingAndDefaultsToRight() throws {
         let suiteName = "ChatTabBarOverflowTests.searchSide.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         XCTAssertEqual(ChatTabSearchSide.current(defaults: defaults), .right, "default is Right")
         defaults.set("left", forKey: ChatTabSearchSide.key)

@@ -107,7 +107,7 @@ struct SquadronFilterBar: View {
         } label: {
             Text(count > 0 ? "\(title) (\(count))" : title).font(.system(size: 11))
         }
-        .menuStyle(.button).controlSize(.small).fixedSize()
+        .menuStyle(.borderlessButton).controlSize(.small).fixedSize()
         .accessibilityIdentifier("bridge.squadron.filter.\(id)")
     }
 

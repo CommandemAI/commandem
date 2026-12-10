@@ -122,7 +122,7 @@ extension ChatReopenClosedTabTests {
         ChatTabStore.resetForTesting()
         ReopenClosedTab.resetAdmiralForTesting()
         let p = "reopen-admiral-" + UUID().uuidString
-        let panel = AdmiralPanelState(defaults: UserDefaults(suiteName: "reopen-admiral-" + UUID().uuidString)!)
+        let panel = AdmiralPanelState(defaults: ScratchDefaults(suiteName: "reopen-admiral-" + UUID().uuidString)!)
         panel.open()
         XCTAssertNil(ReopenClosedTab.target(pane: p))
         XCTAssertNotNil(ReopenClosedTab.disabledReason(pane: p))
