@@ -287,10 +287,15 @@ final class ChatJumpPillPaneWiringTests: XCTestCase {
         // the transcript (and the strip itself) land a few turns after the AX
         // button appears or vanishes, in steps (observed 362 -> 347 with no pill
         // involved). Measure only once the height holds for 100ms of turns.
-        func height() -> CGFloat {
+        // `quiet` is how long the height must hold. The first, no-pill baseline
+        // needs a full second: on 2026-12-10 the chrome below the transcript
+        // landed more than 100ms after the first steady reading (362 at 100ms,
+        // 347 two seconds later with no pill and no scroll), which made the
+        // baseline, not the strip, the outlier in the VM full suite.
+        func height(quiet: TimeInterval = 0.1) -> CGFloat {
             var last = rawHeight(), steady = Date()
             let deadline = Date().addingTimeInterval(10)
-            while Date().timeIntervalSince(steady) < 0.1, Date() < deadline {
+            while Date().timeIntervalSince(steady) < quiet, Date() < deadline {
                 renderTurn(fixture.host)
                 let now = rawHeight()
                 if now != last { last = now; steady = Date() }
@@ -306,7 +311,7 @@ final class ChatJumpPillPaneWiringTests: XCTestCase {
             self.buttons("Jump to the latest message", in: fixture.host).isEmpty
         }, "precondition: at the bottom the pill is hidden")
         renderTurn(fixture.host)
-        let atBottom = height()
+        let atBottom = height(quiet: 1)
 
         scroll.contentView.scroll(to: NSPoint(x: 0, y: (doc.bounds.height - scroll.contentView.bounds.height) * 0.4))
         scroll.reflectScrolledClipView(scroll.contentView)
