@@ -44,4 +44,28 @@ final class SquadronFiltersTests: XCTestCase {
         let rows = SquadronStripRow.rows([sq])
         XCTAssertEqual(rows.first?.line, "1/2 running · 1 needs me")
     }
+
+    private func row(_ id: String, need: Int, standing: Bool = false) -> SquadronStripRow {
+        SquadronStripRow(id: id, title: id, running: 1, total: 2, needsMe: need, standing: standing)
+    }
+
+    func testStripSummaryCountsExcludeTheGuard() {
+        let rows = [row("a", need: 2), row("b", need: 0), row("g", need: 5, standing: true)]
+        XCTAssertEqual(SquadronStripRow.summary(rows), "2 squadrons \u{00B7} 2 need me")
+        XCTAssertEqual(SquadronStripRow.summary([row("a", need: 0)]), "1 squadron")
+    }
+
+    func testStripExpandedShowsOnlyNeedsMeCappedAtThreeWithoutTheGuard() {
+        let rows = (0..<5).map { row("s\($0)", need: 1) } + [row("ok", need: 0), row("g", need: 4, standing: true)]
+        let e = SquadronStripRow.expanded(rows)
+        XCTAssertEqual(e.shown.map(\.id), ["s0", "s1", "s2"])
+        XCTAssertEqual(e.more, 2)
+    }
+
+    func testStripIsCollapsedByDefault() throws {
+        let src = try String(contentsOfFile: #filePath.replacingOccurrences(
+            of: "Tests/CommandemMenuBarTests/SquadronFiltersTests.swift",
+            with: "Sources/CommandemMenuBar/AdmiralTab.swift"), encoding: .utf8)
+        XCTAssertTrue(src.contains("@State var expanded = false"))
+    }
 }

@@ -128,8 +128,24 @@ struct SquadronStripRow: Equatable, Identifiable {
     let running: Int
     let total: Int
     let needsMe: Int
+    /// The standing Admiral's Guard: its members already show as chips.
+    var standing = false
 
-    static let maxRows = 4
+    static let maxRows = 3
+
+    /// The collapsed header: "4 squadrons · 7 need me". The Guard is not counted.
+    static func summary(_ rows: [SquadronStripRow]) -> String {
+        let r = rows.filter { !$0.standing }
+        let need = r.reduce(0) { $0 + $1.needsMe }
+        let base = r.count == 1 ? "1 squadron" : "\(r.count) squadrons"
+        return need > 0 ? base + " \u{00B7} \(need) need me" : base
+    }
+
+    /// Expanded list: squadrons that need the owner, Guard excluded, capped.
+    static func expanded(_ rows: [SquadronStripRow]) -> (shown: [SquadronStripRow], more: Int) {
+        let need = rows.filter { !$0.standing && $0.needsMe > 0 }
+        return (Array(need.prefix(maxRows)), max(0, need.count - maxRows))
+    }
 
     static func rows(_ squadrons: [SquadronJSON]) -> [SquadronStripRow] {
         squadrons.filter { $0.open != false }.map { sq in
@@ -137,7 +153,7 @@ struct SquadronStripRow: Equatable, Identifiable {
             return SquadronStripRow(
                 id: sq.id, title: sq.title.isEmpty ? sq.id : sq.title,
                 running: live.filter { $0.statusVocab == .running }.count, total: live.count,
-                needsMe: live.filter { $0.needs_owner == true }.count)
+                needsMe: live.filter { $0.needs_owner == true }.count, standing: sq.standing == true)
         }
     }
 
