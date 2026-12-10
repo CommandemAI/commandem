@@ -23,9 +23,10 @@ import (
 // queue. The executor verifies the MAC with a constant-time compare, and only
 // the proxy holding the same secret drains the request.
 //
-// Residual: a sibling sandboxed chat of the same user that can READ another
-// chat's scratch directory could read the secret; the sandbox does not deny
-// reads of sibling scratch directories (see the commit body).
+// A sibling chat cannot read the file: every chat scratch directory lives under
+// one folder that each chat's sandbox floor denies reading except its own
+// (agents.PrepareClaudeChatSandbox). An environment variable was rejected: it
+// is inherited by every child of the agent and readable from process listings.
 
 // AuthFileName is the secret's file name inside the chat scratch directory.
 const AuthFileName = "commandem-push-auth.json"
