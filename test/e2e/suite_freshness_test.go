@@ -174,28 +174,48 @@ exit 0
 	}
 }
 
-// The hook itself: an old last_green refuses a push to main and names how to
-// get a green; a fresh one passes (same push).
-func TestPrePushRefusesPushToMainOnStaleGreen(t *testing.T) {
-	home := t.TempDir()
-	work := newHookRepo(t, home, "freshproj", "")
+// Owner decision 2026-12-10, "test only what is pushed": a push to main is
+// gated by its OWN scoped tests, not by the age of the last full suite.
+// Trigger: a push refused on a 124 h stale full suite under load.
+func TestPrePushStaleFullSuiteDoesNotBlockGreenScopedPush(t *testing.T) {
+	home, work, env, _ := gatedRepo(t, "freshproj")
 	copyScopeScripts(t, work, "scripts/git-hooks/background-suite.sh", "scripts/launchd/com.scarcrux.commandem.nightly-suite.plist")
 	support := filepath.Join(home, "support")
+	env = append(env, "COMMANDEM_SUPPORT_DIR="+support)
+	suiteState(t, support, greenState(time.Now().Add(-124*time.Hour), 40))
 	commitFile(t, home, work, "x.go", "package main\n", "chore: one")
-	env := []string{"COMMANDEM_SUPPORT_DIR=" + support}
 
-	suiteState(t, support, greenState(time.Now().Add(-50*time.Hour), 0))
+	out, errb, code := hookGit(t, home, work, env, "push", "-q", "origin", "main")
+	if code != 0 {
+		t.Fatalf("a green scoped push must pass despite a 124 h stale full suite (exit %d)\n%s\n%s", code, out, errb)
+	}
+	if !strings.Contains(errb, "WARNING") || !strings.Contains(errb, "stale") {
+		t.Errorf("the stale full suite must be disclosed as a warning:\n%s", errb)
+	}
+	// The disclosed skip still works and says so.
+	commitFile(t, home, work, "y.go", "package main\n", "chore: two")
+	_, errb, code = hookGit(t, home, work, append(env, "COMMANDEM_SKIP_FRESH_GREEN_CHECK=1"), "push", "-q", "origin", "main")
+	if code != 0 || !strings.Contains(errb, "COMMANDEM_SKIP_FRESH_GREEN_CHECK=1") {
+		t.Fatalf("the skip variable must stay working and disclosed (exit %d):\n%s", code, errb)
+	}
+}
+
+// The control: a red scoped test still refuses the push, even with a fresh
+// full suite recorded.
+func TestPrePushRedScopedTestRefusesPush(t *testing.T) {
+	home, work, env, seen := gatedRepo(t, "redproj")
+	copyScopeScripts(t, work, "scripts/git-hooks/background-suite.sh", "scripts/launchd/com.scarcrux.commandem.nightly-suite.plist")
+	support := filepath.Join(home, "support")
+	env = append(env, "COMMANDEM_SUPPORT_DIR="+support)
+	suiteState(t, support, greenState(time.Now().Add(-1*time.Hour), 0))
+	writeF(t, filepath.Join(home, "fake-act"), "echo red >&2\nexit 1\n")
+	commitFile(t, home, work, "x.go", "package main\n", "chore: one")
+
 	_, errb, code := hookGit(t, home, work, env, "push", "-q", "origin", "main")
 	if code == 0 {
-		t.Fatalf("a push to main with a 50-hour-old last_green must be refused")
+		t.Fatalf("a red scoped test must refuse the push; hook output:\n%s", errb)
 	}
-	for _, w := range []string{"last_green", "background-suite.sh run", "COMMANDEM_SKIP_FRESH_GREEN_CHECK"} {
-		if !strings.Contains(errb, w) {
-			t.Errorf("refusal must name %q\n%s", w, errb)
-		}
-	}
-	suiteState(t, support, greenState(time.Now().Add(-1*time.Hour), 0))
-	if out, errb, code := hookGit(t, home, work, env, "push", "-q", "origin", "main"); code != 0 {
-		t.Fatalf("a fresh last_green must let the push through (exit %d)\n%s\n%s", code, out, errb)
+	if raw, _ := os.ReadFile(seen); !strings.Contains(string(raw), "SKIP=") {
+		t.Fatalf("the scoped tests never ran:\n%s", errb)
 	}
 }
