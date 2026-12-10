@@ -263,6 +263,8 @@ struct AdmiralPanelSurface<Chat: View>: View {
     var setSide: (AdmiralPanelSide) -> Void = { _ in }
     var alertAction: (AdmiralAlertAction) -> Void = { _ in }
     let commandemPath: String?
+    /// The app model for the Guard row's click route; nil in snapshots.
+    var model: CommandemModel? = nil
     let deliver: @MainActor (String) -> Void
     let isPinned: Bool
     let setPinned: (Bool) -> Void
@@ -283,7 +285,7 @@ struct AdmiralPanelSurface<Chat: View>: View {
             controls
             AdmiralTabHeader(store: store, deliverer: deliverer, commandemPath: commandemPath,
                              deliver: deliver, compact: true, steps: steps,
-                             startShowingProblems: startShowingProblems)
+                             startShowingProblems: startShowingProblems, model: model)
             if layout.sideBySide {
                 HStack(spacing: 0) {
                     chat().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -413,7 +415,7 @@ struct AdmiralPanelHost<Content: View>: View {
                 store: .shared, deliverer: .shared, size: size, side: side, containerWidth: containerWidth,
                 setSize: { panel.setSize($0) }, setSide: { panel.setSide($0) },
                 alertAction: openAlertAction,
-                commandemPath: model.commandemPath,
+                commandemPath: model.commandemPath, model: model,
                 deliver: { text in
                     if let h = host, let ns = AdmiralTab.storedNamespace {
                         registry.chat(project: h, key: ns, agent: registry.viewState(project: h, key: ns).chatAgent).pendingDraft = text
