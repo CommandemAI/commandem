@@ -138,7 +138,15 @@ final class NamedAnnounceTransportTests: XCTestCase {
         }
     }
 
-    func testByteOnlySteerReachesItsRealThirtySecondObservationDeadline() async throws {
+    /// The real deadline stays 30 s; the mechanism test below runs a 1 s
+    /// deadline (longer than its 3 s byte wait, so the "not retired yet" check
+    /// is meaningful) so the suite does not wait 30 s (slow-test budget, 1305.49).
+    func testConfirmationDeadlineIsThirtySeconds() {
+        XCTAssertEqual(CommandemChat.announceConfirmationDeadline, 30)
+        XCTAssertNil(CommandemChat().announceConfirmationDeadlineForTesting, "production never sets the test deadline")
+    }
+
+    func testByteOnlySteerReachesItsObservationDeadline() async throws {
         let input = Pipe()
         let output = root.appendingPathComponent("deadline-bytes.jsonl")
         XCTAssertTrue(FileManager.default.createFile(atPath: output.path, contents: nil,
@@ -158,6 +166,7 @@ final class NamedAnnounceTransportTests: XCTestCase {
             if child.isRunning { child.terminate() }
             child.waitUntilExit()
         }
+        chat.announceConfirmationDeadlineForTesting = 4 // longer than the 3 s byte wait below
         chat.registryAgent = "codex"
         chat.testSeedTransportCapableProcess(child, transportDir: root.path, stdin: input.fileHandleForWriting)
         chat.handle(Data(#"{"event":"hello","provider":"codex","capabilities":["steer"]}"#.utf8))
@@ -181,13 +190,13 @@ final class NamedAnnounceTransportTests: XCTestCase {
                 $0.stage == .retired && $0.reason == .confirmationDeadline
             }) == true
         }, object: nil)
-        await fulfillment(of: [expired], timeout: 34)
+        await fulfillment(of: [expired], timeout: 8)
         let final = try XCTUnwrap(store.snapshotForTesting(id: id))
         let retirement = try XCTUnwrap(final.receivers[0].stages.first { $0.reason == .confirmationDeadline })
         let start = try XCTUnwrap(NamedAnnounceRecord.date(final.selected_at))
         let end = try XCTUnwrap(NamedAnnounceRecord.date(retirement.at))
-        XCTAssertGreaterThanOrEqual(end.timeIntervalSince(start), 29.9)
-        XCTAssertLessThan(end.timeIntervalSince(start), 34)
+        XCTAssertGreaterThanOrEqual(end.timeIntervalSince(start), 3.9, "retired before its deadline")
+        XCTAssertLessThan(end.timeIntervalSince(start), 8)
         XCTAssertFalse(final.receivers[0].stages.contains { $0.stage == .providerAcknowledged })
         XCTAssertEqual(chat.messages.filter { $0.role == "user" }.count, 1, "A deadline must never resend the input")
     }
