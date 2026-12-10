@@ -100,6 +100,9 @@ struct ReviewDiffPaneHost: View {
     /// Snapshot seam: a preview never shells; it shows this content.
     var previewContent: ReviewDiffContent? = nil
     var forcedWidth: CGFloat? = nil
+    /// The tile filter in force, so an empty list can say it is the filter.
+    var filter: ReviewFilter? = nil
+    var onEmptyAction: (ReviewEmptyState.Kind) -> Void = { _ in }
 
     @Environment(\.openURL) private var openURL
     @State private var selection = ReviewSelection()
@@ -114,6 +117,8 @@ struct ReviewDiffPaneHost: View {
         return id + "\t" + item.stat
     }
 
+    private var emptyState: ReviewEmptyState? { ReviewDashboard.emptyState(itemCount: items.count, filter: filter) }
+
     private var content: ReviewDiffContent {
         if let previewContent { return previewContent }
         guard let id = selectedID else { return .loading }
@@ -126,6 +131,7 @@ struct ReviewDiffPaneHost: View {
         ReviewDiffPane(items: list, content: content, selection: $selection,
                        countLine: ReviewCountStrip.line(derived.counts),
                        emptyLine: list.isEmpty ? (derived.emptyLine ?? "Nothing to decide.") : nil,
+                       emptyState: emptyState, emptyAction: { if let k = emptyState?.kind { onEmptyAction(k) } },
                        actions: actions, forcedWidth: forcedWidth)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()

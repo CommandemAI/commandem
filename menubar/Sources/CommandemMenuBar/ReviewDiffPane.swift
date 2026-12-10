@@ -100,6 +100,9 @@ struct ReviewDiffPane: View {
     var countLine: NSAttributedString? = nil
     /// Shown instead of the panes when there is nothing to decide.
     var emptyLine: String? = nil
+    /// The designed empty state (icon, reason, next action); wins over `emptyLine`.
+    var emptyState: ReviewEmptyState? = nil
+    var emptyAction: () -> Void = {}
     var actions = ReviewDiffActions()
     /// Test and snapshot seam: the width the layout is chosen from. nil reads
     /// the real container width.
@@ -124,7 +127,16 @@ struct ReviewDiffPane: View {
                         ReviewTextRegion(text: countLine).frame(height: 28)
                         Divider()
                     }
-                    if let emptyLine {
+                    if let emptyState {
+                        VStack(spacing: Space.sm) {
+                            Image(systemName: emptyState.icon).font(.system(size: 28)).foregroundStyle(.secondary)
+                            Text(emptyState.line).font(.system(size: 13)).foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                            Button(emptyState.actionLabel, action: emptyAction).controlSize(.small)
+                        }
+                        .padding(Space.md)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else if let emptyLine {
                         Text(emptyLine).font(.system(size: 13)).foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {

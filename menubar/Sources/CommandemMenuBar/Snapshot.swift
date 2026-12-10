@@ -3342,6 +3342,7 @@ enum Snapshot {
         renderDesignPaneSamples(into: dir)
         renderMissionsPaneSamples(into: dir)
         renderPlanDashboardSamples(into: dir)
+        MissionEvidenceFixture.render(into: dir)
         renderLimitSettingsSamples(into: dir)
         renderCLIInstallSamples(into: dir)
         renderModelBulkSamples(into: dir)
@@ -10913,6 +10914,13 @@ enum Snapshot {
         shot("88-review-hosted-empty", into: dir, size: CGSize(width: 760, height: 260)) {
             SuperPaneChrome(title: WorkPane.review.title, icon: WorkPane.review.icon, host: WorkPaneHost(), contentKey: "review-empty") {
                 ReviewPaneView(model: hostModel, paneHost: WorkPaneHost(), previewInput: BridgeFixtures.reviewEmpty)
+            }
+        }
+        trace("88b-review-hosted-filter-empty")
+        shot("88b-review-hosted-filter-empty", into: dir, size: CGSize(width: 760, height: 260)) {
+            SuperPaneChrome(title: WorkPane.review.title, icon: WorkPane.review.icon, host: WorkPaneHost(), contentKey: "review-filter-empty") {
+                ReviewPaneView(model: hostModel, paneHost: WorkPaneHost(), previewInput: BridgeFixtures.reviewEmpty,
+                               previewFilter: .failed)
             }
         }
     }
