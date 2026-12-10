@@ -625,7 +625,7 @@ extension ChatPaneView {
         switch ComposerPaste.handle(pb, supportsImages: chat.supportsAction("images", agent: chatAgent),
                                     add: { chat.pendingImages.append($0) }) {
         case .notAttachment:
-            ChatTrace.note("COMPOSER-ATTACH outcome=not_attachment")
+            ChatTrace.note("COMPOSER-ATTACH outcome=not_attachment images_supported=\(chat.supportsAction("images", agent: chatAgent)) agent=\(chatAgent) admiral=\(AdmiralTab.isTab(namespace: chat.registryPreferenceKey)) \(ComposerPaste.diagnose(pb))")
             return false
         case .attached(let count):
             ChatTrace.note("COMPOSER-ATTACH outcome=attached count=\(count)")
