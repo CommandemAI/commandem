@@ -56,6 +56,40 @@ type OwnerStep struct {
 	// (additive), so a step the Admiral posted but never recorded can still be
 	// relayed to its lane.
 	ChatSessionID string `json:"chat_session_id,omitempty"`
+	// Additive: the step's due date (YYYY-MM-DD), its Mission's state, and a
+	// deterministic urgency ("week", "later" or "stale") set when the steps are
+	// listed. The panel counts "week" steps, folds "later" ones and hides stale.
+	Due          string `json:"due,omitempty"`
+	MissionState string `json:"mission_state,omitempty"`
+	Urgency      string `json:"urgency,omitempty"`
+}
+
+// Step urgencies.
+const (
+	UrgencyWeek  = "week"
+	UrgencyLater = "later"
+	UrgencyStale = "stale"
+)
+
+// OwnerStepUrgency classifies a step at now. Stale: the due date passed and
+// the Mission is done. Week: due within 7 days (an overdue date on an open
+// Mission counts), or a decision with no due date on a now/next Mission.
+// Everything else is later. Deterministic; no model output.
+func OwnerStepUrgency(s OwnerStep, now time.Time) string {
+	if due, err := time.Parse("2006-01-02", s.Due); err == nil {
+		end := due.Add(24 * time.Hour)
+		if now.After(end) && s.MissionState == "done" {
+			return UrgencyStale
+		}
+		if due.Before(now.Add(7 * 24 * time.Hour)) {
+			return UrgencyWeek
+		}
+		return UrgencyLater
+	}
+	if s.StepKind == StepKindDecision && (s.MissionState == "now" || s.MissionState == "next") {
+		return UrgencyWeek
+	}
+	return UrgencyLater
 }
 
 // AskedByAdmiral is the AskedBy token for a step the Admiral asked.
@@ -175,7 +209,7 @@ func OwnerSteps(project string, missions []registry.Mission) []OwnerStep {
 				AskExcerpt: t.AskExcerpt, AskExcerptAt: t.AskExcerptAt, AnchorNote: t.AnchorNote,
 				StepKind: NormalizeStepKind(t.StepKind), AnsweredAt: t.AnsweredAt, AnswerExcerpt: t.AnswerExcerpt,
 				AskedBy: t.AskedBy, OrigChatSession: t.OrigChatSession, OrigAnchor: t.OrigAnchor, OrigSessionID: t.OrigSessionID,
-				ChatSessionID: t.ChatSessionID,
+				ChatSessionID: t.ChatSessionID, Due: t.Due, MissionState: m.Status,
 			})
 		}
 	}
@@ -195,9 +229,14 @@ func OwnerStepSnoozed(snoozedUntil map[string]time.Time, s OwnerStep, now time.T
 func VisibleOwnerSteps(steps []OwnerStep, snoozedUntil map[string]time.Time, now time.Time) []OwnerStep {
 	var out []OwnerStep
 	for _, s := range steps {
-		if !OwnerStepSnoozed(snoozedUntil, s, now) {
-			out = append(out, s)
+		if OwnerStepSnoozed(snoozedUntil, s, now) {
+			continue
 		}
+		s.Urgency = OwnerStepUrgency(s, now)
+		if s.Urgency == UrgencyStale {
+			continue
+		}
+		out = append(out, s)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		a, b := out[i].Asked, out[j].Asked

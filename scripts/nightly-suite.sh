@@ -121,11 +121,9 @@ fi
 record fail
 
 echo "nightly-suite: FAIL at $sha ($what exit $status), log $log" >&2
-# Order matches the positional mutation. The expected ID makes a concurrent
-# roadmap reorder refuse the write instead of attaching it to a different Mission.
-export COMMANDEM_NO_ROADMAP_AUTOSYNC=1
-# Owner step note: what ran, the commits since the last green, the failing
-# tests and the log, so the next reader needs no log archaeology.
+# A suite failure is a health signal, not an owner step (owner 2026-12-10: the
+# Admiral counted ten failures among its waiting steps). `record fail` above
+# feeds the full_suite health check; this summary goes to the log and stderr.
 since="no earlier green run recorded"
 if [[ -n "$last_green" ]] && git -C "$repo" cat-file -e "$last_green^{commit}" 2>/dev/null; then
     n=$(git -C "$repo" rev-list --count "$last_green..$sha" 2>/dev/null || echo "?")
@@ -143,32 +141,6 @@ if [[ -f "$repo/scripts/flaky-ledger.py" && -f "$log.test.jsonl" ]]; then
         failing="$failing Ledger: $ledger"
     fi
 fi
-title="Nightly suite failed at $sha"
-[[ "$label" == nightly ]] || title="Background full suite failed at ${sha:0:9}"
 note="$label full suite: $what exited $status at $sha. $since. Failing: $failing Log: $log"
-if target=$(commandem roadmap --json --sort order Commandem | MISSION="${COMMANDEM_SUITE_MISSION:-}" python3 -c '
-import json, os, sys
-missions = json.load(sys.stdin)["missions"]
-want = os.environ.get("MISSION", "")
-for index, mission in enumerate(missions, 1):
-    if want and mission.get("id") == want:
-        print(index, mission["id"])
-        break
-else:
-    for index, mission in enumerate(missions, 1):
-        if mission["status"] == "now" and mission.get("id"):
-            print(index, mission["id"])
-            break
-    else:
-        sys.exit("nightly-suite: no current Mission for the failure step")
-'); then
-    read -r index mission <<< "$target"
-    if ! commandem roadmap --set "$index" --expect-id "$mission" \
-        --add-task "$title" --task-state ask --step-kind task \
-        --task-note "$note" Commandem; then
-        echo "nightly-suite: could not file failure step for $mission" >&2
-    fi
-else
-    echo "nightly-suite: could not resolve a current Mission; see $log" >&2
-fi
+echo "nightly-suite: $note" >&2
 exit "$status"
