@@ -26,7 +26,7 @@ enum TerminalMenuActions {
 }
 
 enum DiffMenuActionID: String, ContextMenuActionID {
-    case worktree, staged, both, unified, split, filterPaths
+    case worktree, staged, both, unified, split, filterPaths, review
     var menuIdentifier: String { "diff.menu." + rawValue }
 }
 
@@ -34,10 +34,11 @@ enum DiffMenuActions {
     static func entries(mode: CommandemDiff.Mode, display: CommandemDiff.DisplayMode,
                         setMode: @escaping (CommandemDiff.Mode) -> Void,
                         setDisplay: @escaping (CommandemDiff.DisplayMode) -> Void,
-                        filterPaths: @escaping () -> Void) -> [ContextMenuEntry<DiffMenuActionID>] {
+                        filterPaths: @escaping () -> Void,
+                        review: (() -> Void)? = nil) -> [ContextMenuEntry<DiffMenuActionID>] {
         // The same model setters used by the segmented pickers. Mode's existing
         // didSet owns refresh; nothing here reads or transforms patch bytes.
-        [
+        var entries: [ContextMenuEntry<DiffMenuActionID>] = [
             .submenu(title: "Compare", items: [
                 .action(.init(id: .worktree, title: "Worktree", checked: mode == .worktree) { setMode(.worktree) }),
                 .action(.init(id: .staged, title: "Staged", checked: mode == .staged) { setMode(.staged) }),
@@ -50,6 +51,9 @@ enum DiffMenuActions {
             .separator,
             .action(.init(id: .filterPaths, title: "Filter changed file paths…", action: filterPaths))
         ]
+        // Drafts /code-review in a Claude chat (never sends; see ReviewAction).
+        if let review { entries.append(.action(.init(id: .review, title: ReviewAction.menuTitle, action: review))) }
+        return entries
     }
 }
 

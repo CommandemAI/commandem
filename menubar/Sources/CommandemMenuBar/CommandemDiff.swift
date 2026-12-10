@@ -538,7 +538,8 @@ struct DiffPaneView: View {
         DiffMenuActions.entries(mode: diff.mode, display: diff.displayMode,
                                 setMode: { diff.mode = $0 },
                                 setDisplay: { diff.displayMode = $0 },
-                                filterPaths: showPathFilter)
+                                filterPaths: showPathFilter,
+                                review: { ReviewAction.open(project: project) })
     }
 
     private func diffMenuItems() -> [DeferredMenu.Item] {
