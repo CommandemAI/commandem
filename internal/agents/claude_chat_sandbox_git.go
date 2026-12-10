@@ -45,7 +45,7 @@ func (p *claudeChatSandbox) addSlotGit(workspace, gitDir, common string) error {
 		}
 		if family := slotBranchFamily(workspace, branch); family != "" {
 			p.allows = append(p.allows, "^"+regexp.QuoteMeta(common)+`/(logs/)?refs/heads/agent/`+
-				regexp.QuoteMeta(family)+`(-[A-Za-z0-9_.-]+)?(\.lock)?$`)
+				regexp.QuoteMeta(family)+`(-[-A-Za-z0-9_.]+)?(\.lock)?$`)
 		}
 	}
 	if info, err := os.Lstat(filepath.Join(common, "refs", "heads", trunk)); err == nil && info.Mode().IsRegular() {
