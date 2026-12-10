@@ -113,6 +113,7 @@
     "idle",
     "awaiting-approval"
   ],
+  "lane_record_states": ["never_started", "idle", "mid_turn", "awaiting_decision", "quota_held", "stopped", "private"],
   "chat_privacy_phases": ["startup", "turn", "steer", "continuation"],
   "chat_privacy_authorship": ["owner_composed", "owner_relayed", "automatic", "relayed", "agent", "unknown"],
   "privacy_owner_messages_rules": ["label", "ask", "block"],
