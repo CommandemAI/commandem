@@ -26,6 +26,17 @@ cd "${PACKAGE_DIR}"
 DEVELOPER_PATH="$(/usr/bin/xcode-select -p)"
 DEFAULT_METAL="${DEVELOPER_PATH}/Toolchains/XcodeDefault.xctoolchain/usr/bin/metal"
 
+# xcrun can pass its selected SDKROOT through Git to an otherwise ordinary
+# hook. Warn on the known CLT/full-Xcode mismatch, without rewriting the
+# environment: the same value can be an intentional caller override.
+case "${SDKROOT:-}" in
+  /Library/Developer/CommandLineTools/SDKs/MacOSX*.sdk)
+    if [[ -d "${DEVELOPER_PATH}/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk" ]]; then
+      echo "swiftpm: inherited Command Line Tools SDKROOT with full Xcode selected. Keeping SDKROOT as supplied. For an Xcode SDK, rerun with 'xcrun --sdk macosx git …' (for a Git hook)." >&2
+    fi
+    ;;
+esac
+
 # Keep compiler module caches with SwiftPM's other package-local artifacts.
 # A workspace-confined coding agent may write this repository but not the
 # user's ~/.cache/clang directory. Letting Swift choose that global default
