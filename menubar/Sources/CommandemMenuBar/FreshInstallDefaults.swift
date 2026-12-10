@@ -32,6 +32,9 @@ enum FreshInstallDefaults {
             PlanViewMode.storageKey: PlanViewMode.timeline.rawValue,
             ChatModelPrefs.defaultKey: "opus",
             ChatEffortPrefs.defaultKey: "high",
+            // Owner 2026-12-10: a flagged Opus turn retries on Sonnet. Must differ
+            // from the default model or retryFlaggedOnFallback is a no-op.
+            "commandem.flagFallbackModel": "sonnet",
             ChatAutoContinuePrefsKeys.defaultOn: false,
             ChatAutoContinuePrefsKeys.delaySec: 600.0,
             NotificationPreferences.deliveryKey(.plan): NotificationDelivery.silent.rawValue,
