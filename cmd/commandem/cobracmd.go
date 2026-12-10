@@ -511,9 +511,9 @@ func subcommands() []*cobra.Command {
 				fs.Bool("yes", false, "Skip the manifest-command confirmation.")
 				fs.Bool("json", false, "Emit the registered project name and absolute working_dir as JSON.")
 			}, cmdAdd),
-		leafCobra("scan", "Scan a directory tree for git repos and register them in bulk.",
+		leafCobra("scan [dir]", "Scan a directory tree for git repos and register them in bulk.",
 			func(fs *pflag.FlagSet) {
-				fs.String("path", "", "Root directory to scan (default: ~/Code).")
+				fs.String("path", "", "Root directory to scan (default: ~/Code); same as the positional <dir>.")
 				fs.String("depth", "2", "Maximum recursion depth.")
 				fs.Bool("yes", false, "Register all discovered repos without prompting.")
 				fs.Bool("dry-run", false, "Preview what would be registered (with detected check_commands); register nothing.")
