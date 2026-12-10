@@ -24,7 +24,7 @@ ORIGIN = "https://commandem.ai"
 PUBLIC_REPO_URL = "https://github.com/CommandemAI/commandem"
 # Launch switch: False until the repository and its releases are public. While
 # False the home page shows the pre-launch block and links nowhere into the repo.
-PUBLIC_RELEASE_LIVE = False
+PUBLIC_RELEASE_LIVE = True
 PUBLIC_SITE_TOKENS = {
     "__REPO_URL__": PUBLIC_REPO_URL,
     "__DOWNLOAD_URL__": PUBLIC_REPO_URL + "/releases/latest",
