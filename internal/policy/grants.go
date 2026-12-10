@@ -34,6 +34,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -369,7 +370,37 @@ func GrantCommand(root, cwd, command string) ([]GrantAction, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []GrantAction{{Kind: "command", Resource: command, Directory: dir}}, nil
+	return []GrantAction{{Kind: "command", Resource: NormalizeGrantCommand(command), Directory: dir}}, nil
+}
+
+var grantTrailingTrim = regexp.MustCompile(`\s+\|\s*(?:tail|head)(?:\s+-n?\s*\d+|\s+-\d+)?\s*$`)
+
+// NormalizeGrantCommand removes harmless trailing output trims (`2>&1`,
+// `| tail -N`, `| head -N`) so a saved rule names the command itself and a
+// later call with different trims still matches. It only trims; it never
+// widens. If anything composed remains (`;`, `&&`, `||`, another pipe or
+// redirect, a backtick or `$(`), the command is returned unchanged, so
+// compound commands keep their exact form. Grants save and match through
+// GrantCommand, so both sides see the same form.
+func NormalizeGrantCommand(command string) string {
+	cur := strings.TrimSpace(command)
+	for {
+		next := cur
+		if strings.HasSuffix(next, " 2>&1") {
+			next = strings.TrimSpace(strings.TrimSuffix(next, "2>&1"))
+		} else if loc := grantTrailingTrim.FindStringIndex(next); loc != nil {
+			next = strings.TrimSpace(next[:loc[0]])
+		}
+		if next == cur {
+			break
+		}
+		cur = next
+	}
+	if cur == "" || cur == strings.TrimSpace(command) ||
+		strings.ContainsAny(cur, "|&;<>`\n") || strings.Contains(cur, "$(") {
+		return command
+	}
+	return cur
 }
 
 func GrantFiles(root string, paths []string) ([]GrantAction, error) {
