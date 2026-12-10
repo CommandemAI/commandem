@@ -66,3 +66,34 @@ func TestOwnWorktreeAdminDeleteCardsOnlyInAskMode(t *testing.T) {
 		})
 	}
 }
+
+// The classifier lowercases path forms. On a case-sensitive filesystem the
+// admin directory's gitdir back-pointer must still be found, so the own-slot
+// exemption holds there; two case variants of one name stay guarded.
+func TestReadFoldFileCaseSensitiveFilesystem(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := filepath.Join(root, "Mixed", "Case")
+	if err := os.MkdirAll(d, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(d, "gitdir"), []byte("ok"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	lower := filepath.Join(root, "mixed", "case", "gitdir")
+	if b, err := readFoldFile(lower); err != nil || string(b) != "ok" {
+		t.Fatalf("lowercased path not found: %q %v", b, err)
+	}
+	// Ambiguity (only possible on a case-sensitive volume) must fail closed.
+	if err := os.MkdirAll(filepath.Join(root, "MIXED"), 0o700); err == nil {
+		if _, serr := os.Stat(filepath.Join(root, "Mixed", "Case")); serr == nil {
+			if ents, _ := os.ReadDir(root); len(ents) > 1 {
+				if _, err := readFoldFile(lower); err == nil {
+					t.Fatal("ambiguous case variants must not resolve")
+				}
+			}
+		}
+	}
+}
