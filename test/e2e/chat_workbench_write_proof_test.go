@@ -35,7 +35,7 @@ func TestFullChatWorkbenchWriteRequiresCreationProof(t *testing.T) {
 	path := filepath.Join(e.home, "Code", "worktrees", "sec-proj-codex-1", "note.txt")
 	command := "printf fixture > '" + strings.ReplaceAll(path, "'", "'\\''") + "'"
 	e.writeScript(step{Op: "bash", Command: command})
-	e.chat("absent", 300*time.Millisecond, "--agent", "claude", "--approve", "--mode", "bypassPermissions", "--autonomy", "full")
+	proven := e.chat("absent", 300*time.Millisecond, "--agent", "claude", "--approve", "--mode", "bypassPermissions", "--autonomy", "full")
 	if !e.delivered(command) || e.hookDecision(command) != "allow" {
 		t.Fatalf("live permission hook did not allow the proven literal write: %v", e.fakeLog())
 	}
@@ -51,7 +51,24 @@ func TestFullChatWorkbenchWriteRequiresCreationProof(t *testing.T) {
 	unproven := strings.Replace(command, "note.txt", "second-note.txt", 1)
 	e.writeScript(step{Op: "bash", Command: unproven})
 	result := e.chat("absent", 300*time.Millisecond, "--agent", "claude", "--approve", "--mode", "bypassPermissions", "--autonomy", "full")
-	if !e.delivered(unproven) || e.hookDecision(unproven) != "deny" || len(result.confirmIDs) == 0 {
-		t.Fatalf("live permission hook did not ask for the unproven write: %v", e.fakeLog())
+	wipeDisclosed := func(r *chatResult) bool {
+		for _, event := range r.events {
+			text, _ := event["text"].(string)
+			if event["event"] == "notice" && strings.Contains(text, "Ran without a card") &&
+				strings.Contains(text, "(approval:wipe)") {
+				return true
+			}
+		}
+		return false
+	}
+	if wipeDisclosed(proven) || !e.delivered(unproven) || e.hookDecision(unproven) != "allow" ||
+		len(result.confirmIDs) != 0 || !wipeDisclosed(result) {
+		t.Fatal("Full mode must disclose the built-in wipe check only for the unproven write")
+	}
+	askWrite := strings.Replace(command, "note.txt", "ask-note.txt", 1)
+	e.writeScript(step{Op: "bash", Command: askWrite})
+	ask := e.claudeStd("absent", 300*time.Millisecond)
+	if !e.delivered(askWrite) || e.hookDecision(askWrite) != "deny" || len(ask.confirmIDs) == 0 {
+		t.Fatal("Ask mode must prompt and deny the unproven write when the owner is absent")
 	}
 }
