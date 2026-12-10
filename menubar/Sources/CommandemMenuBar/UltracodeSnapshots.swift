@@ -7,7 +7,7 @@ extension Snapshot {
         for (suffix, dark) in [("light", false), ("dark", true)] {
             shot("ultracode-chip-\(suffix)", into: dir, size: CGSize(width: 420, height: 60)) {
                 HStack(spacing: 6) {
-                    Text("Claude").font(.caption)
+                    Text(ChatAgentPrefs.label("claude")).font(.caption)
                     UltracodeChip()
                     Text(UltracodeKeyword.menuTitle).font(.caption2).foregroundStyle(.secondary)
                 }
