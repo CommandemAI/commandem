@@ -134,7 +134,7 @@ var builtins = []Spec{
 		// catalog: the models are whatever the installed CLI reports
 		// (`grok models`, read-only; unknown when it cannot say), never a
 		// static list. No effort levels: Grok exposes none Commandem has seen.
-		Name: "grok", Label: "Grok Build (experimental)",
+		Name: "grok", Label: "Grok Build",
 		Models: ModelCatalog{DiscoverCmd: []string{"model", "--agent", "grok", "--json"}},
 		SessionNotices: SessionNotices{
 			NativePermissions: "Grok Build is an EXPERIMENTAL Commandem binding. It only runs with a live human watching: every tool call Grok does not classify as read-only is gated by a real ACP session/request_permission round trip, with no plan mode and no effort override (an admission refusal, not a silent fallback). The model is one Grok reports for your account. One Grok conversation carries across turns and resumes after a restart when Grok advertises session load. Commandem requests Grok's native workspace sandbox. The spawn notice names the requested profile and its additional scope. A live round trip against a real, signed-in Grok session has not yet been separately verified; treat behavior claims as unverified until that canary runs.",
@@ -174,7 +174,7 @@ var summaries = map[string]string{
 	"aider":       "Open-source terminal pair programmer (aider). Bring your own model API key.",
 	"goose":       "Block's open-source terminal agent (goose). Bring your own model provider.",
 	"local":       "A model on your own machine, such as ollama or LM Studio. No sign-in.",
-	"grok":        "xAI's terminal agent (grok), experimental. Its own sign-in.",
+	"grok":        "xAI's terminal agent (grok). Its own sign-in.",
 	"muse":        "Meta's terminal agent (muse), experimental. Its own sign-in.",
 }
 

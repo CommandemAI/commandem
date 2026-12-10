@@ -168,13 +168,13 @@ commandem yolo [status|off|on] [--json]   # YOLO for Custom auto tabs (Mission m
 commandem chat <pat> --agent antigravity --mode default # agy native headless permissions; docs/antigravity-adapter-assessment.md
 commandem model --agent gemini --json # the models the Gemini CLI itself reports for the account (read-only ACP session/new, no prompt); catalog_status unavailable says why, never an invented list; pass an id to chat --agent gemini --model
 commandem model --agent copilot --json [--refresh] # also opencode, cursor: the agent's own model list, cached 12 h per agent, account and CLI version (reading it opens an agent session; catalog_source live|cache, fetched_at). --refresh asks the agent again; refused (exit 2) for any other agent
-commandem model --agent antigravity --sign-in # native Terminal sign-in; also supports claude/codex/grok (grok EXPERIMENTAL)
+commandem model --agent antigravity --sign-in # native Terminal sign-in; also supports claude/codex/grok
 commandem model --agent claude --sign-in --embedded --account api --console # Anthropic Console sign-in (API-credit billing); claude only, refused elsewhere and without --sign-in. The app's "Sign in with" choice uses it
-commandem chat <pat> --agent grok --approve # EXPERIMENTAL Grok Build over ACP: watched only, --sandbox workspace, no effort/plan/YOLO; see agent-runtime.md "Grok Build"
-commandem model --agent grok --sign-in --embedded # EXPERIMENTAL: runs `grok login` in the current terminal;
+commandem chat <pat> --agent grok --approve # Grok Build over ACP: watched only, --sandbox workspace, no effort/plan/YOLO; see agent-runtime.md "Grok Build"
+commandem model --agent grok --sign-in --embedded # runs `grok login` in the current terminal;
                               #   no isolated account home unless an account/GROK_HOME is selected
 commandem model --agent codex --check-account # native login status, selected non-secret metadata; also claude
-commandem model --agent grok --check-account # EXPERIMENTAL: grok exposes no status/whoami command, so this
+commandem model --agent grok --check-account # grok exposes no status/whoami command, so this
                               #   reports signed_in/out/unknown from the documented auth.json cache's
                               #   existence + mtime only (never its contents)
 commandem model --stress [<name>] [--json] # local model stress battery for the tool loop (internal/harnesstest; design in its testdata/SPEC.md): dry run lists the 43 scenarios
@@ -1311,7 +1311,7 @@ section above or in `commandem <verb> -h`.
   agent in any repo) both learns what other repos need AND hands work off
   to them.
 - **Dispatch:** `open` open in a coding agent (claude default; `--agent
-  codex|gemini|copilot|aider|grok` (grok EXPERIMENTAL, Mission m-0dbd288f) or
+  codex|gemini|copilot|aider|grok` (Mission m-0dbd288f) or
   a per-project `agent =` in commandem.toml --
   the v2 "conductor" P1, `internal/agentcli`) / VS Code / Terminal; `ack` mute;
   `snooze` defer; `check` run check_command; `run` start run_command;

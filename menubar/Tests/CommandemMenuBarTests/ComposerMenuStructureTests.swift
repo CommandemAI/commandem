@@ -138,10 +138,12 @@ final class ComposerMenuStructureTests: XCTestCase {
         let agents = try XCTUnwrap(items.first { $0.title == "Agent: Claude" }?.submenu)
         let index = try XCTUnwrap(agents.firstIndex { $0.isHeader && $0.title == "Previews" })
         let after = agents.dropFirst(index + 1).prefix { !$0.isSeparator }.map(\.title)
-        XCTAssertTrue(after.contains("Grok Build (experimental)"))
+        // Owner, 2026-12-10: Grok is no longer a preview agent, so it sits
+        // with the supported agents; only the ACP presets stay under Previews.
+        XCTAssertFalse(after.contains("Grok Build"))
         XCTAssertTrue(after.contains { $0.contains("(ACP, preview)") })
         let before = agents.prefix(index).map(\.title)
-        XCTAssertTrue(before.contains("Codex") && before.contains("Gemini") && !before.contains("Grok Build (experimental)"))
+        XCTAssertTrue(before.contains("Codex") && before.contains("Gemini") && before.contains("Grok Build"))
         XCTAssertNotNil(agents.first { $0.title == "Show all agents" })
         XCTAssertNotNil(agents.first { $0.title == "Claude" }?.subtitle, "agent rows keep their subtitles")
     }

@@ -80,7 +80,7 @@ object AccessModes {
         "antigravity" to "Antigravity",
         "goose" to "Goose",
         "local" to "Local",
-        "grok" to "Grok Build (experimental)",
+        "grok" to "Grok Build",
         "muse" to "Meta Muse (experimental)",
     )
 

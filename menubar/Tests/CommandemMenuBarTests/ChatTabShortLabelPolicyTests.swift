@@ -139,8 +139,8 @@ final class ChatTabShortLabelPolicyTests: XCTestCase {
     /// "(experimental)" tail belongs to Settings and the picker, not the tab.
     func testGrokWithoutModelCaptionsAsBrandOnly() {
         let result = ChatTabShortLabel.labels(for: [
-            .init(id: 1, agent: "grok", agentLabel: "Grok Build (experimental)"),
-            .init(id: 2, agent: "grok", agentLabel: "Grok Build (experimental)", modelLabel: "default")
+            .init(id: 1, agent: "grok", agentLabel: "Grok Build"),
+            .init(id: 2, agent: "grok", agentLabel: "Grok Build", modelLabel: "default")
         ])
         XCTAssertEqual(result.map(\.caption), ["Grok", "Grok 2"])
     }
