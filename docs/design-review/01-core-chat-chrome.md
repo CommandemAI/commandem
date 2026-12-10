@@ -65,7 +65,7 @@ Caveats on evidence, up front:
 ### 4. The project tab bar moves every time the project changes, and long names are never truncated
 - Files: live-01-window-default, live-07-chat-document, live-15f-overview-* (3), live-15k-bar7-long-name-59chars
 - What: tabs start immediately after the project title, so the Chat tab sits at about x=385 (ambulettes), 358 (Cardem),
-  350 (beacon), 460 (a tester-3D-Portfolio) and 815 (the 59-character name). The 59-character title is drawn in full at
+  350 (beacon), 460 (tester-3D-Portfolio) and 815 (the 59-character name). The 59-character title is drawn in full at
   title size and consumes about 530px. Tab labels also change width (`Review` vs `Review · 15 news` vs `Review · 4 news`).
   The hairline under the tabs starts at the first tab and stops at the end of `Terminal`, mid-pane.
 - Why: seven tabs the owner hits hundreds of times a day have no stable position; switching projects moves every
@@ -281,10 +281,10 @@ Caveats on evidence, up front:
 
 ### live-15d-bar7-1-chat
 - Works: checks strip (`Standard patches failed`, `BG patches failed`, `1 passing`) is compact and specific.
-- Fix: the gap between Chat and Overview is wider than between other tabs here and narrower in the a tester capture.
+- Fix: the gap between Chat and Overview is wider than between other tabs here and narrower in the tester capture.
 - Fix: `Claude Default · Provider default` says "default" twice and names no model.
 
-### live-15f-overview-*-single (a tester, Commandem, beacon)
+### live-15f-overview-*-single (tester, Commandem, beacon)
 - Works: Commandem's Agents list (lane, state, last turn, Open chat) is a clear at-a-glance block.
 - Fix: beacon is the empty-project case and it is the longest page: five sections that each say "nothing".
 - Fix: `None` and `Unknown` are set at headline size in dim gray; they read as disabled controls.

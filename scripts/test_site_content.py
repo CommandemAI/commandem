@@ -302,6 +302,16 @@ class LaunchSectionTests(unittest.TestCase):
             if "Public release coming soon" in html:
                 self.assertNotIn("repository decision", html, name)
 
+    def test_research_source_note_follows_launch_state(self):
+        html = (self.ROOT / "gallery/research-completion-integrity.html").read_text()
+        pre = content.apply_launch_state(html, live=False)
+        live = content.apply_launch_state(html, live=True)
+        self.assertIn("private until the public release", pre)
+        self.assertNotIn("is public", pre)
+        self.assertIn("__REPO_URL__", live)
+        self.assertNotIn("private until", live)
+        self.assertNotIn("github.com/Scarcrux/commandem", html)
+
     def test_headers_pin_hsts_six_months_without_preload(self):
         text = (self.ROOT / "gallery/_headers").read_text()
         self.assertIn("Strict-Transport-Security: max-age=15552000; includeSubDomains\n", text)

@@ -10,5 +10,6 @@
   Codeforces. None is shipped here.
 - **SWE-bench** is MIT licensed. No instance text is shipped here.
 - **HumanEval** (OpenAI, MIT) and **MBPP** (Google Research): the studies that
-  use these sets are not part of this repository, and no dataset rows from
-  either are shipped here.
+  embed these sets are withheld for now. When they are released, the HumanEval
+  MIT notice and MBPP attribution travel with them; the exact MBPP license
+  wording is to be confirmed first.
