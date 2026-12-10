@@ -667,8 +667,10 @@ final class CommandemChat {
         if privacyRefusedTurn?.issue == id { editPrivacyRefusedMessage(id: id); return }
         privacyIssue = nil
     }
-    // Non-fatal, expected transient state (e.g. binary path not
-    // resolved yet at cold start) — shown muted, NOT alarming red.
+    // The current Claude API retry, shown only in the live transcript tail.
+    private(set) var apiRetryNotice: String?
+
+    // Non-fatal notices are shown in the notice banner.
     private(set) var noticeOccurrence: ChatNoticeOccurrence? = nil
     var notice: String? {
         get { noticeOccurrence?.text }
@@ -3783,6 +3785,7 @@ final class CommandemChat {
     /// asked for none of that, so say so: with no error already explaining it,
     /// name the disconnect so the dock can show a reason and Reconnect.
     func handleReaderEnded() {
+        apiRetryNotice = nil
         if process != nil, AdmiralTab.isTab(namespace: registryPreferenceKey) {
             admiralEOF = (generation, busy || providerTurnOpen)
         }
@@ -5797,6 +5800,7 @@ final class CommandemChat {
     }
 
     func stop(preserveRelaunchSnapshot: Bool = false, limitResumeCancelSource: ChatLimitResumeCancelSource = .manualStop) {
+        apiRetryNotice = nil
         relaunchSnapshotStopping = true
         LiveChatRelaunchRecovery.active?.stopped(self, preserveForQuit: preserveRelaunchSnapshot)
         retireRecoveryStream()
@@ -8296,6 +8300,7 @@ final class CommandemChat {
                 if let t = ev.text { providerTurnOpen = true; appendThinking(t); scheduleRender(); noteFirstOutput() }
             }
         case "delta":
+            if apiRetryNotice != nil, let text = ev.text, !text.isEmpty { apiRetryNotice = nil }
             if loading { loading = false }
             flushHistory()
             commitThinking()
@@ -8309,6 +8314,7 @@ final class CommandemChat {
             let text = Self.cleanChatText(ev.text ?? "")
             let historical = ev.historical ?? false
             guard !text.isEmpty else { break }
+            if role == "assistant", !historical { apiRetryNotice = nil }
             if role == "system" || role == "assistant", !historical,
                let waited = ApprovalAttention.waitedDuration(inChatLine: text), !registryProject.isEmpty {
                 let privacy = PrivacyModePrefs.effective(project: registryProject, paneKey: registryPreferenceKey)
@@ -8503,6 +8509,7 @@ final class CommandemChat {
             promptTokens = ev.promptTokens ?? 0
             outputTokens = ev.outputTokens ?? 0
         case "result":
+            apiRetryNotice = nil
             providerTurnOpen = false; ownerInterruptedTurn = false
             modelFallbackUsedThisTurn = false
             accountSwitchEpisode = AccountSwitchEpisode() // a completed turn ends the episode
@@ -8647,6 +8654,7 @@ final class CommandemChat {
             // Leaving lastError set too would show the raw API text under it.
             lastError = nil
         case "error":
+            apiRetryNotice = nil
             if ev.errorClass == ChatErrorClassVocab.blockedSend.rawValue, restoreDeclinedImageTurn() { break }
             if handleModelLimit(raw: ev.message ?? "") { break }
             noteTurnErrored(ev.message ?? "")
@@ -8791,6 +8799,12 @@ final class CommandemChat {
                 markSidecar(id, answer: ev.message ?? "sidecar failed", isError: true)
             }
         case "notice":
+            if ev.noticeCategory == "claude_api_retry" {
+                if ev.historical != true, let text = ev.text, !text.isEmpty {
+                    apiRetryNotice = text
+                }
+                break
+            }
             // Informational only: never touches busy/loading or the queue.
             // The proxy's drift alarm used to arrive as "error", which ended
             // the turn locally while claude was still working.

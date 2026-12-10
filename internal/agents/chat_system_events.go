@@ -17,8 +17,8 @@ import (
 // hook_response carry hook_id, hook_name, hook_event (hook_response adds
 // outcome, exit_code, output, stdout, stderr). Re-verify on a claude upgrade.
 //
-// Notes are ordinary system messages, so no new wire kind exists. They never
-// echo claude's error text or a hook's output: both can carry secrets, and the
+// Retries use a transient notice. Hook events remain system messages. Neither
+// echoes claude's error text or a hook's output: both can carry secrets, and the
 // count and status are what the owner needs.
 
 // systemSubtypeTrace counts system subtypes the mapper does not handle, so a
@@ -69,7 +69,7 @@ func noteDroppedSystemSubtype(subtype string) {
 }
 
 // mapSystemNote maps api_retry, hook_started and hook_response to a one-line
-// system message. It returns nil for any other subtype.
+// notice or system message. It returns nil for any other subtype.
 func mapSystemNote(subtype string, raw []byte, ts string) []ChatEvent {
 	var text string
 	switch subtype {
@@ -82,11 +82,25 @@ func mapSystemNote(subtype string, raw []byte, ts string) []ChatEvent {
 		}
 		_ = json.Unmarshal(raw, &r)
 		wait := int(math.Ceil(float64(r.RetryDelay) / 1000))
-		text = fmt.Sprintf("Retrying the API (attempt %d of %d, waiting %ds", r.Attempt, r.MaxRetries, wait)
-		if r.ErrorStatus != nil && *r.ErrorStatus > 0 {
-			text += fmt.Sprintf(", HTTP %d", *r.ErrorStatus)
+		parts := []string{}
+		if r.Attempt > 0 {
+			attempt := fmt.Sprintf("attempt %d", r.Attempt)
+			if r.MaxRetries >= r.Attempt {
+				attempt += fmt.Sprintf(" of %d", r.MaxRetries)
+			}
+			parts = append(parts, attempt)
 		}
-		text += ")"
+		if wait > 0 {
+			parts = append(parts, fmt.Sprintf("waiting %ds", wait))
+		}
+		if r.ErrorStatus != nil && *r.ErrorStatus > 0 {
+			parts = append(parts, fmt.Sprintf("HTTP %d", *r.ErrorStatus))
+		}
+		text = "Retrying the Claude API"
+		if len(parts) > 0 {
+			text += " (" + strings.Join(parts, ", ") + ")"
+		}
+		return []ChatEvent{{Event: "notice", NoticeCategory: "claude_api_retry", Ts: ts, Text: text}}
 	case "hook_started", "hook_response":
 		var h struct {
 			Name     string `json:"hook_name"`

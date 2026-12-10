@@ -20,19 +20,28 @@ func systemNote(t *testing.T, raw string) string {
 	return evs[0].Text
 }
 
+func retryNote(t *testing.T, raw string) string {
+	t.Helper()
+	events := mapClaudeEvent([]byte(raw), time.Unix(0, 0))
+	if len(events) != 1 || events[0].Event != "notice" || events[0].NoticeCategory != "claude_api_retry" {
+		t.Fatalf("want one transient retry notice, got %+v", events)
+	}
+	return events[0].Text
+}
+
 func TestSystemAPIRetryShowsAttemptAndWait(t *testing.T) {
-	got := systemNote(t, `{"type":"system","subtype":"api_retry","attempt":2,"max_retries":10,"retry_delay_ms":3600,"error_status":529,"error":"overloaded"}`)
-	if got != "Retrying the API (attempt 2 of 10, waiting 4s, HTTP 529)" {
+	got := retryNote(t, `{"type":"system","subtype":"api_retry","attempt":2,"max_retries":10,"retry_delay_ms":3600,"error_status":529,"error":"overloaded"}`)
+	if got != "Retrying the Claude API (attempt 2 of 10, waiting 4s, HTTP 529)" {
 		t.Fatalf("api_retry note = %q", got)
 	}
-	got = systemNote(t, `{"type":"system","subtype":"api_retry","attempt":1,"max_retries":10,"retry_delay_ms":500,"error_status":null,"error":"unknown"}`)
-	if got != "Retrying the API (attempt 1 of 10, waiting 1s)" {
+	got = retryNote(t, `{"type":"system","subtype":"api_retry","attempt":1,"max_retries":10,"retry_delay_ms":500,"error_status":null,"error":"unknown"}`)
+	if got != "Retrying the Claude API (attempt 1 of 10, waiting 1s)" {
 		t.Fatalf("api_retry without status = %q", got)
 	}
 }
 
 func TestSystemAPIRetryNeverEchoesErrorText(t *testing.T) {
-	got := systemNote(t, `{"type":"system","subtype":"api_retry","attempt":1,"max_retries":3,"retry_delay_ms":1000,"error":"Bearer sk-ant-secret"}`)
+	got := retryNote(t, `{"type":"system","subtype":"api_retry","attempt":1,"max_retries":3,"retry_delay_ms":1000,"error":"Bearer sk-ant-secret"}`)
 	if strings.Contains(got, "sk-ant") {
 		t.Fatalf("error text leaked: %q", got)
 	}

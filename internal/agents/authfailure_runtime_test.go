@@ -150,6 +150,13 @@ func TestRuntimeAuthProviderFixture(t *testing.T) {
 	}
 	witness("request_received", prompt)
 	if protocol == "claude-live" {
+		if scenario == "api-retry-notice" {
+			for _, attempt := range []int{1, 2} {
+				send(map[string]any{"type": "system", "subtype": "api_retry", "attempt": attempt, "max_retries": 3, "retry_delay_ms": 500, "error_status": 529, "error": runtimeAuthDiagnostic})
+			}
+			send(map[string]any{"type": "result", "subtype": "success", "is_error": false, "result": "Recovered."})
+			os.Exit(0)
+		}
 		if scenario == "duplicate-auth" {
 			for range 2 {
 				send(map[string]any{"type": "result", "is_error": true, "result": runtimeAuthDiagnostic})
@@ -864,4 +871,41 @@ func TestRuntimeAuthExecFinalStderrOnly(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestClaudeAPIRetryNoticeThroughChat(t *testing.T) {
+	state, witness := runtimeAuthFake(t, "claude-live", "api-retry-notice")
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	input, writer := io.Pipe()
+	defer input.Close()
+	defer writer.Close()
+	go func() { _, _ = io.WriteString(writer, "{\"text\":\""+runtimeAuthPrompt+"\"}\n") }()
+	out := &runtimeAuthOutput{input: writer}
+	err := Chat(ctx, ChatOpts{Project: "auth-fixture", WorkingDir: t.TempDir(), AgentHome: state, PrivacyAcknowledged: true}, input, out)
+	assertRuntimeAuthDelivery(t, witness, "claude-live", state)
+	if err != nil || ctx.Err() != nil {
+		t.Fatalf("chat failed: %v, context: %v, output: %s", err, ctx.Err(), out.String())
+	}
+	step := 0
+	for _, line := range strings.Split(out.String(), "\n") {
+		var event ChatEvent
+		if json.Unmarshal([]byte(line), &event) != nil {
+			continue
+		}
+		switch {
+		case event.Event == "notice" && event.NoticeCategory == "claude_api_retry":
+			step++
+			want := fmt.Sprintf("Retrying the Claude API (attempt %d of 3, waiting 1s, HTTP 529)", step)
+			if step > 2 || event.Text != want {
+				t.Fatalf("retry notice = %q, want %q", event.Text, want)
+			}
+		case event.Event == "result":
+			if step != 2 {
+				t.Fatalf("successful result arrived after %d retry notices, want 2", step)
+			}
+			return
+		}
+	}
+	t.Fatalf("missing successful result: %s", out.String())
 }

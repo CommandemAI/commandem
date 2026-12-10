@@ -18,6 +18,21 @@ final class ChatNoticeEventTests: XCTestCase {
         XCTAssertEqual(chat.notice, #"claude emitted an unrecognized event type "x""#)
     }
 
+    func testAPIRetryReplacesInlineNoticeAndClearsOnSuccess() {
+        let chat = CommandemChat()
+        chat.busy = true
+        chat.handle(Data(#"{"event":"notice","notice_category":"claude_api_retry","text":"Retry attempt 1"}"#.utf8))
+        XCTAssertEqual(chat.apiRetryNotice, "Retry attempt 1")
+        chat.handle(Data(#"{"event":"notice","notice_category":"claude_api_retry","text":"Retry attempt 2"}"#.utf8))
+        XCTAssertEqual(chat.apiRetryNotice, "Retry attempt 2")
+        XCTAssertTrue(chat.busy)
+        XCTAssertNil(chat.noticeOccurrence)
+        XCTAssertTrue(chat.messages.isEmpty)
+
+        chat.handle(Data(#"{"event":"result","text":"Recovered"}"#.utf8))
+        XCTAssertNil(chat.apiRetryNotice)
+    }
+
     func testDismissPreservesSessionAndPendingWork() throws {
         let chat = CommandemChat()
         chat.setSessionIDForTesting("synthetic-session")

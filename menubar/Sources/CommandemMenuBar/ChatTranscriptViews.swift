@@ -2347,6 +2347,13 @@ struct ChatTranscriptView: View, Equatable {
                                       fontDesignName: fontDesignName,
                                       fontSizeName: fontSizeName,
                                       timeline: liveTimeline(displayed, split: split, boundaryIdx: boundaryIdx))
+                        if let retry = chat.apiRetryNotice {
+                            Text(retry)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.vertical, Space.xs)
+                        }
                         // Bottom sentinel: its presence in the lazy container's
                         // realized window IS the at-bottom signal (the classic
                         // technique; no scroll-geometry API on macOS 14). Also
