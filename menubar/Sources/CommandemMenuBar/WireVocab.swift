@@ -523,6 +523,19 @@ enum SquadronMemberStatusVocab: String, CaseIterable {
     }
 }
 
+/// Mirrors internal/squadron member duty (contract/vocab.json
+/// `squadron_member_duties`): a standing squadron member is on duty, on
+/// standby, or parked. Duty is separate from status (a standby member keeps
+/// its last status). Empty or missing reads `active`, as Go reads it; a value
+/// added after this build also reads `active` rather than hiding the member.
+enum SquadronMemberDutyVocab: String, CaseIterable {
+    case active, standby, parked
+
+    static func from(_ raw: String?) -> SquadronMemberDutyVocab {
+        raw.flatMap(SquadronMemberDutyVocab.init(rawValue:)) ?? .active
+    }
+}
+
 /// Mirrors internal/squadron `Stalenesses` (`squadron_staleness`). Computed in
 /// Go on read; never derive it in a view.
 enum SquadronStalenessVocab: String, CaseIterable {

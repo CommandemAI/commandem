@@ -76,6 +76,11 @@ struct SquadronMemberJSON: Decodable, Equatable, Identifiable {
     var departure_head: String? = nil
     /// Workbench facts gathered in Go (`squadron show --json` only; additive).
     var workspace: Workspace? = nil
+    /// Standing-squadron duty (additive, schema 15): active, standby or parked;
+    /// empty reads active. Since when, and why, as Go recorded them.
+    var duty: String? = nil
+    var duty_since: String? = nil
+    var duty_reason: String? = nil
 
     struct Workspace: Decodable, Equatable {
         struct Commit: Decodable, Equatable { var subject: String = ""; var at: String? = nil }
@@ -92,6 +97,7 @@ struct SquadronMemberJSON: Decodable, Equatable, Identifiable {
     }
 
     var statusVocab: SquadronMemberStatusVocab { SquadronMemberStatusVocab.from(status) }
+    var dutyVocab: SquadronMemberDutyVocab { SquadronMemberDutyVocab.from(duty) }
     var stalenessVocab: SquadronStalenessVocab? { staleness.flatMap(SquadronStalenessVocab.init(rawValue:)) }
     /// A member that has not left and has not been dismissed.
     var isLive: Bool { (left_at ?? "").isEmpty && dismissed != true }
@@ -138,9 +144,12 @@ struct SquadronSummaryJSON: Decodable, Equatable {
     var stale: Int = 0
     var dead: Int = 0
     var overlaps: Int = 0
+    /// Off-duty members of a standing squadron (additive, schema 15).
+    var standby: Int = 0
+    var parked: Int = 0
     init() {}
     enum CodingKeys: String, CodingKey {
-        case members, live, running, waiting_build_slot, waiting_owner, blocked, done, stopped, stale, dead, overlaps
+        case members, live, running, waiting_build_slot, waiting_owner, blocked, done, stopped, stale, dead, overlaps, standby, parked
     }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -149,6 +158,7 @@ struct SquadronSummaryJSON: Decodable, Equatable {
         waiting_build_slot = try n(.waiting_build_slot); waiting_owner = try n(.waiting_owner)
         blocked = try n(.blocked); done = try n(.done); stopped = try n(.stopped)
         stale = try n(.stale); dead = try n(.dead); overlaps = try n(.overlaps)
+        standby = try n(.standby); parked = try n(.parked)
     }
 }
 
