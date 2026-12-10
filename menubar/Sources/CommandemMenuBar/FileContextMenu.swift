@@ -41,7 +41,7 @@ enum FileContextMenu {
         case .files:
             rows = [
                 (.openInVSCode, "Open in VS Code"),
-                (.revealInFinder, "Reveal in Finder"),
+                (.revealInFinder, FileReveal.revealTitle),
                 (.copyPath, "Copy Path")
             ]
         case .sidebar:
@@ -49,7 +49,7 @@ enum FileContextMenu {
             // keep the destructive row apart from the legacy three.
             let legacy: [(Action, String)] = [
                 (.openInVSCode, "Open in VS Code"),
-                (.revealInFinder, "Reveal in Finder"),
+                (.revealInFinder, FileReveal.revealTitle),
                 (.copyPath, "Copy Path")
             ]
             var entries = legacy.map { entry($0.0, $0.1, capabilities, dispatch) }
@@ -63,7 +63,7 @@ enum FileContextMenu {
         case .searchResult:
             rows = [
                 (.openInVSCode, "Open in VS Code"),
-                (.revealInFinder, "Reveal in Finder"),
+                (.revealInFinder, FileReveal.revealTitle),
                 (.copyPath, "Copy Path"),
                 (.copyPathLine, "Copy Path:Line"),
                 (.copyMatchText, "Copy Match Text")
