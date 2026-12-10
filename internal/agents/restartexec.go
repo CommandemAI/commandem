@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -16,6 +15,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/contract"
 	"github.com/CommandemAI/commandem/internal/handoffnote"
 	"github.com/CommandemAI/commandem/internal/restartbrief"
+	"github.com/CommandemAI/commandem/internal/safegit"
 	"github.com/CommandemAI/commandem/internal/squadron"
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -335,7 +335,7 @@ func defaultRestartSourcesFor(opts ChatOpts, session string) restartSources {
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
-			out, err := exec.CommandContext(ctx, "git", "-C", opts.WorkingDir, "log", "main", "-5", "--format=%h %s").Output()
+			out, err := safegit.Command(ctx, opts.WorkingDir, "log", "main", "-5", "--format=%h %s").Output()
 			if err != nil {
 				return nil
 			}
