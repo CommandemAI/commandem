@@ -44,8 +44,9 @@
       "platforms": "Go program that builds where Go does. A Dockerfile is in the source.",
       "install": "No prebuilt binary is listed. Build from source with `go build ./cmd/commandem-server`, or build the container image from `cmd/commandem-server/Dockerfile`.",
       "updates": "None. Rebuild from a newer source.",
-      "limit": "Local mode (the default) listens on this Mac only and cannot dispatch work. Team mode is off by default and has had only an agent review, no external audit. The container image has not been built or deployed by us. Expect the interface to change.",
+      "limit": "Local mode (the default) listens on this Mac only and cannot dispatch work. Team mode is off by default and has had only an agent review, no external audit. The container image passed our checks on Linux and AWS (see known issues); a Linux server preview is available. Expect the interface to change.",
       "limit_ref": "ki-026",
+      "install_pre": "Once the source is public: no prebuilt binary is listed. Build from source with `go build ./cmd/commandem-server`, or build the container image from `cmd/commandem-server/Dockerfile`.",
       "artifact": null
     },
     {
@@ -73,9 +74,9 @@
       "version": "Not packaged",
       "version_pre": "Not packaged",
       "platforms": "iOS, as a client of your own Mac.",
-      "install": "Not installable yet. There is no App Store or TestFlight build. The source is in the repository.",
+      "install": "Not installable yet. There is no App Store or TestFlight build. Prototype. Source arrives with the public release.",
       "updates": "Not applicable yet.",
-      "limit": "Tested on simulators and unit tests only, never on a device. Use the web client in the meantime.",
+      "limit": "Tested on simulators and unit tests only, never on a device. No phone client in the tester build.",
       "limit_ref": "ki-030",
       "artifact": null
     },
@@ -88,9 +89,9 @@
       "version": "Not packaged",
       "version_pre": "Not packaged",
       "platforms": "Android, as a client of your own Mac.",
-      "install": "Not installable yet. There is no store build or APK. The source is in the repository.",
+      "install": "Not installable yet. There is no store build or APK. Prototype. Source arrives with the public release.",
       "updates": "Not applicable yet.",
-      "limit": "Tested on emulators and unit tests only, never on a device. Use the web client in the meantime.",
+      "limit": "Tested on emulators and unit tests only, never on a device. No phone client in the tester build.",
       "limit_ref": "ki-030",
       "artifact": null
     },
