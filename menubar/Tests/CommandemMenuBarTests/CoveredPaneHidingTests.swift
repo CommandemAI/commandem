@@ -71,7 +71,7 @@ final class CoveredPaneHidingHostTests: XCTestCase {
     /// covers the primary pane, so it must render (the 2026-12-10 blank pane).
     func testRestoredLayoutLeavesTheUncoveredPrimaryPaneVisible() throws {
         let suite = "pane-restore-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let layout = PaneLayoutModel(defaults: defaults, observeQuit: false)
         let outer = NSHostingView(rootView: DraggableSplit(fraction: .constant(0.3), layout: layout) {

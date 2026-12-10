@@ -6,7 +6,7 @@ final class FreshInstallDefaultsTests: XCTestCase {
     private var d: UserDefaults!
     override func setUp() {
         suite = "fresh-install-defaults-\(UUID().uuidString)"
-        d = UserDefaults(suiteName: suite)!
+        d = ScratchDefaults(suiteName: suite)!
     }
     override func tearDown() { d.removePersistentDomain(forName: suite) }
 
