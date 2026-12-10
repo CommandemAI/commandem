@@ -14,6 +14,11 @@ struct FirstRunAgentSetupCard: View {
     @AppStorage("firstRun.agentsStarted") private var started = false
     @AppStorage("firstRun.pendingSignIn") private var pendingSignIn = ""
     @State private var phase: Phase = .fresh
+    /// First-run initial focus: the card's primary action, not the pane's
+    /// close button (with Full Keyboard Access on, AppKit otherwise picks the
+    /// first control in the window). Set once when the card appears.
+    @FocusState private var focus: InitialFocus?
+    enum InitialFocus: Hashable { case primary, addProject }
     @State private var busy = false
 
     enum Phase: Equatable {
@@ -142,18 +147,36 @@ struct FirstRunAgentSetupCard: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(busy || wizard.rows.isEmpty || selected.isEmpty)
+                    .focused($focus, equals: .primary)
                 }
                 Button("Add a project", action: addProject)
                     .buttonStyle(.bordered)
+                    .focused($focus, equals: .addProject)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .overviewCardSurface()
+        .onAppear {
+            guard Self.takesInitialFocus(phase: phase, preview: preview) else { return }
+            let primaryEnabled = !(busy || wizard.rows.isEmpty || selected.isEmpty)
+            DispatchQueue.main.async { focus = Self.initialFocus(primaryEnabled: primaryEnabled) }
+        }
         .task(id: commandemPath) {
             guard !preview else { return }
             wizard.setPath(commandemPath)
             await wizard.refresh()
         }
+    }
+
+    /// Continue when it can act, otherwise Add a project (a disabled button
+    /// cannot hold focus).
+    static func initialFocus(primaryEnabled: Bool) -> InitialFocus {
+        primaryEnabled ? .primary : .addProject
+    }
+
+    /// Only a live card in its first step takes the initial focus.
+    static func takesInitialFocus(phase: Phase, preview: Bool) -> Bool {
+        !preview && phase == .fresh
     }
 
     private var missingPrerequisite: String? {
