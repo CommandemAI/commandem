@@ -27,6 +27,12 @@ struct BridgeGuardMember: Equatable, Identifiable {
     let tone: DashTone
     let duty: SquadronMemberDutyVocab
     let lastResult: String?
+    /// Additive, for navigation and the details popover.
+    var agent: String? = nil
+    var isCoordinator: Bool = false
+    var symbol: String = GuardNavigation.fallbackSymbol
+    var details: [BridgeGuardDetailLine] = []
+    var agentLabel: String { (agent ?? "").isEmpty ? GuardNavigation.notReported : agent! }
 }
 
 struct BridgeStaffBoard: Equatable, Identifiable {
@@ -115,7 +121,10 @@ enum BridgeStaff {
             let isCoord: Bool = m.id == coordinator
             let row = BridgeGuardMember(id: m.id, roleLabel: rosterLabel(role, isCoordinator: isCoord),
                                         state: BridgeDoc.memberStatusWord(m), tone: tone(m),
-                                        duty: m.dutyVocab, lastResult: lastResult(m))
+                                        duty: m.dutyVocab, lastResult: lastResult(m),
+                                        agent: m.agent, isCoordinator: isCoord,
+                                        symbol: GuardNavigation.roleSymbol(role: role, isCoordinator: isCoord),
+                                        details: GuardNavigation.details(m, roleLabel: rosterLabel(role, isCoordinator: isCoord)))
             ranked.append((rosterRank(role, isCoordinator: isCoord), row))
         }
         ranked.sort { a, b in a.rank != b.rank ? a.rank < b.rank : a.member.id < b.member.id }
@@ -153,6 +162,11 @@ enum BridgeStaff {
 struct BridgeStaffCard: View {
     let board: BridgeStaffBoard
     let now: Date
+    /// Snapshots: a frozen focused row and layout. Live use reads the navigator.
+    var focusedOverride: String? = nil
+    var forceCompact: Bool? = nil
+    @ObservedObject private var navigator = GuardNavigator.shared
+    @Environment(\.bridgeActionPerform) private var perform
     @Environment(\.overviewAppearance) private var appearance
 
     var body: some View {
@@ -163,7 +177,7 @@ struct BridgeStaffCard: View {
                 Text(BridgeStaff.guardLabel).font(.system(size: 13, weight: .semibold)).foregroundStyle(appearance.primary)
                 Text(board.project).font(.system(size: 11)).foregroundStyle(appearance.secondary)
             }
-            ForEach(board.roster) { member in BridgeGuardRow(member: member) }
+            BridgeGuardRoster(board: board, focusedID: focusedOverride ?? navigator.focusedID, forceCompact: forceCompact)
             if !board.roster.isEmpty { Divider().opacity(0.5) }
             ForEach(board.seats) { seat in
                 HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
@@ -187,6 +201,8 @@ struct BridgeStaffCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .overviewCardSurface()
         .accessibilityIdentifier("bridge.staff")
+        .onAppear { publish() }
+        .onChange(of: board) { _ in publish() }
     }
 }
 
@@ -211,6 +227,7 @@ struct BridgeDutyChip: View {
 /// One non-seat member of the Admiral's Guard: role, state, duty, last result.
 struct BridgeGuardRow: View {
     let member: BridgeGuardMember
+    var focused: Bool = false
     @Environment(\.overviewAppearance) private var appearance
 
     var body: some View {
@@ -224,8 +241,19 @@ struct BridgeGuardRow: View {
             BridgeDutyChip(duty: member.duty)
             Text(BridgeDoc.clip(member.lastResult ?? member.id, 120))
                 .font(.system(size: 11)).foregroundStyle(appearance.secondary).lineLimit(1)
+                .frame(idealWidth: 120, alignment: .leading)
             Spacer(minLength: 0)
         }
+        .padding(.vertical, 2).padding(.horizontal, 4)
+        .background(RoundedRectangle(cornerRadius: 5).fill(appearance.dash(.info).opacity(focused ? 0.16 : 0)))
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+}
+
+extension BridgeStaffCard {
+    fileprivate func publish() {
+        navigator.publish(board: board)
+        navigator.perform = perform
     }
 }

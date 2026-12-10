@@ -237,6 +237,13 @@ struct KBCommandAction: Identifiable, Equatable {
         // Chrome's tab search chord is Cmd-Shift-A, which Home already owns for
         // "focus the first approval"; Cmd-Option-A is free (checked against
         // every default and hard-coded shortcut).
+        // Cycle the Admiral's Guard's ACTIVE members (standby and parked are
+        // skipped). Cmd-Ctrl-[ and ] are free (checked against every default,
+        // the Cmd-Opt-[ ] detail-tab chords and the menu shortcuts).
+        .init("previousGuardMember", "Previous active Guard member", "guard:prev",
+              KeyBinding(key: "[", cmd: true, ctrl: true)),
+        .init("nextGuardMember", "Next active Guard member", "guard:next",
+              KeyBinding(key: "]", cmd: true, ctrl: true)),
         .init("searchChatTabs", "Search tabs", "chatTab:search",
               KeyBinding(key: "a", cmd: true, opt: true)),
         .init("previousVisibleProject", "Previous project", "project:prev"),

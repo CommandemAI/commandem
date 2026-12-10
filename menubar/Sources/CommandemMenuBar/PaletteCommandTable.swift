@@ -63,6 +63,8 @@ enum PaletteTable {
         PaletteRow(title: "Toggle current / condensed sidebar", command: "sidebar:toggle"),
         PaletteRow(title: "Toggle second pane", command: "toggleSecondPane"),
         PaletteRow(title: "Maximize or restore the focused pane", command: "pane:toggleMaximize"),
+        PaletteRow(title: "Next active Guard member", command: "guard:next"),
+        PaletteRow(title: "Previous active Guard member", command: "guard:prev"),
     ]
 
     /// Work panes with no palette row of their own, each with the reason.

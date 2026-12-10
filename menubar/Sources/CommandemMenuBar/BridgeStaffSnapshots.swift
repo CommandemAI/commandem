@@ -6,6 +6,9 @@ import SwiftUI
 
 enum BridgeStaffSnapshotCatalog {
     static let names = ["midnight", "light"].map { "bridge-staff-\($0)-760.png" }
+        + ["midnight", "light"].map { "bridge-staff-compact-\($0)-360.png" }
+        + ["midnight", "light"].map { "bridge-staff-focused-\($0)-760.png" }
+        + ["midnight", "light"].map { "bridge-guard-details-\($0)-320.png" }
 
     static var fixtureBoard: BridgeStaffBoard {
         func member(_ id: String, _ role: String, _ status: String, why: String? = nil, blocked: String? = nil,
@@ -42,17 +45,40 @@ extension Snapshot {
             ThemeStore.verificationOverride = theme
             withAppearancePref(dark: dark) {
                 shot("bridge-staff-" + (dark ? "midnight" : "light") + "-760", into: dir, size: CGSize(width: 760, height: 440)) {
-                    OverviewAppearanceBoundary(appearanceOverride: nil) {
+                    staged(dark: dark, theme: theme) {
                         BridgeStaffCard(board: BridgeStaffSnapshotCatalog.fixtureBoard, now: BridgeFixtures.now)
                     }
-                        .padding(Space.lg)
-                        .frame(maxHeight: .infinity, alignment: .top)
-                        .themedSurface(.base, fallback: Color.clear)
-                        .themedForeground()
-                        .tint(Color(hex: theme.accent))
-                        .preferredColorScheme(dark ? .dark : .light)
+                }
+                let mode = dark ? "midnight" : "light"
+                shot("bridge-staff-compact-\(mode)-360", into: dir, size: CGSize(width: 360, height: 300)) {
+                    staged(dark: dark, theme: theme) {
+                        BridgeStaffCard(board: BridgeStaffSnapshotCatalog.fixtureBoard, now: BridgeFixtures.now,
+                                        focusedOverride: "share-builder", forceCompact: true)
+                    }
+                }
+                shot("bridge-staff-focused-\(mode)-760", into: dir, size: CGSize(width: 760, height: 440)) {
+                    staged(dark: dark, theme: theme) {
+                        BridgeStaffCard(board: BridgeStaffSnapshotCatalog.fixtureBoard, now: BridgeFixtures.now,
+                                        focusedOverride: "share-builder", forceCompact: false)
+                    }
+                }
+                shot("bridge-guard-details-\(mode)-320", into: dir, size: CGSize(width: 320, height: 260)) {
+                    staged(dark: dark, theme: theme) {
+                        BridgeGuardDetailsView(lines: BridgeStaffSnapshotCatalog.fixtureBoard.roster[1].details)
+                            .overviewCardSurface()
+                    }
                 }
             }
         }
+    }
+
+    private static func staged<Content: View>(dark: Bool, theme: LoadedTheme, @ViewBuilder _ content: () -> Content) -> some View {
+        OverviewAppearanceBoundary(appearanceOverride: nil) { content() }
+            .padding(Space.lg)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .themedSurface(.base, fallback: Color.clear)
+            .themedForeground()
+            .tint(Color(hex: theme.accent))
+            .preferredColorScheme(dark ? .dark : .light)
     }
 }
