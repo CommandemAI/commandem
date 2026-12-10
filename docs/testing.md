@@ -136,8 +136,17 @@ host form refuses:
 
 All the VM targets (`swift-test-batch-vm`, `live-snapshots-vm`, `soak-vm`, `packaged-install-check-vm`, `update-path-test-vm`) share `scripts/vm-load-gate.sh` (refuse with exit 75 when
 the 1-minute load is 14 or more, or two VMs already run; `COMMANDEM_VM_GATE_WAIT=<s>`
-waits) and `vm-gate-guard.sh` (one gate run per VM). They boot `commandem-tahoe27-qa`
-headless through `scripts/vm-run.sh`, copy the build in, run a guest script and copy the
+waits) and `vm-gate-guard.sh` (one gate run per VM). Swift batches, live snapshots,
+soaks, and standalone VM runs reserve the first stopped, unlocked guest from
+`commandem-tahoe27-qa` and `commandem-tahoe27-qa-2`. If only one guest is
+installed, jobs wait for it or exit 75. Use `COMMANDEM_QA_VM=<name>` to pin a
+guest. The pin takes precedence over `COMMANDEM_TEST_VM` and `COMMANDEM_VM_NAME`.
+Run concurrent jobs in separate workbenches so each has its own build products
+and output directory. The wrappers pass their selected guest to `vm-run.sh`,
+which boots it headlessly. Both Tahoe guests use the same provisioned SSH key
+by default.
+
+`scripts/vm-run.sh` copies the build in, runs a guest script, and copies the
 results out. Build on the host first (the Makefile target does). `scripts/vm-load-gate-test.sh` (fake load, no VM) proves the wait and refusal and fails if any `*-vm.sh` script skips the gate.
 
 - `make update-path-test-vm [APP=path]`: the Sparkle update-path check in the guest. The host
@@ -560,7 +569,7 @@ is `#if DEBUG`), then `scripts/live-snapshots-vm.sh` calls `scripts/vm-run.sh`,
 which:
 
 1. waits for a free VM slot (macOS allows two running VMs; another lane may hold
-   both), boots the QA VM (default `commandem-tahoe27-qa`, macOS 27; `COMMANDEM_TEST_VM=commandem-sequoia-qa` selects macOS 15) with `tart run --no-graphics` (no window
+   both), boots a macOS 27 guest from the QA pool (`COMMANDEM_QA_VM=commandem-sequoia-qa` selects macOS 15) with `tart run --no-graphics` (no window
    on the host), waits for its IP and ssh;
 2. refuses a guest that is logged out, locked or showing the screensaver;
 3. copies in the debug app, its bundles and frameworks, the `commandem` CLI built

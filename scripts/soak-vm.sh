@@ -10,7 +10,6 @@
 #        SOAK_PLANT=nopass (control: the guest verdict must go red; exit 0 only if it did).
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/.." && pwd)"
-vm="${COMMANDEM_TEST_VM:-${COMMANDEM_VM_NAME:-commandem-tahoe27-qa}}"
 . "$here/vm-gate-guard.sh"
 # Cleanup must be armed before acquisition: resume can wait after taking the VM lock.
 trap vm_gate_release EXIT
@@ -20,13 +19,11 @@ trap 'exit 143' TERM
 # Neither load admission nor VM ownership waits may consume build capacity.
 vm_gate_slot yield || exit 1
 . "$here/vm-load-gate.sh"
-vm_load_gate "$vm" soak-vm || exit $?
+vm_load_gate "$(vm_gate_pin)" soak-vm || exit $?
 . "$here/vm-orphan-cleanup.sh"; vm_cleanup_orphans
-export VM_GATE_PGREP_PATTERN='scripts/(live-snapshots-vm|swift-test-batch-vm|soak-vm|packaged-install-check-vm)\.sh'
-vm_gate_acquire "$vm" || exit 1
+vm_gate_acquire_pool || exit $?
 seed=""; trap 'rm -rf "$seed"; vm_gate_release' EXIT
-# Acquire the VM gate before compiling: another run must finish before this
-# build consumes host capacity or replaces the products that run is using.
+# Reserve a guest before compiling so VM contention never consumes a build slot.
 ( cd "$repo/menubar" && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all commandem slot run --label vm-swift-build -- ./swiftpm.sh build -c debug ) || exit $?
 out="${SOAKDIR_VM:-$repo/menubar/.soak-vm}"
 rm -rf "$out"; mkdir -p "$out"

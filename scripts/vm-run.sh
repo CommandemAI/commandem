@@ -16,7 +16,7 @@
 #
 # --share mounts a host directory into a guest this run boots (tart --dir), visible in the
 # guest at "/Volumes/My Shared Files/NAME" (swift-test-batch-vm shares Xcode read-only so the
-# guest can run xctest). A VM that is already running keeps the mounts it booted with.
+# guest can run xctest). An existing lease can reuse the mounts the VM booted with.
 #
 # Environment:
 #   COMMANDEM_TEST_VM       VM to use (alias COMMANDEM_VM_NAME; default commandem-tahoe27-qa, macOS 27;
@@ -24,6 +24,7 @@
 #   COMMANDEM_VM_USER       guest user (default admin)
 #   COMMANDEM_VM_PASSWORD   guest password (default admin, the public default of
 #                           the Cirrus base image; never printed)
+#   COMMANDEM_QA_VM         pin a specific local VM instead of using the QA pool
 #   COMMANDEM_VM_KEY        ssh private key for key-only guests. Default: if
 #                           ~/Library/Application Support/commandem/vm-<name>/id_ed25519
 #                           exists (<name> = VM name minus "commandem-" and "-qa"),
@@ -40,7 +41,7 @@ here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/.." && pwd)"
 # Owner record per VM (pid, start time, label, session): see vm-owner.sh. Absent in
 # the guest copy of scripts/, where vm-run.sh is never run, so the source is soft.
 [ -f "$here/vm-owner.sh" ] && . "$here/vm-owner.sh"
-VM="${COMMANDEM_TEST_VM:-${COMMANDEM_VM_NAME:-commandem-tahoe27-qa}}"
+. "$here/vm-gate-guard.sh"
 VMUSER="${COMMANDEM_VM_USER:-admin}"
 BOOT_T="${COMMANDEM_VM_BOOT_TIMEOUT:-180}"; SSH_T="${COMMANDEM_VM_SSH_TIMEOUT:-240}"
 COPY_T="${COMMANDEM_VM_COPY_TIMEOUT:-300}"; STOP_T="${COMMANDEM_VM_STOP_TIMEOUT:-90}"
@@ -68,7 +69,7 @@ bounded() { local s="$1"; shift; perl -e '$SIG{ALRM}=sub{kill "TERM",-$$;exit 12
 work="$(mktemp -d /tmp/commandem-vm-run.XXXXXX)"
 askpass="$work/askpass.sh"
 printf '#!/bin/sh\nprintf "%%s\\n" "${COMMANDEM_VM_PASSWORD:-admin}"\n' > "$askpass"; chmod 700 "$askpass"
-started_vm=0; vmpid=""
+started_vm=0; vmpid=""; VM=""
 cleanup() {
   if [ "$started_vm" = 1 ] && [ "${COMMANDEM_VM_KEEP:-}" = 1 ]; then
     command -v vm_owner_keep >/dev/null && vm_owner_keep
@@ -81,13 +82,26 @@ cleanup() {
     [ -n "$vmpid" ] && kill "$vmpid" 2>/dev/null
   fi
   rm -rf "$work"
+  vm_gate_release
 }
 trap cleanup EXIT
-trap 'exit 130' INT TERM
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+command -v tart >/dev/null || fail preflight "tart is not installed (brew install cirruslabs/cli/tart)"
+if ! vm_gate_inherited; then
+  vm_gate_slot yield || exit 1
+  . "$here/vm-load-gate.sh"
+  vm_load_gate "$(vm_gate_pin)" vm-run || exit $?
+  vm_gate_acquire_pool || exit $?
+fi
+VM="$COMMANDEM_VM_LEASE_NAME"
 
 vmkey="${COMMANDEM_VM_KEY:-}"
 if [ -z "$vmkey" ]; then
   short="${VM#commandem-}"; short="${short%-qa}"
+  [ "$VM" != commandem-tahoe27-qa-2 ] || short=tahoe27
   cand="$HOME/Library/Application Support/commandem/vm-$short/id_ed25519"
   [ -f "$cand" ] && vmkey="$cand"
 fi
@@ -101,13 +115,13 @@ else
 fi
 vssh() { SSH_ASKPASS="$askpass" SSH_ASKPASS_REQUIRE=force DISPLAY=none ssh "${sshopts[@]}" "$VMUSER@$ip" "$@"; }
 
-command -v tart >/dev/null || fail preflight "tart is not installed (brew install cirruslabs/cli/tart)"
 tart list 2>/dev/null | awk -v n="$VM" '$1=="local" && $2==n {f=1} END{exit !f}' \
-  || fail preflight "VM '$VM' does not exist locally (tart list). Set COMMANDEM_VM_NAME."
+  || fail preflight "VM '$VM' does not exist locally (tart list). Set COMMANDEM_QA_VM."
 
 # --- boot (headless) ---
 state="$(tart list 2>/dev/null | awk -v n="$VM" '$1=="local" && $2==n {print $NF}')"
 if [ "$state" = running ]; then
+  [ "${COMMANDEM_VM_LEASE_STOPPED:-0}" = 0 ] || fail boot "$VM started outside the reserved run"
   echo "commandem: vm-run: $VM already running; reusing it and leaving it running"
   command -v vm_owner_write >/dev/null && vm_owner_write "$VM" "${COMMANDEM_VM_LABEL:-${cmd[0]##*/}}" 1
 else

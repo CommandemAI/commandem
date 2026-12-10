@@ -1,7 +1,7 @@
 """scripts/vm-run.sh records an owner per VM and removes it on exit.
 
 Part 1 drives the helper directly. Part 2 runs the real vm-run.sh with a fake
-tart (VM already running) and a fake ssh that fails, and checks the record
+tart (VM already running under a fixed-guest lease) and a fake ssh that fails, and checks the record
 existed while the script ran (the fake ssh copies it aside) and is gone after
 the script exits with its harness failure.
 """
@@ -40,8 +40,18 @@ class VmOwnerTests(unittest.TestCase):
                 f.chmod(0o755)
             env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}", COMMANDEM_SUPPORT_DIR=str(root / "support"),
                        COMMANDEM_TEST_VM="vm-fixture", COMMANDEM_VM_SSH_TIMEOUT="2", COMMANDEM_SESSION_ID="sess-7",
-                       COMMANDEM_VM_KEY="")
-            r = subprocess.run(["bash", str(SCRIPTS / "vm-run.sh"), "--", "true"], env=env, text=True, capture_output=True, timeout=60)
+                       COMMANDEM_VM_KEY="", VM_GATE_LOCK_DIR=temp,
+                       VM_GATE_PGREP_PATTERN="fake-vm-owner-pattern-does-not-match")
+            env.pop("COMMANDEM_SLOT_CONTROL", None)
+            env.pop("COMMANDEM_VM_GATE_WAIT", None)
+            script = '''
+source "$1/vm-gate-guard.sh"
+trap vm_gate_release EXIT
+vm_gate_acquire vm-fixture || exit
+"$1/vm-run.sh" -- true
+'''
+            r = subprocess.run(["bash", "-c", script, "_", str(SCRIPTS)],
+                               env=env, text=True, capture_output=True, timeout=60)
             self.assertEqual(r.returncode, 70, r.stdout + r.stderr)
             self.assertTrue(seen.exists(), "no owner record existed while vm-run.sh ran")
             rec = json.loads(seen.read_text())

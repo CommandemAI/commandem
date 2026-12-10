@@ -122,12 +122,16 @@ stop) echo stop >> {root}/stops;;
 esac
 """)
             (bindir / "ssh").write_text("#!/bin/bash\nexit 1\n")
+            (bindir / "load").write_text('#!/bin/bash\necho "{ 0.0 0.0 0.0 }"\n')
             for f in bindir.iterdir():
                 f.chmod(0o755)
             env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}", COMMANDEM_SUPPORT_DIR=str(root / "support"),
-                       COMMANDEM_TEST_VM="vm-fixture", COMMANDEM_VM_SSH_TIMEOUT="2", COMMANDEM_VM_KEEP="1", COMMANDEM_VM_KEY="")
+                       COMMANDEM_QA_VM="vm-fixture", COMMANDEM_VM_LOADAVG_CMD="load",
+                       VM_GATE_LOCK_DIR=temp, COMMANDEM_VM_SSH_TIMEOUT="2", COMMANDEM_VM_KEEP="1", COMMANDEM_VM_KEY="")
+            env.pop("COMMANDEM_SLOT_CONTROL", None)
             r = subprocess.run(["bash", str(ROOT / "vm-run.sh"), "--", "true"], env=env, text=True, capture_output=True, timeout=90)
             self.assertEqual(r.returncode, 70, r.stdout + r.stderr)
+            self.assertFalse((root / "commandem-vm-gate-vm-fixture.lock").exists())
             self.assertFalse((root / "stops").exists(), "COMMANDEM_VM_KEEP=1 must not stop the VM")
             recs = [json.loads(f.read_text()) for f in (root / "support" / "vm-owners").glob("*.json")]
             self.assertEqual([(x["vm"], x.get("kept")) for x in recs], [("vm-fixture", True)], recs)

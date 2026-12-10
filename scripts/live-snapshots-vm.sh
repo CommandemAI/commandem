@@ -10,7 +10,6 @@
 # Builds on the host after acquiring the VM gate (no activation).
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/.." && pwd)"
-vm="${COMMANDEM_TEST_VM:-${COMMANDEM_VM_NAME:-commandem-tahoe27-qa}}"
 . "$here/vm-gate-guard.sh"
 # Cleanup must be armed before acquisition: resume can wait after taking the VM lock.
 trap vm_gate_release EXIT
@@ -20,12 +19,11 @@ trap 'exit 143' TERM
 # Neither load admission nor VM ownership waits may consume build capacity.
 vm_gate_slot yield || exit 1
 . "$here/vm-load-gate.sh"
-vm_load_gate "$vm" live-snapshots-vm || exit $?
+vm_load_gate "$(vm_gate_pin)" live-snapshots-vm || exit $?
 . "$here/vm-orphan-cleanup.sh"
 vm_cleanup_orphans
-vm_gate_acquire "${COMMANDEM_TEST_VM:-${COMMANDEM_VM_NAME:-commandem-tahoe27-qa}}" || exit 1
-# Acquire the VM gate before compiling: another run must finish before this
-# build consumes host capacity or replaces the products that run is using.
+vm_gate_acquire_pool || exit $?
+# Reserve a guest before compiling so VM contention never consumes a build slot.
 ( cd "$repo/menubar" && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all commandem slot run --label vm-swift-build -- ./swiftpm.sh build -c debug ) || exit $?
 livedir="${LIVEDIR:-$repo/menubar/.live-snapshots-vm}"
 hang="${LIVEHANG:-2400}"

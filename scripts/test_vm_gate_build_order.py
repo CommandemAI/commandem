@@ -38,7 +38,7 @@ class VMGateBuildOrderTests(unittest.TestCase):
         # lock owned by the live first script, not by a synthetic pgrep result.
         self.write(root / "bin" / "commandem", "#!/bin/bash\n[ \"$1 $2\" = 'slot run' ] || exit 97\nwhile [ \"$1\" != -- ]; do shift; done\nshift\nexec \"$@\"\n")
         self.write(root / "bin" / "pgrep", "#!/bin/bash\nexit 1\n")
-        self.write(root / "bin" / "tart", "#!/bin/bash\necho UNEXPECTED_VM\nexit 99\n")
+        self.write(root / "bin" / "tart", '#!/bin/bash\n[ "$1" = list ] || { echo UNEXPECTED_VM; exit 99; }\necho "local fixture stopped"\n')
         self.write(root / "barrier.sh", "sleep() { echo VM_WAITING; read -r release; }\n")
         self.write(root / "menubar" / "swiftpm.sh", '''#!/bin/bash
 [ "$GIT_CONFIG_COUNT:$GIT_CONFIG_KEY_0:$GIT_CONFIG_VALUE_0" = '1:safe.bareRepository:all' ] || exit 98
@@ -48,7 +48,8 @@ read -r release
 exit 73
 ''')
         env = os.environ.copy()
-        for name in ("COMMANDEM_SLOT_CONTROL", "COMMANDEM_SLOT_HELD", "BASH_ENV"):
+        for name in ("COMMANDEM_SLOT_CONTROL", "COMMANDEM_SLOT_HELD", "BASH_ENV",
+                     "COMMANDEM_QA_VM", "COMMANDEM_VM_NAME"):
             env.pop(name, None)
         env.update(HOME=str(root), COMMANDEM_HOME=str(root),
                    COMMANDEM_SUPPORT_DIR=str(root), VM_GATE_LOCK_DIR=str(root / "locks"),
@@ -105,11 +106,11 @@ exit 73
         proc.stdin.write(b"release\n")
         proc.stdin.flush()
 
-    def check_order(self, root, env, target, via_make):
+    def check_order(self, root, env, target, via_make, guest="fixture"):
         holder_script = "scripts/holder.sh" if (root / "scripts/holder.sh").exists() else "scripts/live-snapshots-vm.sh"
         holder = self.start(root, env, ["bash", holder_script])
         self.assertEqual(self.event(holder), "SWIFT_BUILD build -c debug")
-        lock = root / "locks" / "commandem-vm-gate-fixture.lock"
+        lock = root / "locks" / f"commandem-vm-gate-{guest}.lock"
         self.assertEqual((lock / "pid").read_text().strip(), str(holder.pid))
         argv = ["make", "--no-print-directory", target] if via_make else ["bash", f"scripts/{target}.sh"]
         waiter = self.start(root, env, argv)
@@ -133,6 +134,53 @@ exit 73
                         root = Path(directory)
                         self.check_order(root, self.fixture(root), target, via_make)
 
+    def test_two_qa_guests_allow_overlapping_builds(self):
+        with tempfile.TemporaryDirectory(prefix="vm-pool-") as directory:
+            root = Path(directory)
+            env = self.fixture(root)
+            del env["COMMANDEM_TEST_VM"]
+            self.write(root / "bin" / "tart", """#!/bin/bash
+[ "$1" = list ] || exit 99
+echo 'local commandem-tahoe27-qa stopped'
+echo 'local commandem-tahoe27-qa-2 stopped'
+""")
+            self.write(root / "menubar" / "swiftpm.sh", """#!/bin/bash
+. ../scripts/vm-gate-guard.sh
+vm_gate_inherited || exit 98
+echo "SWIFT_BUILD $COMMANDEM_VM_LEASE_NAME"
+read -r release
+exit 73
+""")
+            first = self.start(root, env, ["bash", "scripts/live-snapshots-vm.sh"])
+            self.assertEqual(self.event(first), "SWIFT_BUILD commandem-tahoe27-qa")
+            second = self.start(root, env, ["bash", "scripts/swift-test-batch-vm.sh"])
+            self.assertEqual(self.event(second), "SWIFT_BUILD commandem-tahoe27-qa-2")
+            self.assertIsNone(first.poll())
+            for proc in (first, second):
+                self.release(proc)
+                self.assertEqual(proc.wait(timeout=5), 73)
+            self.assertFalse(list((root / "locks").glob("*.lock")))
+
+    def test_one_installed_qa_guest_serializes(self):
+        with tempfile.TemporaryDirectory(prefix="vm-pool-one-") as directory:
+            root = Path(directory)
+            env = self.fixture(root)
+            del env["COMMANDEM_TEST_VM"]
+            guest = "commandem-tahoe27-qa"
+            self.write(root / "bin" / "tart", f"#!/bin/bash\necho 'local {guest} stopped'\n")
+            self.check_order(root, env, "swift-test-batch-vm", False, guest)
+
+    def test_qa_pin_serializes_even_when_another_guest_is_available(self):
+        with tempfile.TemporaryDirectory(prefix="vm-pool-pin-") as directory:
+            root = Path(directory)
+            env = self.fixture(root)
+            env.update(COMMANDEM_QA_VM="fixture", COMMANDEM_TEST_VM="ignored")
+            self.write(root / "bin" / "tart", """#!/bin/bash
+echo 'local fixture stopped'
+echo 'local commandem-tahoe27-qa-2 stopped'
+""")
+            self.check_order(root, env, "swift-test-batch-vm", False)
+
     def plant_build_before_guard(self, root, target):
         path = root / "scripts" / (target + ".sh")
         text = path.read_text()
@@ -140,7 +188,7 @@ exit 73
         self.assertEqual(len(builds), 1, "control requires exactly one build")
         build = builds[0]
         text = text.replace(build, "")
-        guard = next(line for line in text.splitlines(True) if line.startswith("vm_gate_acquire "))
+        guard = next(line for line in text.splitlines(True) if line.startswith("vm_gate_acquire"))
         path.write_text(text.replace(guard, build + guard))
 
     def test_snapshot_build_before_guard_control(self):
