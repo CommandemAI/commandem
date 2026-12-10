@@ -31,7 +31,9 @@ func TestCodexMCPElicitationRejectsStaleInvalidAndStandingAnswers(t *testing.T) 
 			decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: "allow", ElicitationContent: json.RawMessage(`{"approved":"false","detail":"summary"}`)}
 			decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: "allow", ElicitationContent: good}
 		case "notice":
-			notices++
+			if !isCodexSandboxDisclosure(e.Text) {
+				notices++
+			}
 		case "confirm_resolved":
 			resolved++
 		case "message":
