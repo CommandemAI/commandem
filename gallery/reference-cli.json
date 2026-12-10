@@ -856,13 +856,6 @@
       "takes_project": true
     },
     {
-      "name": "push",
-      "short": "Push one branch to one remote through the repository's pre-push hook, outside the chat sandbox (fast-forward only; never force). Dry-run with --dry-run.",
-      "group": "agent",
-      "group_title": "Agent runtime",
-      "takes_project": true
-    },
-    {
       "name": "queue",
       "short": "List queued/in-flight/finished runner runs.",
       "group": "agent",
