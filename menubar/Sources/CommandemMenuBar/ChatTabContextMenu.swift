@@ -60,8 +60,7 @@ enum ChatTabContextMenu {
     static func openInTerminal(folder: URL, activates: Bool = true) {
         guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: terminalBundleID)
         else { return }
-        let config = NSWorkspace.OpenConfiguration()
-        config.activates = activates
-        NSWorkspace.shared.open([folder], withApplicationAt: app, configuration: config)
+        // The one system-open entry point (LinkOpen.system), inert under tests.
+        LinkOpen.system.open(folder, app, activates, nil)
     }
 }
