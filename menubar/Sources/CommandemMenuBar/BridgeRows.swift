@@ -19,6 +19,8 @@ struct BridgeAction: Equatable {
         case stopMember, stopSquadron
         case pauseSquadronQueue, resumeSquadronQueue
         case openSquadronChat, openSquadronWorkbench, closeSquadron
+        /// Admiral's Guard click or shortcut: focus the member's EXISTING chat tab, never create one.
+        case focusGuardMember
     }
     let verb: Verb
     let targetID: String
