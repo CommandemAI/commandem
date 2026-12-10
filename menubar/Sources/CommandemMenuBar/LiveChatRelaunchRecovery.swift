@@ -28,6 +28,13 @@ final class LiveChatRelaunchRecovery {
     private weak var launchAdmiral: CommandemChat?
     private var launchReadyGeneration: Int?
     private var admiralAttempt: (id: Int, generation: Int, config: ChatTabStartupConfiguration, session: String?)?
+    /// Quit inventory instrument: built at quit, diffed after this launch's recovery pass.
+    private var quitInventory: [QuitInventory.Lane]?
+    private var launchInventory: QuitInventory.Frame?
+    private var launchPassCompleted = false
+    private var launchSkipReasons: [String: String] = [:]
+    private var launchInvariantViolations: [LaneInvariant.Violation] = []
+    private let diagnosticsDirectory: URL
     private var startQueue = RelaunchStartQueue(items: [], selected: [])
     /// Every open lane's record as of the quit, for lanes that have no live chat to observe (never opened this
     /// run, or idle with the process gone). Journaled with the live tabs so the next launch replays them all.
@@ -42,8 +49,9 @@ final class LiveChatRelaunchRecovery {
     func promote(namespace: String) { startQueue.promote(namespace: namespace) }
 
     init(journal: LiveChatRelaunchJournal, bootstrapUnjournaledAdmiral: Bool = false,
-         trace: ((String) -> Void)? = nil) {
-        self.journal = journal; self.trace = trace
+         trace: ((String) -> Void)? = nil,
+         diagnosticsDirectory: URL = CommandemSupportDir.resolved.appendingPathComponent("diagnostics", isDirectory: true)) {
+        self.journal = journal; self.trace = trace; self.diagnosticsDirectory = diagnosticsDirectory
         self.bootstrapUnjournaledAdmiral = bootstrapUnjournaledAdmiral
     }
     func prepare() { journal.prepare() }
@@ -132,16 +140,58 @@ final class LiveChatRelaunchRecovery {
             return (ObjectIdentifier(chat), observation)
         })
         idleTabs = idleLaneObservations(excluding: Set(observedTabs.values.map(\.namespace)), quit: quit)
+        quitInventory = buildQuitInventory()
         frozen = true; publish()
         note("CHAT-RELAUNCH-SNAPSHOT outcome=frozen tabs=\(observedTabs.count) idle=\(idleTabs.count) "
             + "work_in_flight=\((Array(observedTabs.values) + idleTabs).filter { $0.workInFlight == true }.count)")
     }
     func finishQuit(_ completion: @escaping () -> Void) {
+        // Quit path, not a render path: one small atomic write of the lane inventory (instrument only).
+        if let lanes = quitInventory {
+            note("QUIT-INVENTORY lanes=\(lanes.count) written=\(QuitInventory.write(lanes, directory: journal.inventoryDirectory))")
+        }
         journal.finishForQuit { [weak self] persisted in
             if !persisted { self?.note("CHAT-RELAUNCH-SNAPSHOT reason=quit_persistence_unconfirmed") }
             completion()
         }
     }
+    private func buildQuitInventory() -> [QuitInventory.Lane] {
+        let registry = ChatRegistry.shared
+        let open = lastModel.map { InterruptedLaneSweep.openLanes(projects: Set($0.projects.map(\.name))) } ?? []
+        return QuitInventory.build(open: open, observed: Array(observedTabs.values) + idleTabs, facts: { lane in
+            guard let chat = registry.existingChat(project: lane.project, key: lane.namespace, agent: lane.agent)
+            else { return .init() }
+            return .init(chatExists: true, stopped: chat.relaunchTurnGuard == .stopped,
+                         privateLane: chat.relaunchPrivacyForbidsRetention, session: chat.sessionID)
+        }, isAdmiral: { AdmiralTab.isTab(namespace: $0) })
+    }
+
+    /// Instrument only: compares the quit inventory with what this launch restored. Changes no decision.
+    private func evaluateLaunchInvariants() {
+        guard let inventory = launchInventory, launchPassCompleted, !cancelled, !frozen else { return }
+        launchInventory = nil
+        let registry = ChatRegistry.shared
+        var outcome = LaneInvariant.Outcome()
+        outcome.skipReasons = launchSkipReasons
+        for lane in InterruptedLaneSweep.openLanes(projects: Set(lastModel?.projects.map(\.name) ?? []))
+        where !AdmiralTab.isTab(namespace: lane.namespace) {
+            outcome.openAfter.insert(lane.namespace)
+            guard let chat = registry.existingChat(project: lane.project, key: lane.namespace, agent: lane.agent) else { continue }
+            outcome.hasChat.insert(lane.namespace)
+            if let session = chat.sessionID, !session.isEmpty { outcome.sessions[lane.namespace] = session }
+            if launchRestored.contains(lane.namespace) || chat.canAcceptNamedAnnounce { outcome.resumed.insert(lane.namespace) }
+        }
+        let violations = LaneInvariant.diff(inventory: inventory.lanes, outcome: outcome)
+        launchInvariantViolations = violations
+        violations.forEach { note(LaneInvariant.line($0)) }
+        note("LANE-INVARIANT-SUMMARY inventory=\(inventory.lanes.count) violations=\(violations.count)")
+        let directory = diagnosticsDirectory, inventoryDirectory = journal.inventoryDirectory
+        Task.detached(priority: .utility) {
+            LaneInvariant.writeReport(violations: violations, inventory: inventory, directory: directory)
+            QuitInventory.consume(directory: inventoryDirectory)
+        }
+    }
+
     /// Open lane tabs with no live chat to observe: each gets a record from its saved preferences (agent,
     /// account, recorded session) so the next launch reattaches it. Works off persisted tab state only, no
     /// process and no file read; the work-in-flight bit comes from the lane's chat object when one exists.
@@ -238,8 +288,17 @@ final class LiveChatRelaunchRecovery {
             defer {
                 recoveryTask = nil
                 openPaneStartupGate()
+                evaluateLaunchInvariants()
                 launchInventoryComplete = true
                 publishLaunchReportIfReady()
+            }
+            if !reopeningFailedRelaunch, launchInventory == nil {
+                let directory = journal.inventoryDirectory
+                switch await Task.detached(priority: .utility, operation: { QuitInventory.read(directory: directory) }).value {
+                case .valid(let frame): launchInventory = frame
+                case .refused(let why): note("QUIT-INVENTORY reason=read_refused detail=\(why)")
+                case .missing, .expired: break
+                }
             }
             let saved = if reopeningFailedRelaunch {
                 await journal.takeForFailedRelaunch()
@@ -418,6 +477,7 @@ final class LiveChatRelaunchRecovery {
                 next: { self.startQueue.next().flatMap { byNamespace[$0.namespace] } },
                 work: { target in await self.run(target, model: model) })
             await self.sweepUnopenedInterruptedLanes(model: model, path: path)
+            launchPassCompleted = true
         }
     }
 
@@ -457,6 +517,7 @@ final class LiveChatRelaunchRecovery {
     }
 
     private func skip(_ tab: LiveChatRelaunchPlan.Observed, reason: String) {
+        launchSkipReasons[tab.namespace] = reason
         note("CHAT-RELAUNCH-SKIP project=\(tab.project.debugDescription) namespace=\(tab.namespace.debugDescription) reason=\(reason)")
     }
     private static func permits(_ config: ChatTabStartupConfiguration, exact: String) -> Bool {
@@ -543,7 +604,8 @@ final class LiveChatRelaunchRecovery {
         launchReportPublished = true
         let report = AdmiralLaunchReport(outcome: outcome,
             pendingWakes: AdmiralWakeDeliverer.shared.pendingWakeCount,
-            ownerSteps: AdmiralStepsStore.shared.observedStepCount)
+            ownerSteps: AdmiralStepsStore.shared.observedStepCount,
+            laneProblems: launchInvariantViolations)
         if self === Self.shared { AdmiralLaunchGreetingStore.shared.show(report) }
         guard let chat = launchAdmiral else { return }
         chat.showAdmiralLaunchReport(report.greeting)

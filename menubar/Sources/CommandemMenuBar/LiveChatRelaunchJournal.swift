@@ -32,6 +32,8 @@ final class LiveChatRelaunchJournal {
         self.directory = directory; self.reader = reader; self.writer = writer; self.issue = issue
     }
 
+    var inventoryDirectory: URL { directory }
+
     func prepare() {
         guard loading == nil, !initialized else { return }
         let directory = directory, reader = reader
