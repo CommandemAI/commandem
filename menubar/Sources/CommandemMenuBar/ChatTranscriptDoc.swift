@@ -5084,6 +5084,12 @@ class HoverTextView: TranscriptTextView {
             }
         }
         let screen = window?.convertPoint(toScreen: event.locationInWindow) ?? .zero
+        // Instrument only: why a card will not show, once per hover.
+        if target == nil || window?.isKeyWindow != true {
+            ChatRefHoverTrace.note(ChatRefHoverTrace.reason(hasRef: target != nil, windowKey: window?.isKeyWindow == true,
+                                                            suppressed: false, kind: target?.kind, missionKnown: true),
+                                   target: target)
+        }
         ChatRefHoverController.shared.hover(target, root: linkOpenRoute?.ownProjectRoots?().first, at: screen)
     }
 
@@ -5092,6 +5098,7 @@ class HoverTextView: TranscriptTextView {
         guard let lm = layoutManager as? BubbleLayoutManager else { return }
         lm.hoveredRange = nil
         ChatRefHoverController.shared.hide()
+        ChatRefHoverTrace.reset()
         updateBar(range: nil)
     }
 
