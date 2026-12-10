@@ -3081,6 +3081,25 @@
       },
       "target": "reference-preferences.html#chat-tab-icons-only-default"
     },
+    "preference:SettingsWindow:chatTabSearchSideRaw": {
+      "evidence": {
+        "kind": "preference",
+        "key": "chatTabSearchSideRaw",
+        "storage": "ChatTabSearchSide.key",
+        "initializer": "ChatTabSearchSide.default.rawValue",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#chat-tab-search-side-default"
+    },
+    "control:SettingsWindow:Picker:Tab search position": {
+      "evidence": {
+        "kind": "control",
+        "key": "Tab search position",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift",
+        "type": "Picker"
+      },
+      "target": "reference-preferences.html#tab-search-position-declaration"
+    },
     "palette:Credentials": {
       "evidence": {
         "kind": "palette",

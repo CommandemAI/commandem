@@ -27,7 +27,7 @@ final class GrokAppSurfaceTests: XCTestCase {
     func testGrokIsAChatAgentWithItsExperimentalLabel() {
         XCTAssertTrue(ChatAgentPrefs.builtIn.contains("grok"))
         XCTAssertTrue(ChatAgentPrefs.all.contains("grok"))
-        XCTAssertEqual(ChatAgentPrefs.label("grok"), "Grok Build (experimental)")
+        XCTAssertEqual(ChatAgentPrefs.label("grok"), "Grok Build")
         XCTAssertFalse(ChatAgentPrefs.label("grok").contains("\u{2014}"))
     }
 
@@ -99,7 +99,7 @@ final class GrokAppSurfaceTests: XCTestCase {
         let measured = ChatHeaderTelemetry.quotaOrTokensHoverText(
             agent: "grok", claudeUsage: nil, codexQuota: nil, rateLimit: nil,
             promptTokens: 7, outputTokens: 2, tokenUsageReported: true, contextLabel: "x", hasContext: false)
-        XCTAssertEqual(measured, "Grok Build (experimental): 7 in \u{00B7} 2 out")
+        XCTAssertEqual(measured, "Grok Build: 7 in \u{00B7} 2 out")
         let silent = ChatHeaderTelemetry.quotaOrTokensHoverText(
             agent: "grok", claudeUsage: nil, codexQuota: nil, rateLimit: nil,
             promptTokens: 0, outputTokens: 0, tokenUsageReported: false, contextLabel: "x", hasContext: false)

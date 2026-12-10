@@ -134,7 +134,7 @@ enum ChatTabShortLabel {
                     let family = brandFamily(agent: input.agent, agentLabel: normalize(input.agentLabel), model: model) {
                 normalizedAgent = family
             }
-            // The brand without its setup tail ("Grok Build (experimental)" ->
+            // The brand without its setup tail ("Grok Build" ->
             // "Grok"); the full label stays in Settings, the picker and the hover.
             else { normalizedAgent = shortBrand(agent: input.agent, label: normalize(input.agentLabel)) }
             bases.append(legacyCaption(normalizedAgent.isEmpty ? "Chat" : normalizedAgent, isFile: false))
@@ -232,7 +232,7 @@ enum ChatTabShortLabel {
         }
     }
 
-    /// "Grok Build (experimental)" -> "Grok", "OpenCode (ACP, preview)" ->
+    /// "Grok Build" -> "Grok", "OpenCode (ACP, preview)" ->
     /// "OpenCode", "Copilot CLI" -> "Copilot": the brand without its setup tail.
     static func shortBrand(agent: String, label: String) -> String {
         var words = label.split(separator: "(").first.map(String.init)?

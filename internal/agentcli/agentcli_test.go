@@ -165,19 +165,21 @@ func TestLookupResolvesDeclaredACPProfile(t *testing.T) {
 	}
 }
 
-// TestGrokRegistrationIsExperimentalAndDelegatesPath pins Mission
-// m-0dbd288f's two open-dispatch requirements: the registry entry discloses
-// "experimental" (CLAUDE.md's "mark it EXPERIMENTAL everywhere it appears"),
-// and Path() resolves through grokbin (which honors COMMANDEM_GROK_BIN and
+// TestGrokRegistrationIsSupportedAndDelegatesPath pins that the registry
+// entry no longer reads as experimental (owner, 2026-12-10: Grok is not a
+// preview agent; Mission m-0dbd288f originally required the label), and that
+// Path() resolves through grokbin (which honors COMMANDEM_GROK_BIN and
 // the ~/.local/bin fallback a bare exec.LookPath would miss), not a plain
 // PATH lookup.
-func TestGrokRegistrationIsExperimentalAndDelegatesPath(t *testing.T) {
+func TestGrokRegistrationIsSupportedAndDelegatesPath(t *testing.T) {
 	a, ok := Lookup("grok")
 	if !ok {
 		t.Fatal("grok must be a registered agent")
 	}
-	if !contains(a.Label, "experimental") {
-		t.Errorf("grok Label %q must disclose experimental status", a.Label)
+	// Owner, 2026-12-10: Grok is no longer a preview agent; its limits are
+	// stated in the known-limitations doc, not as a label suffix.
+	if contains(a.Label, "experimental") {
+		t.Errorf("grok Label %q must not read as experimental", a.Label)
 	}
 	if a.Bin != "grok" {
 		t.Errorf("grok Bin = %q, want %q", a.Bin, "grok")

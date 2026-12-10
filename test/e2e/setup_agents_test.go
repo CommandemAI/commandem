@@ -159,7 +159,7 @@ func TestSetupAgentsStatus(t *testing.T) {
 	for i, a := range r.Agents {
 		by[a.ID] = i
 	}
-	want := map[string]string{"claude": "full", "codex": "full", "gemini": "full", "antigravity": "full", "grok": "experimental",
+	want := map[string]string{"claude": "full", "codex": "full", "gemini": "full", "antigravity": "full", "grok": "full",
 		"copilot": "experimental", "opencode": "experimental", "cursor": "experimental", "goose": "open-only", "aider": "open-only", "muse": "experimental"}
 	if len(r.Agents) != len(want) {
 		t.Fatalf("agent count %d", len(r.Agents))
@@ -189,7 +189,7 @@ func TestSetupAgentsStatus(t *testing.T) {
 		t.Fatal("status wrote an install receipt")
 	}
 	one, _, code := f.run("", nil, "setup", "agents", "--agent", "grok")
-	if code != 0 || !strings.Contains(one, "experimental") || strings.Contains(one, "claude") {
+	if code != 0 || !strings.Contains(one, "full") || strings.Contains(one, "experimental") || strings.Contains(one, "claude") {
 		t.Fatalf("single-agent text status: %q", one)
 	}
 	if _, _, code := f.run("", nil, "setup", "agents", "--agent", "nope"); code != 2 {

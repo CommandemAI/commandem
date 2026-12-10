@@ -314,9 +314,9 @@ real work, not a gamble. Not yet built; tracked.
 
 
 
-## Grok Build (experimental)
+## Grok Build
 
-Grok Build (`grok`, xAI) is an experimental binding over ACP
+Grok Build (`grok`, xAI) is a binding over ACP
 (`internal/agents/grokacp.go`, spec in `internal/agentspec/spec.go`). This
 section records what the code on main does today; capability evidence
 from Grok's own help is in `docs/provider-mode-contract.md` (commit

@@ -42,7 +42,7 @@ func TestCatalogNPMPackagesMatchTracker(t *testing.T) {
 		}
 	}
 	grok, _ := Lookup("grok")
-	if grok.NPMPublisher != "xai-security" || grok.Support != SupportExperimental {
+	if grok.NPMPublisher != "xai-security" || grok.Support != SupportFull {
 		t.Fatal("grok entry changed")
 	}
 	muse, _ := Lookup("MUSE")

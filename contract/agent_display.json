@@ -32,8 +32,8 @@
     },
     {
       "id": "grok",
-      "label": "Grok Build (experimental)",
-      "summary": "xAI's terminal agent (grok), experimental. Its own sign-in."
+      "label": "Grok Build",
+      "summary": "xAI's terminal agent (grok). Its own sign-in."
     },
     {
       "id": "muse",
