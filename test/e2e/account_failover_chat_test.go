@@ -56,11 +56,14 @@ func runFailoverChat(t *testing.T, carryMode string) failoverChat {
 			t.Fatalf("prefs carry_over_mode %s: %s", carryMode, stderr)
 		}
 	}
+	// The floor excludes the fixture HOME itself as a writable temp root.
+	// Keep the fake's receipt in a private TMPDIR separate from HOME.
+	tempRoot := t.TempDir()
 	f := failoverChat{
 		oldHome: supportPath(c.home, "agent-accounts", "claude", "old"),
 		newHome: supportPath(c.home, "agent-accounts", "claude", "new"),
 		project: project,
-		argvLog: filepath.Join(c.home, "failover-argv.log"),
+		argvLog: filepath.Join(tempRoot, "failover-argv.log"),
 	}
 	dir := filepath.Join(f.oldHome, "projects", claude.EncodePath(project))
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -87,7 +90,7 @@ func runFailoverChat(t *testing.T, carryMode string) failoverChat {
 	cmd := exec.CommandContext(t.Context(), binPath, "chat", "--agent", "claude", "--account", "new",
 		"--resume", failoverSession, "--mode", "default", "--no-seed", "fixture")
 	cmd.Dir = project
-	cmd.Env = append(baseEnv(c.home), "COMMANDEM_CLAUDE_BIN="+fake, "TMPDIR="+c.home)
+	cmd.Env = append(baseEnv(c.home), "COMMANDEM_CLAUDE_BIN="+fake, "TMPDIR="+tempRoot)
 	cmd.Stdin = strings.NewReader("{\"text\":\"keep going\"}\n")
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
