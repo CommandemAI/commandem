@@ -17,8 +17,8 @@ func TestCheckBranch(t *testing.T) {
 
 func TestIdentity(t *testing.T) {
 	same := [][2]string{
-		{"git@github-example-deploy:CommandemAI/commandem.git", "https://github.com/CommandemAI/commandem"},
-		{"ssh://git@github.com/CommandemAI/commandem.git", "git@github.com:CommandemAI/commandem.git"},
+		{"git@github-example-deploy:ExampleOrg/example-repo.git", "https://github.com/exampleorg/example-repo"},
+		{"ssh://git@github.com/ExampleOrg/example-repo.git", "git@github.com:ExampleOrg/example-repo.git"},
 	}
 	for _, p := range same {
 		a, ra := Identity(p[0])
@@ -27,8 +27,8 @@ func TestIdentity(t *testing.T) {
 			t.Errorf("%q vs %q: %q %q %v %v", p[0], p[1], a, b, ra, rb)
 		}
 	}
-	a, _ := Identity("git@github.com:CommandemAI/commandem.git")
-	if b, _ := Identity("git@github.com:example-org/private-repo.git"); a == b {
+	a, _ := Identity("git@github.com:ExampleOrg/example-repo.git")
+	if b, _ := Identity("git@github.com:ExampleOrg/other.git"); a == b {
 		t.Error("different repositories share an identity")
 	}
 	for _, bad := range []string{"", "ext::sh -c id", "-oProxyCommand=x", "http://example.com/a/b", "git://example.com/a/b", "fd::3", "host:"} {
