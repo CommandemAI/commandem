@@ -31,6 +31,11 @@ func TestStandingBuildAdmissionUsesCanonicalLedgerAndMembership(t *testing.T) {
 		s.TrustedMemberLanes[id] = key
 	}
 	s.CoordinatorBinding = &squadron.CoordinatorBinding{MemberID: "coordinator", LaneKey: "lane-coord"}
+	s.StaffSeatLanes = map[squadron.StaffSeat]string{squadron.StaffAuditor: "lane-staff"}
+	if _, err := s.Join(squadron.JoinInput{ID: "builder"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	s.TrustedMemberLanes["builder"] = "lane-builder"
 	if err := squadron.OpenAt(filepath.Join(root, "squadrons")).Create(s); err != nil {
 		t.Fatal(err)
 	}
@@ -40,6 +45,7 @@ func TestStandingBuildAdmissionUsesCanonicalLedgerAndMembership(t *testing.T) {
 	}{
 		{"lane-staff", true},
 		{"lane-coord", false},
+		{"lane-builder", false},
 		{"ordinary-lane", false},
 		{"", false},
 	} {

@@ -183,6 +183,10 @@ func (s *Squadron) CompleteAndClaim(memberID string, token ClaimToken, completio
 	if !s.queueTerminal() {
 		out = s.claimNext(m, now, limits)
 	}
+	if out.Next == nil && s.Standing && m.ID != s.CurrentCoordinator() && !m.OffDuty() {
+		// Idle on a standing board: standby costs nothing until the next claim.
+		_, _ = s.SetDuty(m.ID, DutyStandby, "no task to claim", now)
+	}
 	if out.Next != nil {
 		detail += fmt.Sprintf(", took %s: %s", out.Next.Ref, out.Next.Title)
 		if out.UsageUnknown {
@@ -289,6 +293,7 @@ func (s *Squadron) claimNext(m *Member, now time.Time, limits ClaimConstraints) 
 	next.DoneAt, next.Result, next.Check = nil, "", ""
 	m.TaskRef, m.Task, m.HeartbeatAt = next.Ref, next.Title, at
 	m.Status, m.BlockedReason = StatusRunning, ""
+	m.wake(now)
 	m.recordTrack(now, s.Events)
 	claimed := *next
 	return QueueOutcome{Next: &claimed, UsageUnknown: !limits.UsageKnown}
