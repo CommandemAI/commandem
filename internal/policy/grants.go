@@ -222,6 +222,10 @@ type GrantMatchResult struct {
 
 // errGrantMatchLost aborts mutateGrants before serialization when a match
 // observed before the lock is no longer eligible in the current document.
+// errOutsideProject keeps its text: file grants still need a one-time approval
+// outside the project (GrantFiles returns it unchanged).
+var errOutsideProject = errors.New("outside-project access requires a one-time approval")
+
 var errGrantMatchLost = errors.New("permission grant no longer matches under lock")
 
 // GrantsAllow retains the original generic API. Runtime engine consumers use
@@ -354,7 +358,7 @@ func LocalResource(root, path string) (string, error) {
 	}
 	rel, err := filepath.Rel(root, path)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("outside-project access requires a one-time approval")
+		return "", errOutsideProject
 	}
 	return filepath.ToSlash(rel), nil
 }
@@ -367,6 +371,17 @@ func GrantCommand(root, cwd, command string) ([]GrantAction, error) {
 		cwd = root
 	}
 	dir, err := LocalResource(root, cwd)
+	if errors.Is(err, errOutsideProject) {
+		// Owner 2026-12-10: one-time-only is a bug. A command run from
+		// outside the project root is remembered for that exact directory
+		// only ("abs:" never equals a project-relative directory), so the
+		// rule cannot cover the same text run anywhere else.
+		abs, rerr := ResolveLiteralPath("", cwd)
+		if rerr != nil {
+			return nil, rerr
+		}
+		dir, err = "abs:"+filepath.ToSlash(abs), nil
+	}
 	if err != nil {
 		return nil, err
 	}
