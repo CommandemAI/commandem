@@ -159,6 +159,17 @@ case "$BUILD_NUMBER" in ''|*[!0-9]*) BUILD_NUMBER="0" ;; esac
 echo "  version ${SHORT_VERSION} (${BUILD_NUMBER})  [${VERSION_DESC}]"
 # Bundle the changelog for the in-app "What's new" sheet (opt-in reading).
 [ -f ../CHANGELOG.md ] && cp ../CHANGELOG.md "${APP}/Contents/Resources/CHANGELOG.md"
+# Apache-2.0 section 4(a)/4(d) and the third-party licenses require the license,
+# NOTICE and notices to travel with every Object-form distribution. Sparkle's
+# framework carries no license file of its own, so its LICENSE (which also
+# holds the bundled bsdiff/sais-lite/ed25519 notices) ships as SPARKLE_LICENSE.
+for f in LICENSE NOTICE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.md TRADEMARK.md; do
+  [ -f "../${f}" ] || { echo "build.sh: ../${f} missing; the bundle must ship it." >&2; exit 1; }
+  cp "../${f}" "${APP}/Contents/Resources/${f}"
+done
+SPARKLE_LICENSE_SRC=".build/checkouts/Sparkle/LICENSE"
+[ -f "${SPARKLE_LICENSE_SRC}" ] || { echo "build.sh: ${SPARKLE_LICENSE_SRC} missing; cannot ship Sparkle's license." >&2; exit 1; }
+cp "${SPARKLE_LICENSE_SRC}" "${APP}/Contents/Resources/SPARKLE_LICENSE"
 # Build-specific notes power the stale-build sheet. Unlike CHANGELOG.md, this
 # ledger carries each visible commit's build ordinal, so an old running process
 # can show exactly what the already-installed update adds.
