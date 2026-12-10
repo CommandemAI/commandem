@@ -1,11 +1,33 @@
 package admiral
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/chatlanes"
+	"github.com/CommandemAI/commandem/internal/rules"
 )
+
+func TestIdleLaneSlotRequesterStillLetsUnrelatedLaneAlert(t *testing.T) {
+	now := time.Now()
+	end := now.Add(-time.Hour).Format(time.RFC3339)
+	project, birth, provider := "Fixture", "process birth", "claude"
+	working, idle := "claude@working", "claude@idle"
+	workingSession, idleSession := "working-session", "idle-session"
+	pid := int64(123)
+	lane := chatlanes.Entry{Project: &project, Agent: &provider, PID: &pid, Lstart: &birth, State: chatlanes.StateIdle, LastTurnEnd: &end}
+	first, second := lane, lane
+	first.Address, first.SessionID = &working, &workingSession
+	second.Address, second.SessionID = &idle, &idleSession
+	candidates := IdleLanes([]chatlanes.Entry{first, second}, nil, map[string]bool{working: true},
+		func(int, string) bool { return true }, func(l chatlanes.Entry) string { return *l.Address },
+		func(project string) string { return project })
+	alerts := rules.IdleLaneTriggers(now, 10, candidates, []rules.AdmReadyWork{{Project: project, Count: 1, Top: "Fixture task"}})
+	if len(alerts) != 1 || !strings.Contains(alerts[0].Evidence, idle) {
+		t.Fatalf("only the lane without a slot requester should alert, got %+v", alerts)
+	}
+}
 
 func TestIdleLanesPrefersVerifiedBusyDuplicate(t *testing.T) {
 	project, birth, session := "fixture", "recorded process birth", "fixture-session"

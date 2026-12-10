@@ -12,10 +12,10 @@ import (
 // IdleLanes projects the chat ledger onto live lanes in state idle. A lane
 // counts only with a verified process, a known project and a parseable last
 // turn end. A running background child on an open squadron excludes its
-// exact parent address and session. A verified busy row or build-slot claim
-// for the exact session also excludes it. nameFor and baseOf map a ledger row to
+// exact parent address and session. A verified busy row or an active slot job
+// matched by session or address also excludes it. nameFor and baseOf map a ledger row to
 // its current lane name and base project's roadmap.
-func IdleLanes(lanes []chatlanes.Entry, boards []*squadron.Squadron, slotSessions map[string]bool, processMatches func(int, string) bool,
+func IdleLanes(lanes []chatlanes.Entry, boards []*squadron.Squadron, slotOwners map[string]bool, processMatches func(int, string) bool,
 	nameFor func(chatlanes.Entry) string, baseOf func(string) string) []rules.AdmIdleLane {
 	waiting := runningSubagentParents(boards, baseOf)
 	busySessions := make(map[idleLedgerSession]bool)
@@ -33,7 +33,8 @@ func IdleLanes(lanes []chatlanes.Entry, boards []*squadron.Squadron, slotSession
 			!laneid.MatchesProcess(l, processMatches) {
 			continue
 		}
-		if l.SessionID != nil && *l.SessionID != "" && slotSessions[*l.SessionID] {
+		if (l.SessionID != nil && *l.SessionID != "" && slotOwners[*l.SessionID]) ||
+			(l.Address != nil && *l.Address != "" && slotOwners[*l.Address]) {
 			continue
 		}
 		if identity, ok := idleSessionIdentity(l); ok && busySessions[identity] {

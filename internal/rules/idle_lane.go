@@ -160,7 +160,7 @@ func IdleLaneTriggers(now time.Time, minutes int, lanes []AdmIdleLane, work []Ad
 		out = append(out, AdmiralEscalation{
 			ID: TriggerIdleLaneReadyWork + ":" + ref, Trigger: TriggerIdleLaneReadyWork, Level: 0,
 			Subject: "1 idle lane(s) with ready work",
-			Evidence: "Idle past " + dur(threshold) + " while ready tasks wait. Hand the lane its next task. " +
+			Evidence: "Idle past " + dur(threshold) + " while ready tasks wait. Lanes with a matched running or queued slot job are excluded. Hand the lane its next task. " +
 				fmt.Sprintf("%s: %s (idle %s); ready %d, top %s (Mission %q)", l.Project, label, dur(now.Sub(l.IdleSince)), w.Count, top, w.Mission),
 			Since: l.IdleSince.UTC(), SourceRef: ref,
 		})

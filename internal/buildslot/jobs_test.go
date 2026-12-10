@@ -87,6 +87,28 @@ func TestPidReuseIsNotALiveWaiter(t *testing.T) {
 	}
 }
 
+func TestReadActiveJobsDoesNotReapDeadRecords(t *testing.T) {
+	isolate(t)
+	now := time.Now()
+	live := NewJob(NewJobID(), "vm-wait", "", "/fixture", now)
+	live.State, live.PID, live.PIDStart = JobRunning, 111, "runner birth"
+	dead := NewJob(NewJobID(), "old waiter", "", "/fixture", now)
+	dead.PID, dead.PIDStart = 222, "dead birth"
+	for _, job := range []Job{live, dead} {
+		if err := WriteJob(job); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := ReadActiveJobs(now, func(pid int, start string) bool { return pid == live.PID && start == live.PIDStart })
+	if len(got) != 1 || got[0].ID != live.ID {
+		t.Fatalf("active jobs = %+v, want the live runner only", got)
+	}
+	stored, err := ReadJob(dead.ID)
+	if err != nil || stored.State != JobQueued {
+		t.Fatalf("read-only observation changed the dead job: %+v, %v", stored, err)
+	}
+}
+
 // A killed waiter whose parent has not reaped it is a zombie: still in the
 // process table, never going to run.
 func TestZombieWaiterIsNotAlive(t *testing.T) {
