@@ -122,7 +122,7 @@ final class MobileAccessModeTests: XCTestCase {
         XCTAssertEqual(MobileAccessMode.warning(agent: "gemini", mode: "default"),
                        "Gemini can skip your Ask and Deny rules for commands or edits it trusts or runs through helper agents.")
         XCTAssertEqual(MobileAccessMode.warning(agent: "gemini", mode: "bypassPermissions"),
-                       "In Full, Gemini can run commands and change files without checking your Ask and Deny rules.")
+                       "In YOLO, Gemini can run commands and change files without checking your Ask and Deny rules.")
         for agent in ["claude", "codex", "antigravity"] {
             XCTAssertEqual(MobileAccessMode.warning(agent: agent, mode: "bypassPermissions"),
                            "Full means agents on your Mac run without asking. Your Deny and Ask rules still apply.")

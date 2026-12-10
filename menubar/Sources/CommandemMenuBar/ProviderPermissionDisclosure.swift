@@ -12,7 +12,7 @@ enum ProviderPermissionDisclosure {
         case "acceptEdits":
             return "Gemini can skip your Ask and Deny rules for commands it trusts, edits it accepts, or actions run by helper agents."
         case "bypassPermissions":
-            return "In Full, Gemini can run commands and change files without checking your Ask and Deny rules."
+            return "In YOLO, Gemini can run commands and change files without checking your Ask and Deny rules."
         default:
             return nil
         }
