@@ -1302,7 +1302,7 @@ func ownWorktreeAdminChild(ref pathRef) bool {
 			if filepath.Base(filepath.Dir(a)) != "worktrees" || filepath.Base(filepath.Dir(filepath.Dir(a))) != ".git" {
 				continue
 			}
-			b, err := os.ReadFile(filepath.Join(a, "gitdir"))
+			b, err := readFoldFile(filepath.Join(a, "gitdir"))
 			if err != nil || len(b) > 4096 {
 				return false
 			}
@@ -1316,6 +1316,39 @@ func ownWorktreeAdminChild(ref pathRef) bool {
 		}
 	}
 	return false
+}
+
+// readFoldFile reads p, finding it case-insensitively when p is lowercased
+// (the classifier lowercases every path form). A case-insensitive volume opens
+// the lowercased name directly; a case-sensitive one (Linux, a case-sensitive
+// APFS volume) needs each component matched by name. Two names that differ
+// only in case make the path ambiguous and fail closed, so a path that was
+// guarded stays guarded.
+func readFoldFile(p string) ([]byte, error) {
+	if b, err := os.ReadFile(p); err == nil {
+		return b, nil
+	}
+	cur := string(filepath.Separator)
+	for _, comp := range strings.Split(strings.Trim(p, "/"), "/") {
+		ents, err := os.ReadDir(cur)
+		if err != nil {
+			return nil, err
+		}
+		match := ""
+		for _, e := range ents {
+			if strings.EqualFold(e.Name(), comp) {
+				if match != "" {
+					return nil, os.ErrNotExist // ambiguous: fail closed
+				}
+				match = e.Name()
+			}
+		}
+		if match == "" {
+			return nil, os.ErrNotExist
+		}
+		cur = filepath.Join(cur, match)
+	}
+	return os.ReadFile(cur)
 }
 
 var agentDirs = map[string]bool{".claude": true, ".codex": true, ".agents": true, ".gemini": true, ".grok": true, ".cursor": true}
