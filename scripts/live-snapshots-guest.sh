@@ -97,6 +97,11 @@ if [ "${CW_HARBOR:-}" = 1 ]; then
   find "$tp" -name '5a7d0e11-*02.jsonl' -exec touch -t "$(date -v-2M +%Y%m%d%H%M.%S)" {} +
   find "$tp" -name '5a7d0e11-*04.jsonl' -exec touch -t "$(date -v-4M +%Y%m%d%H%M.%S)" {} +
   mkdir -p "$HOME/.claude/projects" && cp -Rp "$tp/." "$HOME/.claude/projects/"
+  # The Admiral chat resumes the staged synthetic session: set its two app preferences in the demo
+  # HOME (the guest's own defaults, never the owner's). Seeded by scripts/demo_fleet.py.
+  if [ -f "$support/demo_fleet/admiral_defaults.sh" ]; then
+    HOME="$root/cw-home" sh "$support/demo_fleet/admiral_defaults.sh" >> "$diag/cw-harbor.txt" 2>&1 || true
+  fi
   { echo "== transcript mtimes"; find "$tp" -name '*.jsonl' -exec stat -f '%Sm %N' -t %H:%M:%S {} +; date +%H:%M:%S; } >> "$diag/cw-harbor.txt"
   { echo "git: $(command -v git || echo none)"; echo "sleeper: $cw_sleeper started=$cw_started"; } >> "$diag/cw-harbor.txt"
   # Evidence: what the CLI counts for the staged fleet, with the app's env and with the real home.

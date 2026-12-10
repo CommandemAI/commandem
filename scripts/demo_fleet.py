@@ -229,6 +229,7 @@ def write_state(root, support, home, now):
         run("run-h1", "Harbor Desk", "claude", "sonnet", "Show the return date on checkout", "executing", 18),
         run("run-h2", "Harbor Desk", "codex", "gpt-5", "Link the Pocket pickup", "executing", 9),
         run("run-h5", "Harbor Desk", "antigravity", "default", "Review the pickup wording", "executing", 4),
+        run("run-h6", "Harbor Pocket", "grok", "grok-4", "Draft the pickup reminder wording", "executing", 7),
         run("run-h3", "Mooring Sync", "codex", "gpt-5", "Resume interrupted syncs", "executing", 6),
         run("run-h4", "Kiosk Sketch", "claude", "sonnet", "Try a large-text kiosk screen", "queued", 2),
     ]
@@ -365,6 +366,7 @@ SQUADRON = ("Link the Pocket pickup lanes", "Harbor Desk", "desk-lead", (
     # (member, role, agent, model, task, status)
     ("desk-lead", "coordinator", "claude", "sonnet", "Coordinate the pickup-window change", "running"),
     ("pocket-build", "builder", "codex", "gpt-5", "Show the pickup window in Pocket", "running"),
+    ("pocket-copy", "writer", "grok", "grok-4", "Draft the pickup reminder wording", "running"),
     ("api-check", "checker", "claude", "haiku", "Run the offline checks for the API change", "waiting_build_slot"),
     ("guide-docs", "writer", "antigravity", "default", "Update the return checklist wording", "done"),
 ))
@@ -393,6 +395,78 @@ def squadron(support, home):
     return len(members)
 
 
+ADMIRAL_HOST = "Harbor API"  # the first project by name: the pane that hosts the Admiral chat
+ADMIRAL_SESSION = "a11d0a01-0000-4000-8000-000000000001"
+ADMIRAL_TURNS = (
+    ("user", "Status on the pickup-window work? Put every lane on it."),
+    ("assistant", "Four lanes, one squadron. Claude coordinates the Desk change and owns the checkout copy."),
+    ("assistant", "Codex builds the pickup window in Pocket. Antigravity updates the return checklist wording in the Guide."),
+    ("assistant", "Grok drafts the pickup reminder text. All four work under the same rules and each keeps its evidence."),
+    ("user", "Good. Tell me when something needs me."),
+    ("assistant", "One decision is waiting: how long Pocket holds a reserved item. It is in your steps with two options."),
+)
+
+OWNER_STEP = ("Choose how long Pocket holds a reserved item",
+              "Pocket and Desk both need the hold length before the pickup window ships.",
+              ("Hold for 24 hours", "Hold for 48 hours"))
+
+
+def cli_env(support, home):
+    return {"PATH": os.defpath + ":/opt/homebrew/bin", "HOME": str(home), "COMMANDEM_HOME": str(support),
+            "COMMANDEM_SUPPORT_DIR": str(support)}
+
+
+def admiral(support, home, root, now):
+    """Bring the Admiral online through the real verb and write the synthetic Claude session the
+    Admiral chat resumes (a made-up transcript in the demo HOME, never a real one). Returns the
+    transcript path and writes demo_fleet/admiral_defaults.sh, the app preferences the guest sets
+    so the chat resumes it (the host never touches real preferences)."""
+    cli = shutil.which("commandem") or os.path.expanduser("~/go/bin/commandem")
+    done = subprocess.run([cli, "admiral", "resume"], env=cli_env(support, home), capture_output=True, text=True)
+    if done.returncode:
+        raise subprocess.SubprocessError(f"admiral resume: {done.stderr.strip()}")
+    repo = root / "projects" / "harbor-api"
+    iso = lambda t: t.strftime("%Y-%m-%dT%H:%M:%S.000Z")  # noqa: E731
+    lines = []
+    for i, (who, text) in enumerate(ADMIRAL_TURNS):
+        when = now - dt.timedelta(minutes=30 - 4 * i)
+        msg = {"role": who, "content": text} if who == "user" else {
+            "role": who, "model": "claude-sonnet-4-5", "content": [{"type": "text", "text": text}]}
+        lines.append({"type": who, "timestamp": iso(when), "sessionId": ADMIRAL_SESSION, "cwd": str(repo), "message": msg})
+    path = home / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(repo)) / (ADMIRAL_SESSION + ".jsonl")
+    jsonl(path, lines)
+    ns = ADMIRAL_HOST + "\x01admiral"
+    demo = support / "demo_fleet"
+    demo.mkdir(exist_ok=True)
+    (demo / "admiral_session.json").write_text(json.dumps(
+        {"host": ADMIRAL_HOST, "namespace": ns, "session": ADMIRAL_SESSION, "transcript": str(path)}))
+    (demo / "admiral_defaults.sh").write_text(
+        "# Run by live-snapshots-guest.sh with HOME=cw-home: point the Admiral chat at the staged session.\n"
+        f"d=com.scarcrux.commandem.menubar\nns=$(printf 'Harbor API\\001admiral')\n"
+        f"defaults write $d commandem.admiralTab.namespace -string \"$ns\"\n"
+        f"defaults write $d \"commandem.chatLiveSessionByPane.claude.$ns\" -string {ADMIRAL_SESSION}\n")
+    return str(path)
+
+
+def owner_step(support, home):
+    """One routed owner decision through the real roadmap verb, on Harbor Desk's pickup Mission."""
+    cli = shutil.which("commandem") or os.path.expanduser("~/go/bin/commandem")
+    env = cli_env(support, home)
+    out = subprocess.run([cli, "roadmap", "--json", "Harbor Desk"], env=env, cwd=support, capture_output=True, text=True)
+    missions = json.loads(out.stdout)["missions"] if out.returncode == 0 else []
+    number = next((i for i, m in enumerate(missions, 1) if m.get("title") == "Link the Pocket pickup"), 0)
+    if not number:
+        raise subprocess.SubprocessError("roadmap: the pickup Mission was not found")
+    title, why, options = OWNER_STEP
+    note = f"{why} The chosen length is relayed to the lanes.\n\n```options\n" + "\n".join(options) + "\n```"
+    done = subprocess.run([cli, "roadmap", "--set", str(number), "--add-task", title, "--task-state", "ask",
+                           "--step-kind", "decision", "--task-note", note, "Harbor Desk"],
+                          env=env, cwd=support, capture_output=True, text=True)
+    if done.returncode:
+        raise subprocess.SubprocessError(f"roadmap: {done.stderr.strip()}")
+    return number
+
+
 def seed(root, support, home):
     now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
     dw.PROJECTS = dw.PROJECTS + EXTRA
@@ -406,6 +480,9 @@ def seed(root, support, home):
     info = write_state(root, support, home, now)
     info["unread_sent"] = unread(support, home)
     info["squadron_members"] = squadron(support, home)
+    info["admiral_transcript"] = admiral(support, home, root, now)
+    info["owner_step_mission"] = owner_step(support, home)
+    git(root / "projects" / "harbor-desk", env, "commit", "-am", "docs(desk): ask for the pickup hold length")
     return info
 
 

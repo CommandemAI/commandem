@@ -56,7 +56,7 @@ class DemoFleetTests(unittest.TestCase):
     def test_live_states_present(self):
         agents = json.loads((self.support / "agents.json").read_text())
         phases = sorted(r["phase"] for r in agents["runs"])
-        self.assertEqual(phases.count("executing"), 4)
+        self.assertEqual(phases.count("executing"), 5)
         self.assertEqual(phases.count("queued"), 1)
         self.assertTrue((self.support / "approvals" / "appr-h1.json").exists())
 
@@ -78,9 +78,38 @@ class DemoFleetTests(unittest.TestCase):
         squadrons = self._cli("squadron", "ls", "--json", "--brief")["squadrons"]
         self.assertEqual(len(squadrons), 1, "the Bridge squadron section would be empty")
         members = squadrons[0]["members"]
-        self.assertIn(len(members), (3, 4))
+        self.assertIn(len(members), (4, 5))
         statuses = {m["status"] for m in members}
         self.assertTrue({"running", "waiting_build_slot", "done"} <= statuses, statuses)
+
+    def test_admiral_reads_online_with_a_four_lane_transcript(self):
+        status = self._cli("admiral", "status", "--json")["admiral"]
+        self.assertEqual(status["state"], "watching", "the Admiral panel would read Offline")
+        session = json.loads((self.support / "demo_fleet" / "admiral_session.json").read_text())
+        lines = [json.loads(x) for x in Path(session["transcript"]).read_text().splitlines()]
+        text = " ".join(
+            c.get("text", "") for m in lines for c in (m["message"]["content"] if isinstance(m["message"]["content"], list)
+                                                       else [{"text": m["message"]["content"]}]))
+        for lane in ("Claude", "Codex", "Antigravity", "Grok"):
+            self.assertIn(lane, text)
+        self.assertNotIn("Gemini", text)
+        self.assertNotIn("\u2014", text)
+        self.assertGreaterEqual(len(lines), 4)
+
+    def test_a_grok_lane_is_running(self):
+        agents = json.loads((self.support / "agents.json").read_text())
+        grok = [r for r in agents["runs"] if r["agent"] == "grok"]
+        self.assertEqual(len(grok), 1)
+        self.assertEqual(grok[0]["phase"], "executing")
+        members = self._cli("squadron", "ls", "--json", "--brief")["squadrons"][0]["members"]
+        self.assertIn("grok", {m["agent"] for m in members})
+
+    def test_one_open_owner_decision_with_options(self):
+        steps = self._cli("admiral", "steps", "--json")["admiral_steps"]
+        rows = steps.get("steps") or steps.get("queue") or []
+        self.assertEqual(len(rows), 1, steps)
+        self.assertEqual(rows[0]["kind"], "decision")
+        self.assertGreaterEqual(len(rows[0]["options"]), 2)
 
     def test_nothing_real_in_any_fixture(self):
         banned = (os.path.expanduser("~"), "@gmail", ".edu")
