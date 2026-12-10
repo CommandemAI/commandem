@@ -187,8 +187,15 @@ func readGrokPlanUsage(ctx context.Context, profile agentaccount.Profile, now ti
 	if base.SignedIn == nil || !*base.SignedIn || base.Reason != GrokReasonNoCommand {
 		return base
 	}
-	read := func(ctx context.Context, home string) (GrokPanelReading, error) {
-		return probeGrokPanel(ctx, home)
-	}
-	return readGrokPanelCached(ctx, profile.Home, now, noProbe, read)
+	// COMMANDEM_GROK_PANEL_PROBE=0 turns the live /usage read off, so a harness
+	// that fakes the grok CLI (or an owner who never wants it started by a
+	// listing) gets the cached value only.
+	noProbe = noProbe || os.Getenv(GrokPanelProbeEnv) == "0"
+	return readGrokPanelCached(ctx, profile.Home, now, noProbe, grokPanelProbe)
 }
+
+// GrokPanelProbeEnv set to "0" keeps usage reads from starting the Grok CLI.
+const GrokPanelProbeEnv = "COMMANDEM_GROK_PANEL_PROBE"
+
+// grokPanelProbe is the live /usage read; a var so tests can count calls.
+var grokPanelProbe = probeGrokPanel

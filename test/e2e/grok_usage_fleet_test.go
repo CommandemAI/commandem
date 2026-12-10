@@ -38,7 +38,7 @@ esac
 	if err := os.WriteFile(fake, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
-	env := []string{"COMMANDEM_GROK_BIN=" + fake, "GROK_HOME=" + home}
+	env := []string{"COMMANDEM_GROK_BIN=" + fake, "GROK_HOME=" + home, "COMMANDEM_GROK_PANEL_PROBE=0"}
 	for _, cached := range []bool{false, false, true} {
 		args := []string{"usage", "--fleet", "--json"}
 		if cached {
