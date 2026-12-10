@@ -64,6 +64,13 @@ mkdir -p "$app/Contents/MacOS" "$run_dir/support" "$run_dir/captures"
 bin="menubar/.build/debug/CommandemMenuBar"
 [ -f "$bin" ] || bin="menubar/.build/arm64-apple-macosx/debug/CommandemMenuBar"
 cp "$bin" "$app/Contents/MacOS/Commandem"
+# The binary finds Sparkle through @loader_path, so the framework built
+# beside it must sit beside the copy too (dyld aborted the copied binary
+# with "Library not loaded: @rpath/Sparkle.framework" in the VM, 2026-12-10).
+if [ -d "$(dirname "$bin")/Sparkle.framework" ]; then
+    rm -rf "$app/Contents/MacOS/Sparkle.framework"
+    cp -R "$(dirname "$bin")/Sparkle.framework" "$app/Contents/MacOS/"
+fi
 cp menubar/Resources/Info.plist "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $bundle_id" "$app/Contents/Info.plist"
 # Ad-hoc signing (the default) changes the code hash on every rebuild, which
