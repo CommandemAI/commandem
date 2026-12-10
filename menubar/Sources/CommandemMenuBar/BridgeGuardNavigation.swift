@@ -86,7 +86,7 @@ enum GuardNavigation {
         if let p = m.wait_position, let n = m.wait_of { queue = "\(p) of \(n) for a build slot" }
         else if m.statusVocab == .waitingBuildSlot { queue = "waiting for a build slot" }
         else if m.status != nil { queue = "not queued" }
-        let agent = [m.agent, m.model].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " / ")
+        let agent = [resolvedAgent(agent: m.agent, chatAddress: m.chat_address), m.model].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " / ")
         return [
             .init(label: "Member", value: m.id),
             .init(label: "Role", value: roleLabel),
@@ -104,9 +104,19 @@ enum GuardNavigation {
         "\(m.roleLabel), \(m.id), \(m.agentLabel), \(BridgeStaff.dutyLabel(m.duty))"
     }
 
-    /// A short badge for the agent ("C" for claude, "X" for codex...).
-    static func agentLetter(_ agent: String) -> String {
-        guard let c = agent.trimmingCharacters(in: .whitespaces).first else { return "?" }
+    /// The member's agent: the recorded one, else the prefix of its chat address
+    /// ("claude@..." gives "claude"). nil when neither says.
+    static func resolvedAgent(agent: String?, chatAddress: String?) -> String? {
+        if let a = agent?.trimmingCharacters(in: .whitespaces), !a.isEmpty { return a }
+        guard let addr = chatAddress, let at = addr.firstIndex(of: "@") else { return nil }
+        let prefix = addr[..<at].trimmingCharacters(in: .whitespaces)
+        return prefix.isEmpty ? nil : prefix
+    }
+
+    /// A short badge for the agent ("C" for claude, "X" for codex...). nil when
+    /// the agent is unknown: no badge is drawn, never a "?".
+    static func agentLetter(_ agent: String) -> String? {
+        guard let c = agent.trimmingCharacters(in: .whitespaces).first else { return nil }
         return String(c).uppercased()
     }
 }
@@ -184,9 +194,11 @@ struct BridgeGuardChip: View {
                 .overlay(Image(systemName: member.symbol).font(.system(size: 13))
                     .foregroundStyle(appearance.primary.opacity(member.duty == .parked ? 0.45 : 1)))
                 .overlay(Circle().stroke(appearance.primary.opacity(0.7), lineWidth: 1).padding(-3).opacity(focused ? 1 : 0))
-            Text(GuardNavigation.agentLetter(member.agent ?? ""))
-                .font(.system(size: 8, weight: .bold)).foregroundStyle(appearance.primary)
-                .frame(width: 12, height: 12).background(Circle().fill(appearance.secondary.opacity(0.35)))
+            if let letter = GuardNavigation.agentLetter(member.agent ?? "") {
+                Text(letter)
+                    .font(.system(size: 8, weight: .bold)).foregroundStyle(appearance.primary)
+                    .frame(width: 12, height: 12).background(Circle().fill(appearance.secondary.opacity(0.35)))
+            }
         }
         .overlay(alignment: .topTrailing) {
             if member.isCoordinator {

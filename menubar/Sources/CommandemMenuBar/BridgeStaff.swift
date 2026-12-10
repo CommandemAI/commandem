@@ -122,7 +122,7 @@ enum BridgeStaff {
             let row = BridgeGuardMember(id: m.id, roleLabel: rosterLabel(role, isCoordinator: isCoord),
                                         state: BridgeDoc.memberStatusWord(m), tone: tone(m),
                                         duty: m.dutyVocab, lastResult: lastResult(m),
-                                        agent: m.agent, isCoordinator: isCoord,
+                                        agent: GuardNavigation.resolvedAgent(agent: m.agent, chatAddress: m.chat_address), isCoordinator: isCoord,
                                         symbol: GuardNavigation.roleSymbol(role: role, isCoordinator: isCoord),
                                         details: GuardNavigation.details(m, roleLabel: rosterLabel(role, isCoordinator: isCoord)))
             ranked.append((rosterRank(role, isCoordinator: isCoord), row))
