@@ -65,35 +65,18 @@ enum LiveChatRelaunchFile {
 
     /// Exclusive durable marker survives frame replacement and future launches.
     /// Never remove it on an automatic result, crash, or reattach.
-    static let maxContinuationsPerSessionPerHour = 3
     static func claimContinuation(_ tab: LiveChatRelaunchPlan.Observed, directory: URL, quotaEpisode: Date? = nil) -> Bool {
         guard tab.privacy == "standard", let session = tab.sessionID, !session.isEmpty,
               session != "@latest", session != "latest", let dir = openDirectory(directory) else { return false }
         defer { close(dir) }
         var identity = Data()
         let episode = quotaEpisode.map { [String($0.timeIntervalSinceReferenceDate.bitPattern)] } ?? []
-        // One quit episode is continued once, not one per session lifetime: the journaled quit time (else the last
-        // turn) names the episode, so a later cut-off of the same session is a new claim while a replay of the same
-        // observation is refused. A record with neither keeps the older session-only key.
-        let stamp = tab.quitAt ?? tab.lastTurnAt
-        let interruption = quotaEpisode == nil
-            ? (stamp.map { ["episode", String($0.timeIntervalSinceReferenceDate.bitPattern)] } ?? []) : []
-        for value in [tab.agent, quotaEpisode == nil ? tab.account : LiveChatSessionIdentity.canonicalAccount(tab.account), session] + episode + interruption {
+        for value in [tab.agent, quotaEpisode == nil ? tab.account : LiveChatSessionIdentity.canonicalAccount(tab.account), session] + episode {
             let bytes = Data(value.utf8)
             guard bytes.count <= 4096 else { return false }
             identity.append(Data(String(bytes.count).utf8)); identity.append(0); identity.append(bytes)
         }
-        // Rate cap: a crash loop produces a new episode each launch, so bound continuations per session per hour.
-        var sessionIdentity = Data(tab.agent.utf8); sessionIdentity.append(0); sessionIdentity.append(Data(session.utf8))
-        let sessionTag = SHA256.hash(data: sessionIdentity).prefix(8).map { String(format: "%02x", $0) }.joined()
-        let recent = ((try? FileManager.default.contentsOfDirectory(
-            at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
-            .filter { $0.lastPathComponent.hasPrefix("continued-s" + sessionTag + "-") }
-            .filter { (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
-                .map { Date().timeIntervalSince($0) < 3600 } ?? false }
-        guard recent.count < maxContinuationsPerSessionPerHour else { return false }
-        let name = "continued-s" + sessionTag + "-"
-            + SHA256.hash(data: identity).map { String(format: "%02x", $0) }.joined() + ".claim"
+        let name = "continued-" + SHA256.hash(data: identity).map { String(format: "%02x", $0) }.joined() + ".claim"
         let file = openat(dir, name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard file >= 0 else { return false }
         defer { close(file) }

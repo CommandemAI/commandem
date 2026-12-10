@@ -154,36 +154,6 @@ final class LiveChatRelaunchPersistenceTests: XCTestCase {
         XCTAssertTrue(LiveChatRelaunchFile.claimContinuation(account, directory: directory))
     }
 
-    func testEachQuitEpisodeIsContinuedOnceAndReplayIsRefused() throws {
-        let root = try root()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let directory = root.appendingPathComponent("claims")
-        func episode(_ quit: TimeInterval) -> LiveChatRelaunchPlan.Observed {
-            .init(project: "Harbor", namespace: "Harbor", agent: "codex", account: "default",
-                sessionID: "long-lived-session", live: true, midTurn: true, privacy: "standard",
-                quitAt: Date(timeIntervalSince1970: quit))
-        }
-        XCTAssertTrue(LiveChatRelaunchFile.claimContinuation(episode(1_800_000_000), directory: directory))
-        XCTAssertFalse(LiveChatRelaunchFile.claimContinuation(episode(1_800_000_000), directory: directory),
-            "the same quit episode replayed must stay refused")
-        XCTAssertTrue(LiveChatRelaunchFile.claimContinuation(episode(1_800_100_000), directory: directory),
-            "a later relaunch that interrupts the same session is a new episode")
-    }
-
-    func testCrashLoopIsCappedPerSessionPerHour() throws {
-        let root = try root()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let directory = root.appendingPathComponent("claims")
-        var granted = 0
-        for i in 0..<10 {
-            let tab = LiveChatRelaunchPlan.Observed(project: "Harbor", namespace: "Harbor", agent: "codex",
-                account: "default", sessionID: "loop-session", live: true, midTurn: true, privacy: "standard",
-                quitAt: Date(timeIntervalSince1970: 1_800_000_000 + Double(i)))
-            if LiveChatRelaunchFile.claimContinuation(tab, directory: directory) { granted += 1 }
-        }
-        XCTAssertEqual(granted, LiveChatRelaunchFile.maxContinuationsPerSessionPerHour)
-    }
-
     func testUnstartedFrameSurvivesFreshJournalAndEmptyLiveSnapshot() async throws {
         let root = try root()
         defer { try? FileManager.default.removeItem(at: root) }

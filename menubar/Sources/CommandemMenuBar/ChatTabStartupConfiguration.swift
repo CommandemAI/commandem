@@ -49,9 +49,7 @@ struct ChatTabStartupConfiguration {
             privacyMode: privacy, namespace: key, checkScopeID: checkScopeID, reloadNonce: reload)
     }
 
-    /// `accountOverride` names the account a journaled conversation lives on when it differs from the current
-    /// preference (relaunch recovery reattaches there); nil reads the preference as every start path does.
-    static func read(_ tab: OpenChatTabMount, accountOverride: String? = nil) -> ChatTabStartupConfiguration? {
+    static func read(_ tab: OpenChatTabMount) -> ChatTabStartupConfiguration? {
         guard let path = tab.commandemPath, !path.isEmpty,
               let state = ChatRegistry.shared.existingViewState(key: tab.preferenceKey),
               Data(state.project.utf8) == Data(tab.project.utf8),
@@ -61,7 +59,7 @@ struct ChatTabStartupConfiguration {
         let privacy = PrivacyModePrefs.effective(project: tab.project, paneKey: tab.preferenceKey)
         guard !privacy.usesEphemeralRetention else { return nil }
         let account = AgentAccountPrefs.supports(tab.agent)
-            ? (accountOverride ?? AgentAccountPrefs.account(agent: tab.agent, for: tab.project, preferenceKey: tab.preferenceKey))
+            ? AgentAccountPrefs.account(agent: tab.agent, for: tab.project, preferenceKey: tab.preferenceKey)
             : "default"
         // An unloaded catalog is unknown, not an invented missing profile.
         // Actual account/auth/quota refusal still prevents provider readiness.
