@@ -20,7 +20,13 @@
       "status": "fix in progress",
       "fix_ref": "Dedicated chat pipe readers landed in d63d4e599 and 579898e99. They are proven by tests only; a long-session check on a quiet machine has not been done.",
       "since": "2026-11-25",
-      "verification": "reproduced"
+      "verification": "reproduced",
+      "brief": {
+        "summary": "Chat output can stop in a tab after many chats have run.",
+        "happens": "Chat output stops in one or more tabs while the rest of the app works.",
+        "workaround": "Close unused tabs and relaunch. Use the Continue chip to resume the turn.",
+        "status": "Fix in progress. Tested only; no long-session check yet."
+      }
     },
     {
       "id": "KI-002",
@@ -78,7 +84,13 @@
       "fix_ref": "Loadouts fixed in e07181dee; the rest in progress",
       "since": "2026-11-25",
       "verification": "reproduced",
-      "mission": "m-92ecc379"
+      "mission": "m-92ecc379",
+      "brief": {
+        "summary": "Changing settings mid-reply can cut the reply off.",
+        "happens": "Changing agent, Access mode or privacy during a reply can cut it after about 30 seconds.",
+        "workaround": "Let the reply finish, or stop it, before changing those settings. Loadouts are not affected.",
+        "status": "Fix in progress. Loadouts are fixed."
+      }
     },
     {
       "id": "KI-005",
@@ -116,7 +128,13 @@
       "status": "fix in progress",
       "fix_ref": "Relaunch continue landed on main in 157c179d3 and 4f777f1f7 (resume on the exact session) and 5cdff294c (each quit continued once, every skip reason named). Proven by tests only; a real relaunch has not confirmed it.",
       "since": "2026-11-19",
-      "verification": "reported, not reproduced"
+      "verification": "reported, not reproduced",
+      "brief": {
+        "summary": "An interrupted turn may not continue by itself after a relaunch.",
+        "happens": "A turn running at quit can sit unfinished. Unopened restored tabs now start at launch, checked by tests only.",
+        "workaround": "Use the Continue chip on the tab. Open a restored tab that still sits unfinished.",
+        "status": "Fix in progress. Not yet checked in a real relaunch."
+      }
     },
     {
       "id": "KI-007",
@@ -139,7 +157,7 @@
     },
     {
       "id": "KI-008",
-      "title": "Gemini can skip your Ask and Deny rules in Ask and Accept edits",
+      "title": "Gemini can skip your Ask and Deny rules in Default and Auto Edit",
       "area": "agents/gemini",
       "kind": "limitation",
       "severity": "high",
@@ -154,7 +172,13 @@
       "status": "open",
       "fix_ref": "not possible on Gemini CLI 0.66.0 (the CLI skips the request)",
       "since": "2026-11-22",
-      "verification": "reproduced"
+      "verification": "reproduced",
+      "brief": {
+        "summary": "Gemini can skip your Ask and Deny rules in Default and Auto Edit modes.",
+        "happens": "Commands Gemini considers safe, saved Gemini allows and its helper agents can run without asking Commandem.",
+        "workaround": "Use Claude, Codex or Antigravity for rule-dependent work. Remove Gemini saved allows you do not want.",
+        "status": "Open. Not possible to fix on Gemini CLI 0.66.0."
+      }
     },
     {
       "id": "KI-009",
@@ -173,7 +197,13 @@
       "status": "open",
       "fix_ref": "not possible on Gemini CLI 0.66.0",
       "since": "2026-11-22",
-      "verification": "reproduced"
+      "verification": "reproduced",
+      "brief": {
+        "summary": "In YOLO, Gemini has no approval card and only shell rules are enforced.",
+        "happens": "Shell Deny rules and the floor are walled. Shell Ask rules are refused. Web, file and MCP rules are not applied.",
+        "workaround": "Write the rule as a shell command rule, or use another agent for non-shell rules.",
+        "status": "Open. Not possible on Gemini CLI 0.66.0."
+      }
     },
     {
       "id": "KI-010",
@@ -211,7 +241,13 @@
       "status": "open",
       "fix_ref": "platform limit",
       "since": "2026-10-13",
-      "verification": "reproduced"
+      "verification": "reproduced",
+      "brief": {
+        "summary": "Consumer Google sign-in can be rejected as ineligible.",
+        "happens": "Gemini replies with an ineligible-tier error. Retrying does nothing.",
+        "workaround": "Run `commandem model --agent antigravity --sign-in`, or set `GEMINI_API_KEY`.",
+        "status": "Open. Platform limit."
+      }
     },
     {
       "id": "KI-012",
@@ -225,12 +261,18 @@
       "platforms": [
         "macOS"
       ],
-      "symptom": "No Plan or Accept edits mode. In Ask, Grok asks before plain reads and searches. In Full auto, it still asks before each file edit. Its sign-in check only tests that a credential file exists, so an expired token can read as signed in.",
-      "workaround": "Use Ask, or plan with another agent. Approve each prompt, or use Full auto in a project you trust. Check sign-in by sending a message.",
+      "symptom": "No Plan or Accept edits mode. In Ask, Grok asks before plain reads and searches. In Custom auto, it still asks before each file edit. Its sign-in check only tests that a credential file exists, so an expired token can read as signed in.",
+      "workaround": "Use Ask, or plan with another agent. Approve each prompt, or use Custom auto in a project you trust. Check sign-in by sending a message.",
       "status": "open",
       "fix_ref": "none planned",
       "since": "2026-10-30",
-      "verification": "reproduced"
+      "verification": "reproduced",
+      "brief": {
+        "summary": "Grok has fewer modes than Claude and Codex.",
+        "happens": "No Plan or Accept edits mode. It asks before plain reads in Ask and before each edit in Custom auto.",
+        "workaround": "Use Ask, or plan with another agent. Check sign-in by sending a message.",
+        "status": "Open. No change planned."
+      }
     },
     {
       "id": "KI-013",
@@ -245,11 +287,17 @@
         "macOS"
       ],
       "symptom": "Plan is refused because Commandem cannot confirm these agents are read-only. Accept edits behaves like Ask. The agent's own settings decide whether a read or search asks. A tab resumes its session only if the agent supports loading one. OpenCode has no named accounts.",
-      "workaround": "Plan with Claude, Codex or Antigravity. Approve edits, or use Full auto in a project you trust. Start a new chat if a session will not resume; saved history still shows.",
+      "workaround": "Plan with Claude, Codex or Antigravity. Approve edits, or use Custom auto in a project you trust. Start a new chat if a session will not resume; saved history still shows.",
       "status": "open",
       "fix_ref": "preview",
       "since": "2026-11-22",
-      "verification": "reproduced"
+      "verification": "reproduced",
+      "brief": {
+        "summary": "Copilot, OpenCode and Cursor are previews with narrower modes.",
+        "happens": "Plan is refused, Accept edits behaves like Ask, and a tab resumes only if the agent can load a session.",
+        "workaround": "Plan with Claude, Codex or Antigravity. Start a new chat if a session will not resume.",
+        "status": "Open. Preview."
+      }
     },
     {
       "id": "KI-014",
@@ -263,12 +311,18 @@
       "platforms": [
         "macOS"
       ],
-      "symptom": "In Accept edits, Codex may still ask before an in-project edit when you have a command rule. In Full auto, Codex runs another agent's command-line tool, or `ssh`, without asking.",
-      "workaround": "Approve the edit, or use Full auto. Add a Deny or Ask rule for those commands; Codex honors your rules in Full auto.",
+      "symptom": "In Accept edits, Codex may still ask before an in-project edit when you have a command rule. In Custom auto, Codex runs another agent's command-line tool, or `ssh`, without asking.",
+      "workaround": "Approve the edit, or use Custom auto. Add a Deny or Ask rule for those commands; Codex honors your rules in Custom auto.",
       "status": "open",
       "fix_ref": "by design",
       "since": "2026-11-22",
-      "verification": "reproduced"
+      "verification": "reproduced",
+      "brief": {
+        "summary": "Codex can ask or skip in two modes.",
+        "happens": "Accept edits may still ask for an in-project edit. Custom auto runs another agent's tool, or `ssh`, without asking.",
+        "workaround": "Approve the edit, or use Custom auto. Add a Deny or Ask rule for those commands.",
+        "status": "Open. By design."
+      }
     },
     {
       "id": "KI-015",
@@ -282,12 +336,18 @@
       "platforms": [
         "macOS"
       ],
-      "symptom": "Local Plan is chat only (the model has no tools). Local in Full auto runs another agent's command-line tool without asking. Local has no accounts. Muse uses its default login only and can settle an approval before Commandem sees it.",
+      "symptom": "Local Plan is chat only (the model has no tools). Local in Custom auto runs another agent's command-line tool without asking. Local has no accounts. Muse uses its default login only and can settle an approval before Commandem sees it.",
       "workaround": "Use Ask to let a local model read and search. Add a Deny or Ask rule for other agents' tools. Point Local at your own model server. Check the rules saved inside Muse.",
       "status": "open",
       "fix_ref": "experimental",
       "since": "2026-11-22",
-      "verification": "reproduced"
+      "verification": "reproduced",
+      "brief": {
+        "summary": "Local models and Meta Muse are experimental.",
+        "happens": "Local Plan is chat only. Local in Custom auto runs other agents' tools unasked. Muse can settle an approval first.",
+        "workaround": "Use Ask for local reads. Add Deny or Ask rules for other agents' tools. Check Muse's own rules.",
+        "status": "Open. Experimental."
+      }
     },
     {
       "id": "KI-016",
@@ -306,7 +366,13 @@
       "status": "open",
       "fix_ref": "unverified",
       "since": "2026-11-15",
-      "verification": "reported, not reproduced"
+      "verification": "reported, not reproduced",
+      "brief": {
+        "summary": "Two real Antigravity accounts side by side are untested.",
+        "happens": "Named accounts keep chats and logs apart. Only a fresh account beside the default was checked.",
+        "workaround": "Try your own second account before relying on credential separation.",
+        "status": "Open. Unverified."
+      }
     },
     {
       "id": "KI-017",
@@ -383,7 +449,13 @@
       "status": "open",
       "fix_ref": "not planned for this beta",
       "since": "2026-11-25",
-      "verification": "reproduced"
+      "verification": "reproduced",
+      "brief": {
+        "summary": "The app needs Apple silicon; the CLI's Intel half is untested.",
+        "happens": "There is no Intel app build. The universal CLI's Intel half ran only under Rosetta.",
+        "workaround": "Use an Apple silicon Mac for the app. Treat the Intel CLI as untested.",
+        "status": "Open. Not planned for this beta."
+      }
     },
     {
       "id": "KI-021",
@@ -440,7 +512,13 @@
       "status": "open",
       "fix_ref": "planned before the service goes live",
       "since": "2026-11-25",
-      "verification": "reproduced"
+      "verification": "reproduced",
+      "brief": {
+        "summary": "The future hosted account service has accepted low-severity gaps.",
+        "happens": "Examples: no session list, a briefly overshot sign-up cap, no consent screen. None is reachable today.",
+        "workaround": "None needed. The service is not live.",
+        "status": "Open. Tracked for before the service goes live."
+      }
     },
     {
       "id": "KI-024",
@@ -459,7 +537,14 @@
       "status": "open",
       "fix_ref": "external review not scheduled; high findings fixed in 57fc40dff and f47b52223; lower findings fixed after them (the latest ones on main at 8bbd91815); flood eviction and the items under Still open remain; inclusion in the 1.0.0-beta.1 build unverified",
       "since": "2026-11-25",
-      "verification": "reproduced"
+      "verification": "reproduced",
+      "brief": {
+        "summary": "Team mode was reviewed by agents, not an external audit.",
+        "happens": "Team mode is off by default and ships as a network-facing preview. Agents reviewed it; nobody outside the project did.",
+        "workaround": "Keep team mode off unless you accept that. Prefer a private network, and use TLS or one named proxy.",
+        "status": "Open. External review not scheduled."
+      },
+      "details": "Review history, fixes and the items still open are in docs/known-limitations.md in the repository."
     },
     {
       "id": "KI-025",
@@ -478,11 +563,17 @@
       "status": "open",
       "fix_ref": "accepted for the preview",
       "since": "2026-11-25",
-      "verification": "reproduced"
+      "verification": "reproduced",
+      "brief": {
+        "summary": "Team server backups, audit log and records grow without limits.",
+        "happens": "Backups include any secret file in the data directory. The audit log never rotates. Records are never deleted.",
+        "workaround": "Keep secrets outside the data directory. Restore only your own backups. Rotate the audit log yourself.",
+        "status": "Open. Accepted for the preview."
+      }
     },
     {
       "id": "KI-026",
-      "title": "Server is local-only by default; the Docker image has run once on a Mac, not on a Linux host or cloud",
+      "title": "Server is local-only by default; Linux and AWS runs are recorded",
       "area": "server",
       "kind": "limitation",
       "severity": "medium",
@@ -492,12 +583,18 @@
       "platforms": [
         "server"
       ],
-      "symptom": "In local mode the server listens on this Mac only and refuses any other address. It lists pending reviews and cannot dispatch. One organization per deployment. Verified 2026-12-04 by building and running the Docker image once on a Mac (arm64, OrbStack) per docs/server-deploy.md: the image builds (about 21 MB, user 65532, read-only root, capabilities dropped); the container starts; /healthz answers 200; /v1/me answers 401 without a session once the Docker gateway is a trusted proxy (403 before); /auth/login redirects to the identity provider; a signed /v1/events post answers 202 with a receipt, a bad signature 401, and the same receipt returns after a restart on the same volume. A first run with the guide's old env template failed (it overrode the image's data path and listen address); the guide now has a container template. Not verified: a Linux Docker host, any cloud platform in the guide, TLS or a real proxy in front (proxy headers were sent by hand), a completed sign-in through the container (no real identity provider), role grants and reviews through the container, backup and restore in the container, a long run.",
+      "symptom": "In local mode the server listens on this Mac only and refuses any other address. It lists pending reviews and cannot dispatch. One organization per deployment. Verified 2026-12-04 on a Mac, then on Linux (arm64, amd64) and AWS on 2026-12-10; the checks, results and remaining gaps are in docs/evidence/server-linux-2026-12-10.md. Not verified: TLS or a real proxy in front, a completed sign-in with a real identity provider, and a long run.",
       "workaround": "Reach it from another device through your own private network, never the public internet. Test your own deployment, including sign-in, a restart and a restore, before relying on it.",
       "status": "open",
       "fix_ref": "preview",
       "since": "2026-11-25",
-      "verification": "reproduced"
+      "verification": "reproduced",
+      "brief": {
+        "summary": "The server preview is local-only by default; Linux and AWS runs are recorded.",
+        "happens": "It listens on this Mac only and cannot dispatch. The Docker image passed every check on Linux and AWS.",
+        "workaround": "Reach it over your own private network, never the public internet. Test sign-in, restart and restore first.",
+        "status": "Open. Preview. Evidence in docs/evidence/server-linux-2026-12-10.md."
+      }
     },
     {
       "id": "KI-027",
@@ -537,7 +634,13 @@
       "status": "open",
       "fix_ref": "verification planned",
       "since": "2026-11-25",
-      "verification": "reported, not reproduced"
+      "verification": "reported, not reproduced",
+      "brief": {
+        "summary": "Phone pairing over HTTPS has not been tried on a real phone.",
+        "happens": "The Mac serves HTTPS with a self-signed certificate. No real phone handshake has run.",
+        "workaround": "Pair on your own network and report what you see.",
+        "status": "Open. Verification planned."
+      }
     },
     {
       "id": "KI-029",
@@ -573,8 +676,8 @@
         "iOS",
         "Android"
       ],
-      "symptom": "The clients are not part of this download. They were tested on simulators and unit tests only.",
-      "workaround": "Use the web client.",
+      "symptom": "The clients are not part of the tester build. They were tested on simulators and unit tests only.",
+      "workaround": "No phone client in the tester build.",
       "status": "open",
       "fix_ref": "planned",
       "since": "2026-11-25",
@@ -593,11 +696,17 @@
         "Windows"
       ],
       "symptom": "The Windows client is a remote client for a Mac, not Commandem for Windows. Its pinning and approval changes have never been compiled or run on Windows. Earlier versions ran on an ARM64 virtual machine with synthetic data only.",
-      "workaround": "Treat it as a source preview. It is not part of this download.",
+      "workaround": "Treat it as a source preview. It is not part of the tester build.",
       "status": "open",
       "fix_ref": "planned",
       "since": "2026-11-25",
-      "verification": "reproduced"
+      "verification": "reproduced",
+      "brief": {
+        "summary": "The Windows client has not been run on Windows for this release.",
+        "happens": "It is a remote client for a Mac. Its latest changes were never compiled or run on Windows.",
+        "workaround": "Treat it as a source preview. It is not part of the tester build.",
+        "status": "Open. Planned."
+      }
     },
     {
       "id": "KI-032",
@@ -616,7 +725,13 @@
       "status": "open",
       "fix_ref": "OSC 52 not addressed; other controls best effort",
       "since": "2026-11-25",
-      "verification": "reproduced"
+      "verification": "reproduced",
+      "brief": {
+        "summary": "Several terminal safety controls are best effort.",
+        "happens": "Saved commands are paste-only, and notification and Mission text redaction is best effort. A program can write your clipboard.",
+        "workaround": "Read a command before you run it. Avoid untrusted programs in terminals. Turn on Strict Privacy.",
+        "status": "Open. Clipboard writes are not addressed."
+      }
     },
     {
       "id": "KI-033",
@@ -673,7 +788,13 @@
       "status": "open",
       "fix_ref": "Cause confirmed in code: Muse approves calls its own rules match without asking Commandem. Partly addressed in b1992831a: Commandem now shows a notice when a Muse chat starts and reports writes that skipped approval, but it does not prevent them (checked against a test server, not a live Muse account).",
       "since": "2026-12-01",
-      "verification": "reported, not reproduced"
+      "verification": "reported, not reproduced",
+      "brief": {
+        "summary": "Muse can write inside the workspace without an approval card.",
+        "happens": "With approvals set to ask, Muse wrote a file and Commandem showed no card.",
+        "workaround": "Use Muse only in a workspace you can restore, and review its changes afterward.",
+        "status": "Open. Partly addressed with a notice."
+      }
     },
     {
       "id": "KI-036",
@@ -692,7 +813,13 @@
       "status": "fix in progress",
       "fix_ref": "Landed on main in 0b840f0d74: limit and sign-in errors are classified. The chat shows a generic limit or sign-in line, and the provider's own message is replaced, not kept. Not yet confirmed on a live Grok account; inclusion in the 1.0.0-beta.1 build was not re-checked.",
       "since": "2026-12-01",
-      "verification": "reported, not reproduced"
+      "verification": "reported, not reproduced",
+      "brief": {
+        "summary": "Grok usage-limit and sign-in errors read as generic lines.",
+        "happens": "The chat shows a generic limit or sign-in line instead of the provider's own wording.",
+        "workaround": "If it mentions a limit, wait for the reset. If sign-in, run `grok` in a terminal and resend.",
+        "status": "Fix in progress. Not yet confirmed on a live account."
+      }
     },
     {
       "id": "KI-037",
@@ -711,7 +838,13 @@
       "status": "fixed in 1.0.0-beta.1",
       "fix_ref": "25d0584f6 on main (the notice records where the resume time came from and shows a provider-stated time first; same patch as 8c4a5a1f9).",
       "since": "2026-11-30",
-      "verification": "reported, not reproduced"
+      "verification": "reported, not reproduced",
+      "brief": {
+        "summary": "A usage-limit notice could show the 30-minute recheck as a reset time.",
+        "happens": "With no readable reset time, the notice presented the recheck time as the provider's reset.",
+        "workaround": "On an older build, treat the time as a recheck. Check the real reset in Usage.",
+        "status": "Fixed in 1.0.0-beta.1."
+      }
     },
     {
       "id": "KI-038",
@@ -730,11 +863,17 @@
       "status": "open",
       "fix_ref": "planned; stage A probes finished 2026-12-01 on one Windows 11 ARM64 VM. AppContainer agent runs failed on Git Bash. A sandbox-user plus firewall mode needs admin once at install.",
       "since": "2026-12-01",
-      "verification": "reproduced"
+      "verification": "reproduced",
+      "brief": {
+        "summary": "Windows standalone has no kernel sandbox by default.",
+        "happens": "Agents run under the deny list only, which a wrapped command can slip. This is disclosed at spawn.",
+        "workaround": "Review what an agent will run, or run unattended agents on a Mac or Linux machine.",
+        "status": "Open. Planned."
+      }
     },
     {
       "id": "KI-039",
-      "title": "Linux test suite has drifted: 5 packages fail and 11 lose tests",
+      "title": "Linux test suite has drifted: 7 packages fail",
       "area": "cli",
       "kind": "known issue",
       "severity": "low",
@@ -744,12 +883,18 @@
       "platforms": [
         "Linux"
       ],
-      "symptom": "On Linux, 5 Go packages fail and 11 lose test files. The earlier Linux-portable pass of 192 packages no longer holds across the current 324 packages.",
+      "symptom": "On Linux, a clean rerun of the full suite had 14 failing packages; removing a host artifact left 7 (evidence in 7c4481810). Of 324 packages, the earlier pass of 192 no longer holds.",
       "workaround": "Run the full test suite on a Mac. Treat a Linux run as a partial check only.",
       "status": "open",
       "fix_ref": "investigating; some failures come from macOS-only capture and native-home code. A split between Mac and Linux tests is designed, not built.",
       "since": "2026-12-02",
-      "verification": "reproduced"
+      "verification": "reproduced",
+      "brief": {
+        "summary": "The Linux test suite has drifted from the code.",
+        "happens": "A clean rerun on Linux: 14 packages failed, then 7 after removing a host artifact.",
+        "workaround": "Run the full suite on a Mac. Treat a Linux run as partial.",
+        "status": "Open. Evidence in docs/evidence/server-linux-2026-12-10-b.md."
+      }
     },
     {
       "id": "KI-040",
@@ -769,7 +914,13 @@
       "status": "open",
       "fix_ref": "planned: HTTPS for the node",
       "since": "2026-12-04",
-      "verification": "reproduced"
+      "verification": "reproduced",
+      "brief": {
+        "summary": "The Outpost node serves plain HTTP.",
+        "happens": "Its bearer token and traffic are not encrypted. It now listens on this machine only by default.",
+        "workaround": "Reach it over Tailscale or a trusted network with `--listen`. Never expose its port publicly.",
+        "status": "Open. HTTPS planned."
+      }
     },
     {
       "id": "KI-041",
@@ -807,7 +958,13 @@
       "status": "open",
       "fix_ref": "planned; the instrument landed in 4d478b5b5 and its false reports are not yet explained",
       "since": "2026-12-10",
-      "verification": "reported, not reproduced"
+      "verification": "reported, not reproduced",
+      "brief": {
+        "summary": "The quit inventory can report idle tabs as missing after a relaunch.",
+        "happens": "A note can list a tab as missing although it came back. The tab is not lost.",
+        "workaround": "Look at the tab bar before acting on the note.",
+        "status": "Open. Planned."
+      }
     }
   ]
 }

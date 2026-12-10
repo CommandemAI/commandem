@@ -65,6 +65,15 @@ def problems(data, page_text, md_text):
         findings, _ = rp.inspect([("known-issues/" + i, blob.encode(), None)], PRIVATE_WORDS)
         if findings:
             out.append(f"{i}: private-term scan hit {findings}")
+        brief = e.get("brief") or {}
+        if brief:
+            for f in ("summary", "happens", "workaround", "status"):
+                if not brief.get(f):
+                    out.append(f"{i}: brief is missing {f}")
+        short = [brief.get(f) or e.get(g, "") for f, g in (("happens", "symptom"), ("workaround", "workaround"))]
+        for text in list(brief.values()) + short:
+            if len(str(text).split()) > 25:
+                out.append(f"{i}: a visible line is over 25 words (add a brief): {str(text)[:40]}")
         if f'id="{i.lower()}"' not in page_text:
             out.append(f"{i}: missing from the site page")
         if f"**{i}:" not in md_text:
@@ -102,6 +111,8 @@ class KnownIssuesTest(unittest.TestCase):
             "private term": lambda es: es[0].update(title="Works with Cardem"),
             "secret": lambda es: es[0].update(symptom="key sk-ant-" + "a" * 20),
             "not in page": lambda es: es.append(dict(es[0], id="KI-999")),
+            "wall of text": lambda es: es[0].pop("brief", None) or es[0].update(symptom="word " * 40),
+            "long brief line": lambda es: es[0]["brief"].update(happens="word " * 40),
             "em-dash": lambda es: es[0].update(symptom="a — b"),
         }
         for name, fn in cases.items():

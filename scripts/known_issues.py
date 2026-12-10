@@ -97,6 +97,27 @@ def e(s):
     return html.escape(s, quote=True)
 
 
+def render_entry(x, tag=""):
+    """One scannable entry: summary, three short bullets, the long text collapsed."""
+    b = x.get("brief") or {}
+    happens = b.get("happens") or x["symptom"]
+    workaround = b.get("workaround") or x["workaround"]
+    status = b.get("status") or x["status"].capitalize() + "."
+    summary = f'<p class="ki-sum">{e(b["summary"])}</p>' if b.get("summary") else ""
+    fix = f"; fix: {e(x['fix_ref'])}" if x.get("fix_ref") else ""
+    full = x.get("details")
+    if full is None and b:
+        full = f'{x["symptom"]} {x["workaround"]}'
+    more = f'<p>{e(full)}</p>' if full else ""
+    return (f'<section class="ki" id="{x["id"].lower()}"><h4>{x["id"]}: {e(x["title"])}{tag}</h4>{summary}'
+            f'<ul class="ki-list"><li><strong>What happens.</strong> {e(happens)}</li>'
+            f'<li><strong>Workaround.</strong> {e(workaround)}</li>'
+            f'<li><strong>Status.</strong> {e(status)}</li></ul>'
+            f'<details class="ki-more"><summary>Details</summary>'
+            f'<p class="ki-meta">{e(x["severity"])} severity; {e(", ".join(x["platforms"]))}; '
+            f'status: {e(x["status"])}{fix}; since {e(x["since"])}</p>{more}</details></section>')
+
+
 def render_main(data):
     n_issue = sum(1 for x in data["entries"] if x["kind"] == "known issue")
     n_lim = len(data["entries"]) - n_issue
@@ -115,19 +136,14 @@ def render_main(data):
             for x in items:
                 v = "" if x.get("verification") == "reproduced" else f' <span class="tag">{e(x["verification"])}</span>'
                 fix = f"; fix: {e(x['fix_ref'])}" if x.get("fix_ref") else ""
-                parts.append(
-                    f'<section class="ki" id="{x["id"].lower()}"><h4>{x["id"]}: {e(x["title"])}{v}</h4>'
-                    f'<p class="ki-meta">{e(x["severity"])} severity; {e(", ".join(x["platforms"]))}; '
-                    f'status: {e(x["status"])}{fix}; since {e(x["since"])}</p>'
-                    f'<p><strong>What you see.</strong> {e(x["symptom"])}</p>'
-                    f'<p><strong>What to do.</strong> {e(x["workaround"])}</p></section>')
+                parts.append(render_entry(x, v))
     parts.append('<p>When one of these is fixed it is marked fixed here and named in the release notes. '
                  'See also <a href="./troubleshooting.html">troubleshooting</a> and <a href="./support.html">support</a>.</p>')
     return "".join(parts), toc
 
 
 STYLE = ('<style>.ki{border:1px solid var(--line,#8884);border-radius:8px;padding:.6rem 1rem;margin:.8rem 0}'
-         '.ki h4{margin:.2rem 0}.ki-meta{opacity:.75;font-size:.9em;margin:.2rem 0}'
+         '.ki h4{margin:.2rem 0}.ki-sum{margin:.3rem 0;font-weight:600}.ki-list{margin:.4rem 0;padding-left:1.2rem}.ki-list li{margin:.15rem 0}.ki-more{margin:.4rem 0}.ki-more summary{cursor:pointer}.ki-meta{opacity:.75;font-size:.9em;margin:.2rem 0}'
          '.tag{font-size:.75em;border:1px solid currentColor;border-radius:4px;padding:0 .35em;margin-left:.4em;white-space:nowrap}</style>')
 
 
