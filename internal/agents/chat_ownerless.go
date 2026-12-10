@@ -41,7 +41,7 @@ func DecideOwnerlessClaudeHook(payload []byte, posture, dir, project string, pri
 		Cwd       string          `json:"cwd"`
 	}
 	if json.Unmarshal(payload, &p) != nil {
-		return "deny", ownerGoneApprovalReason
+		return "deny", approvalUnavailableAction
 	}
 	decision, reason := ownerlessClaudeDecision(p.ToolName, bashCommand(p.ToolName, p.ToolInput), posture, dir, p.Cwd)
 	evidence := newApprovalEvidence(randomNonce(), project, "", "claude", "", p.ToolName, private)
@@ -53,22 +53,22 @@ func ownerlessClaudeDecision(tool, command, posture, dir, cwd string) (string, s
 	switch posture {
 	case "default", "acceptEdits", "bypass", "full":
 	default:
-		return "deny", ownerGoneApprovalReason
+		return "deny", approvalUnavailableAction
 	}
 	if !filepath.IsAbs(dir) {
-		return "deny", ownerGoneApprovalReason
+		return "deny", approvalUnavailableAction
 	}
 	actual, err := filepath.EvalSymlinks(dir)
 	if err != nil {
-		return "deny", ownerGoneApprovalReason
+		return "deny", approvalUnavailableAction
 	}
 	if info, err := os.Stat(actual); err != nil || !info.IsDir() {
-		return "deny", ownerGoneApprovalReason
+		return "deny", approvalUnavailableAction
 	}
 	if cwd != "" {
 		observed, err := filepath.EvalSymlinks(cwd)
 		if err != nil || observed != actual {
-			return "deny", ownerGoneApprovalReason
+			return "deny", approvalUnavailableAction
 		}
 	}
 	eff := policy.EffectiveFor(actual)
@@ -77,21 +77,21 @@ func ownerlessClaudeDecision(tool, command, posture, dir, cwd string) (string, s
 		query = tool
 	}
 	if explicitCommandDenied(eff, query) {
-		return "deny", "Explicit project/global deny rule. " + ownerGoneApprovalReason
+		return "deny", "Explicit project/global deny rule. " + approvalUnavailableAction
 	}
 	if _, floor := MatchFloorTool(tool, command); floor || sharedCommandRestriction(command) == "floor" {
-		return "deny", "A hard-floor command requires a live owner. " + ownerGoneApprovalReason
+		return "deny", "A hard-floor command requires a live owner. " + approvalUnavailableAction
 	}
 	if _, elevated := MatchElevatedTool(tool, command); elevated || sharedCommandRestriction(command) == "elevated" {
-		return "deny", "An elevated command requires a live owner. " + ownerGoneApprovalReason
+		return "deny", "An elevated command requires a live owner. " + approvalUnavailableAction
 	}
 	if _, ask := policyAskMatch(eff, tool, command); ask {
-		return "deny", ownerGoneApprovalReason
+		return "deny", approvalUnavailableAction
 	}
 	if eff.ApprovalSourceError() != nil || eff.NarrowExceptionReason(query) != "" {
-		return "deny", "The approval policy could not be verified. " + ownerGoneApprovalReason
+		return "deny", "The approval policy could not be verified. " + approvalUnavailableAction
 	}
 	// A disconnected hook has no access to the session's trusted policy pin.
 	// Current policy can supply a refusal reason only.
-	return "deny", ownerGoneApprovalReason
+	return "deny", approvalUnavailableAction
 }

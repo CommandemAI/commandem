@@ -364,7 +364,8 @@ func WithStdioOwnerGone(ctx context.Context, gone <-chan struct{}) context.Conte
 	return context.WithValue(ctx, stdioOwnerGoneKey{}, gone)
 }
 
-const ownerGoneApprovalReason = "Commandem is not running, so this needs your approval later. Stop and report; do not retry."
+const approvalUnavailableAction = "This needs your approval later. Stop and report. Do not retry."
+const ownerGoneApprovalReason = "The chat approval reader disconnected. " + approvalUnavailableAction
 
 func stdioOwnerGone(ctx context.Context) <-chan struct{} {
 	gone, _ := ctx.Value(stdioOwnerGoneKey{}).(<-chan struct{})

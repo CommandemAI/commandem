@@ -384,13 +384,13 @@ func TestChatHookOwnerlessPolicyPrecedence(t *testing.T) {
 	t.Setenv("COMMANDEM_SUPPORT_DIR", home)
 	for _, tc := range []struct{ name, manifest, tool, command, want string }{
 		{"explicit deny", "[policy]\ndeny=['Bash(git status:*)']\n", "Bash", "git status", "Explicit project/global deny"},
-		{"explicit ask", "[policy]\nask=['Bash(git status:*)']\n", "Bash", "git status", "Commandem is not running"},
+		{"explicit ask", "[policy]\nask=['Bash(git status:*)']\n", "Bash", "git status", "This needs your approval later"},
 		{"invalid policy", "[policy\n", "Bash", "git status", "could not be verified"},
 		{"floor", "", "Bash", "claude -p hi", "hard-floor"},
 		{"elevated", "", "Bash", "git push", "elevated"},
-		{"edit", "", "Edit", "", "Commandem is not running"},
-		{"redirect", "", "Bash", "git status > output", "Commandem is not running"},
-		{"external option", "", "Bash", "git diff --output=fixture", "Commandem is not running"},
+		{"edit", "", "Edit", "", "This needs your approval later"},
+		{"redirect", "", "Bash", "git status > output", "This needs your approval later"},
+		{"external option", "", "Bash", "git diff --output=fixture", "This needs your approval later"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -399,8 +399,9 @@ func TestChatHookOwnerlessPolicyPrecedence(t *testing.T) {
 			}
 			args := []string{"--sock", ownerlessMissingSocket(t), "--posture", "full", "--dir", dir}
 			decision, reason := runOwnerlessHookFixture(t, args, tc.tool, tc.command)
-			if decision != "deny" || !strings.Contains(reason, tc.want) {
-				t.Fatalf("decision %q, reason %q, want deny with %q", decision, reason, tc.want)
+			if decision != "deny" || !strings.Contains(reason, tc.want) ||
+				!strings.HasPrefix(reason, "Approval socket path missing.") {
+				t.Fatalf("decision %q, reason %q, want missing-socket deny with %q", decision, reason, tc.want)
 			}
 		})
 	}
@@ -424,4 +425,69 @@ func ownerlessMissingSocket(t *testing.T) string {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(root) })
 	return filepath.Join(root, "missing.sock")
+}
+
+func TestChatHookWaitsForSlowConnectedProxy(t *testing.T) {
+	sock := ownerlessMissingSocket(t)
+	listener, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+
+	type reply struct{ decision, reason string }
+	done := make(chan reply, 1)
+	go func() {
+		decision, reason := askProxyWithFallback(sock, []byte("{}"), func() (string, string) {
+			return "deny", "unexpected disconnected fallback"
+		})
+		done <- reply{decision, reason}
+	}()
+
+	_ = listener.(*net.UnixListener).SetDeadline(time.Now().Add(5 * time.Second))
+	conn, err := listener.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := bufio.NewReader(conn).ReadString('\n'); err != nil {
+		t.Fatal(err)
+	}
+	// Withhold the proxy response until the request is consumed. The hook
+	// must remain pending while the connected peer has not answered.
+	select {
+	case got := <-done:
+		t.Fatalf("hook resolved before the live proxy answered: %+v", got)
+	case <-time.After(150 * time.Millisecond):
+	}
+	if _, err := io.WriteString(conn, "{\"decision\":\"deny\",\"reason\":\"owner declined\"}\n"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-done:
+		if got != (reply{decision: "deny", reason: "owner declined"}) {
+			t.Fatalf("hook did not preserve the live proxy decision: %+v", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("hook did not deliver the proxy decision")
+	}
+}
+
+func TestChatHookOwnerlessIdentifiesRefusedSocket(t *testing.T) {
+	sock := ownerlessMissingSocket(t)
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: sock, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener.SetUnlinkOnClose(false)
+	if err := listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	decision, reason := askProxyWithFallback(sock, []byte("{}"), func() (string, string) {
+		return "deny", "This needs your approval later."
+	})
+	if decision != "deny" || reason != "Approval socket connection refused. This needs your approval later." {
+		t.Fatalf("unexpected refused-socket result: %s, %q", decision, reason)
+	}
 }
