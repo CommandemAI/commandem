@@ -335,3 +335,10 @@ func TestOwnerStepRejectsAnchorLatest(t *testing.T) {
 		t.Fatalf("sender uuid not recorded: %+v", s)
 	}
 }
+
+func TestOwnerStepsWeekCount(t *testing.T) {
+	steps := []rules.OwnerStep{{Urgency: rules.UrgencyWeek}, {Urgency: rules.UrgencyLater}, {Urgency: rules.UrgencyWeek}}
+	if got := ownerStepsWeekCount(steps); got != 2 {
+		t.Fatalf("week count = %d, want 2", got)
+	}
+}

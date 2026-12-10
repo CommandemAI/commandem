@@ -63,3 +63,54 @@ func TestAskedQuestion(t *testing.T) {
 		}
 	}
 }
+
+func TestOwnerStepUrgency(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name string
+		step OwnerStep
+		want string
+	}{
+		{"due in 3 days", OwnerStep{Due: "2026-12-13", MissionState: "later", StepKind: StepKindTask}, UrgencyWeek},
+		{"due in 30 days", OwnerStep{Due: "2027-01-09", MissionState: "now", StepKind: StepKindDecision}, UrgencyLater},
+		{"overdue, mission open", OwnerStep{Due: "2026-12-01", MissionState: "now", StepKind: StepKindTask}, UrgencyWeek},
+		{"overdue, mission done", OwnerStep{Due: "2026-12-01", MissionState: "done", StepKind: StepKindDecision}, UrgencyStale},
+		{"decision no due, now mission", OwnerStep{MissionState: "now", StepKind: StepKindDecision}, UrgencyWeek},
+		{"decision no due, next mission", OwnerStep{MissionState: "next", StepKind: StepKindDecision}, UrgencyWeek},
+		{"decision no due, later mission", OwnerStep{MissionState: "later", StepKind: StepKindDecision}, UrgencyLater},
+		{"task no due, now mission", OwnerStep{MissionState: "now", StepKind: StepKindTask}, UrgencyLater},
+		{"bad due date", OwnerStep{Due: "soon", MissionState: "now", StepKind: StepKindTask}, UrgencyLater},
+	}
+	for _, c := range cases {
+		if got := OwnerStepUrgency(c.step, now); got != c.want {
+			t.Errorf("%s: urgency = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestOwnerStepsCarryDueAndMissionState(t *testing.T) {
+	got := OwnerSteps("p", []registry.Mission{{Id: "m-1", Title: "Ship", Status: "next", Tasks: []registry.MissionTask{
+		{Id: "t-1", Title: "decide", State: registry.TaskStateAsk, Due: "2026-12-12"},
+	}}})
+	if len(got) != 1 || got[0].Due != "2026-12-12" || got[0].MissionState != "next" {
+		t.Fatalf("OwnerSteps = %+v", got)
+	}
+}
+
+func TestVisibleOwnerStepsSetsUrgencyAndDropsStale(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	in := []OwnerStep{
+		{Project: "p", TaskID: "a", Due: "2026-12-11", MissionState: "now", StepKind: StepKindTask},
+		{Project: "p", TaskID: "b", Due: "2026-11-01", MissionState: "done", StepKind: StepKindTask},
+		{Project: "p", TaskID: "c", MissionState: "later", StepKind: StepKindTask},
+	}
+	out := VisibleOwnerSteps(in, nil, now)
+	if len(out) != 2 || out[0].Urgency == "" || out[1].Urgency != UrgencyLater {
+		t.Fatalf("VisibleOwnerSteps = %+v", out)
+	}
+	for _, s := range out {
+		if s.TaskID == "b" {
+			t.Fatalf("stale step kept: %+v", s)
+		}
+	}
+}
