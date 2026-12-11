@@ -59,9 +59,14 @@ func runLandControl(cmd *cobra.Command, action landing.ControlAction, value stri
 			return err
 		}
 	}
-	if err := landing.UpdateControl(path, action, value); err != nil {
+	control, err := landing.ApplyControl(path, action, value)
+	if err != nil {
 		return err
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "Landing queue: %s\n", action)
+	if control.Recovered != "" {
+		// Any verb may be the first to see a recovered ledger; say so.
+		fmt.Fprintf(cmd.ErrOrStderr(), "commandem: the landing control ledger was corrupt and is kept as %s; the queue stays held until `land resume` is run twice (the first shows this notice)\n", control.Recovered)
+	}
 	return nil
 }

@@ -158,3 +158,40 @@ func Requests(queue, id string) ([]Request, error) {
 	})
 	return requests, nil
 }
+
+// ListRequests reads every queued request for a status listing. An entry from
+// a newer Commandem is skipped (its ID is returned in skipped) instead of
+// failing the whole listing; any other bad entry still returns an error.
+func ListRequests(queue string) ([]Request, []string, error) {
+	entries, err := os.ReadDir(queue)
+	if errors.Is(err, fs.ErrNotExist) {
+		return []Request{}, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	requests := []Request{}
+	var skipped []string
+	for _, entry := range entries {
+		id := strings.TrimSuffix(entry.Name(), ".json")
+		if !strings.HasSuffix(entry.Name(), ".json") || !requestID.MatchString(id) {
+			continue
+		}
+		one, err := Requests(queue, id)
+		if errors.Is(err, errNewerSchema) {
+			skipped = append(skipped, id)
+			continue
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		requests = append(requests, one...)
+	}
+	slices.SortFunc(requests, func(a, b Request) int {
+		if order := a.Created.Compare(b.Created); order != 0 {
+			return order
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	return requests, skipped, nil
+}
