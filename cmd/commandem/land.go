@@ -27,6 +27,7 @@ func landCommand() *cobra.Command {
 	}
 	cmd.Flags().StringP("message", "m", "", "Required merge message, including applicable Mission trailers.")
 	cmd.AddCommand(landRequestCommand(), landStatusCommand())
+	cmd.AddCommand(landControlCommands()...)
 	return cmd
 }
 

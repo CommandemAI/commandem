@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -74,6 +75,10 @@ type landingQueueStatus struct {
 	SHA     string `json:"sha"`
 	State   string `json:"state"`
 	OnMain  bool   `json:"on_main"`
+	Hold    string `json:"hold,omitempty"`
+	Exit    *int   `json:"exit,omitempty"`
+	Log     string `json:"log,omitempty"`
+	Reason  string `json:"reason,omitempty"`
 }
 
 func landStatusCommand() *cobra.Command {
@@ -91,6 +96,15 @@ func landStatusCommand() *cobra.Command {
 				return errors.New("Commandem support directory is unavailable")
 			}
 			requests, err := landing.Requests(queue, id)
+			if err != nil && id != "" && errors.Is(err, fs.ErrNotExist) {
+				// A quarantined or finished request leaves the queue; its
+				// result is the record.
+				outcome, oerr := landing.ReadOutcome(filepath.Dir(queue), id)
+				if oerr != nil {
+					return err
+				}
+				requests, err = []landing.Request{{ID: id, Project: outcome.Project, SHA: outcome.SHA}}, nil
+			}
 			if err != nil {
 				return err
 			}
@@ -98,12 +112,29 @@ func landStatusCommand() *cobra.Command {
 			if err != nil && len(requests) != 0 {
 				return err
 			}
+			control, err := landing.ReadControl(support.InspectionPath("landing", "control.json"))
+			if err != nil {
+				return err
+			}
 			rows := make([]landingQueueStatus, 0, len(requests))
 			for _, request := range requests {
-				row := landingQueueStatus{ID: request.ID, Project: request.Project, SHA: request.SHA, State: "queued"}
+				row := landingQueueStatus{ID: request.ID, Project: request.Project, SHA: request.SHA, State: "queued", Hold: control.Hold}
+				if control.Canceled[request.ID] {
+					row.State = "canceled"
+				}
+				outcome, err := landing.ReadOutcome(filepath.Dir(queue), request.ID)
+				if err == nil {
+					row.State, row.Project, row.SHA = outcome.State, outcome.Project, outcome.SHA
+					row.Log, row.Reason = outcome.Log, outcome.Reason
+					if outcome.State != "gating" {
+						row.Exit = &outcome.Exit
+					}
+				} else if !errors.Is(err, fs.ErrNotExist) {
+					return err
+				}
 				for _, cfg := range configs {
-					if cfg.Name == request.Project {
-						row.OnMain = safegit.Command(cmd.Context(), cfg.WorkingDir, "merge-base", "--is-ancestor", request.SHA, "refs/heads/main").Run() == nil
+					if cfg.Name == row.Project {
+						row.OnMain = safegit.Command(cmd.Context(), cfg.WorkingDir, "merge-base", "--is-ancestor", row.SHA, "refs/heads/main").Run() == nil
 						break
 					}
 				}

@@ -69,6 +69,7 @@ func TestLandingRequestQueuesPinnedCommitWithoutWritingMain(t *testing.T) {
 	var status struct {
 		ID     string `json:"id"`
 		State  string `json:"state"`
+		Hold   string `json:"hold"`
 		OnMain bool   `json:"on_main"`
 	}
 	if err := json.Unmarshal(out, &status); err != nil || status.ID != id || status.State != "queued" || status.OnMain {
@@ -76,6 +77,25 @@ func TestLandingRequestQueuesPinnedCommitWithoutWritingMain(t *testing.T) {
 	}
 	if got := scopeRev(t, c.home, repo, "main"); got != main {
 		t.Fatalf("request changed main: %s to %s", main, got)
+	}
+
+	for _, step := range []struct {
+		args        []string
+		state, hold string
+	}{
+		{[]string{"hold", "--reason", "app install"}, "queued", "app install"},
+		{[]string{"reorder", id, "--first"}, "queued", "app install"},
+		{[]string{"resume"}, "queued", ""},
+		{[]string{"cancel", id}, "canceled", ""},
+	} {
+		if out, err = run(step.args...); err != nil {
+			t.Fatalf("control %v: %v: %s", step.args, err, out)
+		}
+		out, err = run("status", id, "--json")
+		status.State, status.Hold = "", ""
+		if err != nil || json.Unmarshal(out, &status) != nil || status.State != step.state || status.Hold != step.hold {
+			t.Fatalf("after %v, status: %s: %v", step.args, out, err)
+		}
 	}
 
 	t.Run("confined caller", func(t *testing.T) {
