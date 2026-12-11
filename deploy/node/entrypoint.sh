@@ -24,8 +24,20 @@ git config --global --add safe.directory '*' || true
 # `commandem node` listens on loopback by default; inside the container the
 # published port reaches it on the container's own address, so listen wide here.
 # The host side stays on loopback unless COMMANDEM_NODE_BIND says otherwise
-# (docker-compose.yml). Plain HTTP either way.
+# (docker-compose.yml). The node serves HTTPS (its own pinned certificate unless
+# COMMANDEM_NODE_TLS_CERT/KEY or COMMANDEM_NODE_ACME_DOMAIN say otherwise); plain
+# HTTP is gated.
+#
+# While the host side publishes on loopback, the node sees the Docker bridge as
+# the peer, so the bridge range is declared a trusted proxy. A wider
+# COMMANDEM_NODE_BIND drops it: remote plain HTTP is then refused and clients
+# use https://. COMMANDEM_NODE_TRUSTED_PROXIES overrides the range.
 if [ "$#" -eq 0 ]; then
     set -- node --listen "${COMMANDEM_NODE_LISTEN:-0.0.0.0:7375}"
+    case "${COMMANDEM_NODE_BIND:-127.0.0.1}" in
+        127.*|::1|localhost)
+            set -- "$@" --behind-proxy --trusted-proxies "${COMMANDEM_NODE_TRUSTED_PROXIES:-172.16.0.0/12}"
+            ;;
+    esac
 fi
 exec commandem "$@"

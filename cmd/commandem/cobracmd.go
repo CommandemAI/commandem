@@ -1320,6 +1320,14 @@ func subcommands() []*cobra.Command {
 				fs.String("token-file", "", "File whose contents are the web bearer token (else COMMANDEM_WEB_TOKEN).")
 				fs.String("listen", nodeDefaultListen, "Web listen address. Default is this machine only; the node serves plain HTTP, so go wider (for example <tailnet address>:7375) only over Tailscale or a trusted network.")
 				fs.Bool("bootstrap-only", false, "Clone + register repos, then exit (don't serve).")
+				fs.String("tls-cert", "", "Serve HTTPS with this certificate file instead of the node's own pinned one (with --tls-key; else COMMANDEM_NODE_TLS_CERT).")
+				fs.String("tls-key", "", "The private key for --tls-cert; refused unless only you can read it (else COMMANDEM_NODE_TLS_KEY).")
+				fs.String("acme-domain", "", "Fetch and renew a certificate for this public name automatically (TLS-ALPN-01; the name must reach this listener on port 443). Else COMMANDEM_NODE_ACME_DOMAIN.")
+				fs.String("acme-email", "", "Contact address for the certificate authority (else COMMANDEM_NODE_ACME_EMAIL).")
+				fs.String("acme-cache", "", "Where --acme-domain keeps its account key and certificates (default <support dir>/acme, mode 0700).")
+				fs.Bool("behind-proxy", false, "A proxy you run ends TLS in front of this node: accept its plain HTTP from --trusted-proxies (else COMMANDEM_NODE_BEHIND_PROXY=1).")
+				fs.String("trusted-proxies", "", "With --behind-proxy: comma-separated addresses or networks whose plain HTTP is served, for example 172.16.0.0/12 (else COMMANDEM_NODE_TRUSTED_PROXIES).")
+				fs.Bool("no-tls", false, "Serve plain HTTP only. Refused on a wide bind unless --behind-proxy is given.")
 			}, cmdNode),
 		leafCobra("cap <exec|suggest|test|audit|passphrase> ...",
 			"Hard-floor authorization broker (phase 136): mediate a floor command an unattended run needs, authorized by a live human ceremony -- the wall stays whole, this is a door beside it.",
@@ -1409,6 +1417,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON (ls).")
 				fs.String("token-file", "", "File whose contents are the node's bearer token (fleet add, Outpost node).")
 				fs.String("token", "", "The node's bearer token inline (fleet add, Outpost node; prefer --token-file).")
+				fs.String("pin", "", "The node's certificate pin (sha256/...; fleet add, Outpost node over https:// with its own certificate; the node's pair output prints it).")
 				fs.Int("slots", 0, "Optional concurrent worker ceiling reported to Plan (fleet add, Outpost node; 0 = unknown).")
 				fs.String("kind", "", "Surface kind for fleet add: empty/\"node\" for an Outpost node (default), \"managed-agents\" for Anthropic's hosted Managed Agents API.")
 				fs.String("credential-ref", "", "Managed Agents API key reference: an environment variable name, or keychain:<item> (fleet add --kind managed-agents).")

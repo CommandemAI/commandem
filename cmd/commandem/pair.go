@@ -51,6 +51,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"runtime"
 	"strings"
 	"time"
 
@@ -67,6 +68,9 @@ import (
 // from --json rather than hardcoding this value, so a future change here
 // doesn't need a matching Swift edit.
 const pairingCodeTTL = 5 * time.Minute
+
+// pairGOOS is the platform pair judges; a test replaces it.
+var pairGOOS = runtime.GOOS
 
 func cmdPair(cmd *cobra.Command, _ []string) int {
 	list, _ := cmd.Flags().GetBool("list")
@@ -101,6 +105,16 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 		return 2
 	}
 
+	if serverURL == "" {
+		serverURL = strings.TrimSpace(os.Getenv("COMMANDEM_NODE_PUBLIC_URL"))
+	}
+	// A Linux host with no Tailscale name is a node: the fallback below would
+	// advertise <hostname>.local, which under Docker is the container's id.
+	if serverURL == "" && pairGOOS == "linux" && webTailscaleDNSName() == "" {
+		fmt.Fprintln(os.Stderr, "commandem: pair needs --url on a node with no Tailscale name (for example --url https://<address>:7375), "+
+			"or set COMMANDEM_NODE_PUBLIC_URL. The default <hostname>.local does not resolve from a phone.")
+		return 2
+	}
 	if serverURL == "" {
 		scheme := "https"
 		if plainHTTP {

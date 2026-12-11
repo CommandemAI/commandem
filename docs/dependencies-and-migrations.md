@@ -29,6 +29,15 @@ old claim was wrong):
 - `golang.org/x/term` - reading the CapBroker passphrase without echo
   (phase 136). The "don't hand-roll a terminal password read" case; also pulls
   x/crypto's argon2 (the seal KDF), already in the tree via webpush.
+- `golang.org/x/crypto/acme/autocert` (and `golang.org/x/net`, which autocert
+  imports only for `idna`) - `commandem node --acme-domain` (KI-040): automatic
+  certificates for a public name. The ACME protocol (account keys, orders,
+  TLS-ALPN-01 challenge certificates, renewal) is the "don't hand-roll crypto"
+  case; stdlib has no client. x/crypto was already a direct dependency, so the
+  new surface is the autocert package plus x/net. Added 2026-12-10 with
+  x/net v0.65.0 and the matching x/crypto v0.61.0 (x/sync, x/sys, x/term and
+  x/text moved with them); `govulncheck ./cmd/commandem ./internal/...` found
+  none called. Issuance has been tested against a stub directory only.
 - `github.com/SherClockHolmes/webpush-go` - the `commandem web` PWA's Web
   Push. The encrypted Web Push wire format (RFC 8291 aes128gcm + RFC 8292
   VAPID ES256 JWT) is exactly the "don't hand-roll crypto" case the dep

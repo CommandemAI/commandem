@@ -33,6 +33,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/execsurface"
 	"github.com/CommandemAI/commandem/internal/fleet"
 	"github.com/CommandemAI/commandem/internal/swarm"
+	"github.com/CommandemAI/commandem/internal/tlscert"
 )
 
 func cmdFleet(cmd *cobra.Command, args []string) int {
@@ -339,6 +340,13 @@ func fleetAddOutpostNode(cmd *cobra.Command, args []string) int {
 	tokenFile, _ := cmd.Flags().GetString("token-file")
 	token, _ := cmd.Flags().GetString("token")
 	slots, _ := cmd.Flags().GetInt("slots")
+	pin, _ := cmd.Flags().GetString("pin")
+	if pin = strings.TrimSpace(pin); pin != "" {
+		if _, err := tlscert.ParsePin(pin); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: --pin: %v\n", err)
+			return 2
+		}
+	}
 	if slots < 0 {
 		fmt.Fprintln(os.Stderr, "commandem: --slots cannot be negative.")
 		return 2
@@ -348,6 +356,11 @@ func fleetAddOutpostNode(cmd *cobra.Command, args []string) int {
 	if !cmd.Flags().Changed("slots") {
 		if existing, ok := fleet.FindNode(name); ok {
 			slots = existing.Slots
+		}
+	}
+	if !cmd.Flags().Changed("pin") {
+		if existing, ok := fleet.FindNode(name); ok {
+			pin = existing.Pin
 		}
 	}
 	if tokenFile != "" {
@@ -362,7 +375,7 @@ func fleetAddOutpostNode(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: fleet add needs the node's bearer token (--token-file <f> or --token <tok>).")
 		return 2
 	}
-	if err := fleet.Add(fleet.Node{Name: name, BaseURL: rawURL, Token: token, Slots: slots}); err != nil {
+	if err := fleet.Add(fleet.Node{Name: name, BaseURL: rawURL, Token: token, Slots: slots, Pin: pin}); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}

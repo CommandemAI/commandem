@@ -898,7 +898,7 @@
     },
     {
       "id": "KI-040",
-      "title": "Outpost node serves plain HTTP",
+      "title": "Outpost node HTTPS is built but not yet verified on Linux",
       "area": "server",
       "kind": "limitation",
       "severity": "medium",
@@ -909,10 +909,10 @@
         "server",
         "Linux"
       ],
-      "symptom": "The Outpost node (commandem node) serves plain HTTP with dispatch enabled, so its bearer token and traffic are not encrypted. Behavior change: it now listens on this machine only (127.0.0.1:7375) by default, and the Docker compose file publishes it on the host's loopback by default. Existing setups that reached the node from another machine must now pass --listen <address> (for example --listen <tailnet address>:7375) or, with compose, set COMMANDEM_NODE_BIND in .env; a node bound beyond loopback prints a plain-HTTP warning, with a softer line when the address is in the Tailscale range (which carrier networks also use).",
-      "workaround": "Reach the node over Tailscale or a trusted network: bind it to that network's address with --listen or COMMANDEM_NODE_BIND. Until HTTPS lands, do not bind beyond loopback on any other network, and never expose the node's port on the public internet. A TLS reverse proxy in front also works.",
+      "symptom": "The Outpost node (commandem node) now serves HTTPS with its own pinned certificate, a certificate you supply (--tls-cert, --tls-key) or an automatic one (--acme-domain), and gates plain HTTP to this machine, Tailscale and proxies you declare. None of this has run on a real Linux host yet: the Tailscale interface check, the compose default and pairing from inside the container are unverified. Plain HTTP over Tailscale on the node stays gated until that check passes. Automatic certificate issuance (--acme-domain) has been tested against a stub authority only, never a real one. Browsers cannot pin a self-signed certificate, so browser users need --tls-cert, --acme-domain or a proxy.",
+      "workaround": "Pair with an https:// URL (commandem pair --url https://<address>:7375 on the node). For a browser, use --acme-domain with a public name that reaches port 443, --tls-cert, or Tailscale serve or a TLS proxy in front. Do not expose the node on a network you do not trust until the Linux check passes.",
       "status": "open",
-      "fix_ref": "planned: HTTPS for the node",
+      "fix_ref": "built; waiting for the Linux verification run (docs/design/node-https.md section f)",
       "since": "2026-12-04",
       "verification": "reproduced",
       "brief": {

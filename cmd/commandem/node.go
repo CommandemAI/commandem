@@ -68,27 +68,36 @@ func validateNodeListen(listen string) error {
 
 // nodeListenNotice is the one stderr line the node prints once its listener is
 // open. It judges ONLY the address really bound: the node cannot see how a
-// container host publishes the port, so a wide bind keeps its warning whatever
-// the environment claims. published is what compose says it publishes
+// container host publishes the port, so a wide bind says what the compose file
+// claims, never as fact. published is what compose says it publishes
 // (COMMANDEM_NODE_BIND and COMMANDEM_NODE_PORT passed into the container), or
-// "" when unknown; it is repeated as a claim, never as fact.
-func nodeListenNotice(bound, published string) string {
+// "" when unknown. Only --no-tls leaves a wide bind open to plain HTTP, and
+// that is refused at startup unless a declared proxy fronts it.
+func nodeListenNotice(bound, published string, nt nodeTransport) string {
 	host, _, _ := net.SplitHostPort(bound)
 	ip := net.ParseIP(host)
-	switch {
-	case remoteMCPLoopback(bound):
-		return "commandem: node listening on " + bound + " (this machine only; plain HTTP). " +
-			"To reach it from another device, pass --listen <tailnet address>:7375 (compose: set COMMANDEM_NODE_BIND), or run `tailscale serve` in front of it."
-	case ip != nil && isTailscaleIP(ip):
-		return "commandem: node listening on " + bound + " over plain HTTP. If this is your tailnet address, Tailscale encrypts that leg, " +
-			"but the node itself has no TLS; the 100.64.0.0/10 range is also used by some carrier networks."
-	}
 	claim := ""
 	if published != "" {
 		claim = " (compose says the port is published on " + published + "; the node cannot check that)"
 	}
-	return "commandem: warning: node is listening on " + bound + " over plain HTTP (no TLS) with dispatch enabled" + claim +
-		"; anyone who can reach this address can see the bearer token. Use Tailscale or a trusted network, or put a TLS proxy in front."
+	if nt.noTLS {
+		if remoteMCPLoopback(bound) || (ip != nil && isTailscaleIP(ip)) {
+			return "commandem: node listening on " + bound + " over plain HTTP (--no-tls). Only this machine, Tailscale peers" +
+				" and declared proxies are served; the 100.64.0.0/10 range is also used by some carrier networks."
+		}
+		return "commandem: warning: node is listening on " + bound + " over plain HTTP (--no-tls) behind a declared proxy" + claim +
+			"; only the proxies named by --trusted-proxies, this machine and Tailscale peers are served. The port must not be reachable from anywhere else."
+	}
+	switch {
+	case remoteMCPLoopback(bound):
+		return "commandem: node listening on " + bound + " (this machine only; HTTPS, with plain HTTP allowed on this machine). " +
+			"To reach it from another device, pass --listen <address>:7375 (compose: set COMMANDEM_NODE_BIND) and pair with https://, or run `tailscale serve` in front of it."
+	case ip != nil && isTailscaleIP(ip):
+		return "commandem: node listening on " + bound + " over HTTPS. Plain HTTP is accepted from Tailscale peers only " +
+			"(the interface check is pending verification on Linux); the 100.64.0.0/10 range is also used by some carrier networks."
+	}
+	return "commandem: node listening on " + bound + " over HTTPS" + claim +
+		"; plain HTTP is refused except from this machine, Tailscale peers and declared proxies. Pair with an https:// URL."
 }
 
 // nodePublished is the compose-side publish address told to the container, or "".
@@ -107,7 +116,7 @@ func nodePublished() string {
 // ends or one of them fails. A failure exits 1 so a supervisor restarts the
 // node. The check is on the PARENT ctx: the errgroup's own context is always
 // cancelled by the time Wait returns, so testing it hid every real failure.
-func runNodeServe(ctx context.Context, srv *http.Server, ln net.Listener, runner func(context.Context) error, swapped *atomic.Bool) int {
+func runNodeServe(ctx context.Context, srv *http.Server, ln net.Listener, nt nodeTransport, runner func(context.Context) error, swapped *atomic.Bool) int {
 	g, gctx := errgroup.WithContext(ctx)
 	// Web (in-process): the phone connects here directly.
 	g.Go(func() error {
@@ -117,8 +126,13 @@ func runNodeServe(ctx context.Context, srv *http.Server, ln net.Listener, runner
 		return srv.Shutdown(sc)
 	})
 	g.Go(func() error {
-		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := serveNode(srv, ln, nt); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			return fmt.Errorf("web server: %w", err)
+		}
+		// Serving ended with no stop requested (the listener died): fail so a
+		// supervisor restarts the node instead of leaving only the runner up.
+		if gctx.Err() == nil {
+			return errors.New("web server: the listener closed unexpectedly")
 		}
 		return nil
 	})
@@ -145,6 +159,14 @@ func cmdNode(cmd *cobra.Command, _ []string) int {
 	listen, _ := cmd.Flags().GetString("listen")
 	noServe, _ := cmd.Flags().GetBool("bootstrap-only")
 	if err := validateNodeListen(listen); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 2
+	}
+	nt, err := nodeTransportFromCmd(cmd)
+	if err == nil {
+		err = nt.validate(listen)
+	}
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 2
 	}
@@ -242,9 +264,9 @@ func cmdNode(cmd *cobra.Command, _ []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: node listen on %s: %v\n", listen, err)
 		return 1
 	}
-	fmt.Fprintln(os.Stderr, nodeListenNotice(ln.Addr().String(), nodePublished()))
+	fmt.Fprintln(os.Stderr, nodeListenNotice(ln.Addr().String(), nodePublished(), nt))
 
-	return runNodeServe(ctx, httpSrv, ln, func(c context.Context) error { return superviseRunner(c, binPath) }, &swapped)
+	return runNodeServe(ctx, httpSrv, ln, nt, func(c context.Context) error { return superviseRunner(c, binPath) }, &swapped)
 }
 
 // nodeRepo is one repo to host: a clone URL + the local dir name.

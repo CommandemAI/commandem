@@ -1331,6 +1331,32 @@ func TestNodeBootstrap(t *testing.T) {
 	}
 }
 
+// TestNodeTransportFlagsRefuse drives the real binary through the node HTTPS
+// flags (KI-040): each unsafe combination exits 2 naming the flag, so a node
+// can never be started that sends its bearer token in the clear on a wide bind.
+func TestNodeTransportFlagsRefuse(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	tok := filepath.Join(c.home, "node.tok")
+	if err := os.WriteFile(tok, []byte(strings.Repeat("n", 40)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"trusted-proxies alone", []string{"--trusted-proxies", "172.16.0.0/12"}, "--trusted-proxies needs --behind-proxy"},
+		{"wide bind, plain HTTP", []string{"--listen", "0.0.0.0:7375", "--no-tls"}, "refusing plain HTTP"},
+		{"cert without key", []string{"--tls-cert", "/nonexistent.pem"}, "--tls-cert"},
+	} {
+		args := append([]string{"node", "--token-file", tok, "--workspace", filepath.Join(c.home, "ws")}, tc.args...)
+		if _, stderr, code := c.run(args...); code != 2 || !strings.Contains(stderr, tc.want) {
+			t.Errorf("%s: exit %d, want 2 with %q; stderr:\n%s", tc.name, code, tc.want, stderr)
+		}
+	}
+}
+
 // TestFleetLifecycle exercises Outpost phase 3 end to end against a REAL fake
 // node (an httptest server the subprocess actually pulls from): register the
 // node, list it as reachable, confirm its run folds into `commandem queue`

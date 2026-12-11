@@ -125,24 +125,25 @@ func TestNodeListensOnLoopbackByDefault(t *testing.T) {
 }
 
 func TestNodeListenNotice(t *testing.T) {
+	plain := nodeTransport{noTLS: true}
 	cases := []struct {
 		name, bound, published string
+		nt                     nodeTransport
 		want                   []string
 		notWant                []string
 	}{
-		{"loopback", "127.0.0.1:7375", "", []string{"this machine only", "--listen <tailnet address>:7375", "tailscale serve"}, []string{"warning", "compose says"}},
-		{"tailnet-range address", "100.101.102.103:7375", "", []string{"this is your tailnet address", "plain HTTP"}, []string{"warning:", "this machine only"}},
-		{"every interface", "0.0.0.0:7375", "", []string{"warning", "plain HTTP", "anyone who can reach"}, []string{"this machine only"}},
-		{"every interface, ipv6 form", "[::]:7375", "", []string{"warning", "[::]:7375"}, []string{"this machine only"}},
-		{"lan address", "192.168.1.5:7375", "", []string{"warning", "plain HTTP"}, []string{"this machine only"}},
-		// The node cannot see how the port is published, so a wide bind keeps
-		// the warning whatever compose claims, and the claim is attributed.
-		{"wide bind, compose says loopback", "0.0.0.0:7375", "127.0.0.1:7375", []string{"warning", "compose says", "127.0.0.1:7375"}, []string{"this machine only"}},
-		{"wide bind, compose says remapped port", "[::]:7375", "127.0.0.1:7391", []string{"warning", "compose says", "127.0.0.1:7391"}, []string{"this machine only"}},
-		{"wide bind, compose says tailnet", "0.0.0.0:7375", "100.101.102.103:7375", []string{"warning", "compose says", "100.101.102.103:7375"}, []string{"this machine only"}},
+		{"loopback", "127.0.0.1:7375", "", nodeTransport{}, []string{"this machine only", "HTTPS", "tailscale serve"}, []string{"warning", "compose says"}},
+		{"tailnet-range address", "100.101.102.103:7375", "", nodeTransport{}, []string{"over HTTPS", "Tailscale peers only", "pending verification on Linux"}, []string{"warning:", "this machine only"}},
+		{"every interface", "0.0.0.0:7375", "", nodeTransport{}, []string{"over HTTPS", "plain HTTP is refused except", "https://"}, []string{"this machine only", "warning"}},
+		{"lan address", "192.168.1.5:7375", "", nodeTransport{}, []string{"over HTTPS"}, []string{"this machine only"}},
+		// The node cannot see how the port is published, so the claim is attributed.
+		{"wide bind, compose says loopback", "0.0.0.0:7375", "127.0.0.1:7375", nodeTransport{}, []string{"compose says", "127.0.0.1:7375"}, []string{"this machine only"}},
+		{"wide bind, compose says tailnet", "0.0.0.0:7375", "100.101.102.103:7375", nodeTransport{}, []string{"compose says", "100.101.102.103:7375"}, nil},
+		{"no-tls behind a proxy", "0.0.0.0:7375", "127.0.0.1:7375", plain, []string{"warning", "plain HTTP (--no-tls)", "--trusted-proxies", "compose says"}, []string{"this machine only"}},
+		{"no-tls on loopback", "127.0.0.1:7375", "", plain, []string{"plain HTTP (--no-tls)"}, []string{"warning"}},
 	}
 	for _, c := range cases {
-		got := nodeListenNotice(c.bound, c.published)
+		got := nodeListenNotice(c.bound, c.published, c.nt)
 		for _, w := range c.want {
 			if !strings.Contains(got, w) {
 				t.Errorf("%s: %q lacks %q", c.name, got, w)
@@ -168,7 +169,7 @@ func TestRunNodeServeExitsNonZeroOnServeError(t *testing.T) {
 	var swapped atomic.Bool
 	srv := &http.Server{Handler: http.NewServeMux()}
 	runner := func(ctx context.Context) error { <-ctx.Done(); return nil }
-	if code := runNodeServe(context.Background(), srv, ln, runner, &swapped); code != 1 {
+	if code := runNodeServe(context.Background(), srv, ln, nodeTransport{}, runner, &swapped); code != 1 {
 		t.Errorf("serve error exited %d, want 1", code)
 	}
 }
@@ -183,7 +184,7 @@ func TestRunNodeServeExitsZeroOnRequestedStop(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	runner := func(ctx context.Context) error { <-ctx.Done(); return nil }
 	done := make(chan int, 1)
-	go func() { done <- runNodeServe(ctx, srv, ln, runner, &swapped) }()
+	go func() { done <- runNodeServe(ctx, srv, ln, nodeTransport{}, runner, &swapped) }()
 	cancel()
 	select {
 	case code := <-done:
@@ -208,21 +209,20 @@ func TestValidateNodeListen(t *testing.T) {
 	}
 }
 
-func TestNodeDeployDocNeverGivesHTTPSOnThePlainPort(t *testing.T) {
+func TestNodeDeployDocStatesTheTransportAndThePendingCheck(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "node-deploy.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i, line := range strings.Split(string(raw), "\n") {
-		if strings.Contains(line, "https://") && strings.Contains(line, ":7375") {
-			t.Errorf("node-deploy.md line %d gives https on :7375, but the node serves plain HTTP: %s", i+1, line)
-		}
-	}
 	doc := string(raw)
-	for _, want := range []string{"tailscale serve", "phones require it", "--listen 127.0.0.1:7375", "COMMANDEM_NODE_BIND", "COMMANDEM_NODE_LISTEN"} {
+	for _, want := range []string{"tailscale serve", "--tls-cert", "--acme-domain", "--behind-proxy", "Pending Linux verification",
+		"COMMANDEM_NODE_BIND", "COMMANDEM_NODE_LISTEN", "COMMANDEM_NODE_PUBLIC_URL", "--url"} {
 		if !strings.Contains(doc, want) {
 			t.Errorf("node-deploy.md lacks %q", want)
 		}
+	}
+	if strings.Contains(doc, "The node serves plain HTTP") {
+		t.Error("node-deploy.md still says the node serves plain HTTP")
 	}
 }
 
@@ -254,7 +254,7 @@ func TestNodeContainerFilesFollowTheLoopbackDefault(t *testing.T) {
 			}
 		}
 	}
-	if strings.Contains(string(compose), "https://<this-host>:7375") {
-		t.Error("compose still invites pairing over https; the node serves plain HTTP")
+	if !strings.Contains(string(entry), "--behind-proxy") || !strings.Contains(string(entry), "127.*") {
+		t.Error("entrypoint must trust the Docker bridge as a proxy only while the host side is loopback")
 	}
 }
