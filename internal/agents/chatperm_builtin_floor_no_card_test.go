@@ -170,6 +170,74 @@ func TestBuiltinFloorHitNeverCardsOutsideAskMode(t *testing.T) {
 	}
 }
 
+// ownGateFixture builds a main checkout, the lane's own workbench and another
+// workbench under a temp HOME, with the command floor for push and reset lifted
+// by policy as in the owner's setup. It returns the fixture and the three roots.
+func ownGateFixture(t *testing.T) (f *fullAccessFixture, main, own, other string) {
+	t.Helper()
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	main = filepath.Join(home, "Code", "Commandem")
+	wt := filepath.Join(home, "Code", "worktrees")
+	own, other = filepath.Join(wt, "commandem-claude-9"), filepath.Join(wt, "commandem-claude-8")
+	for _, d := range []string{filepath.Join(main, ".git", "worktrees"), own, other} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := func(p, s string) {
+		if err := os.WriteFile(p, []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w(filepath.Join(main, ".git", "config"), "[remote \"origin\"]\n\turl = git@github.com:example/commandem.git\n")
+	for _, b := range []string{own, other} {
+		admin := filepath.Join(main, ".git", "worktrees", filepath.Base(b))
+		if err := os.MkdirAll(admin, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		w(filepath.Join(b, ".git"), "gitdir: "+admin+"\n")
+		w(filepath.Join(admin, "commondir"), "../..\n")
+	}
+	f = newFullAccessFixture(t, AutonomyFull, true, "")
+	f.g.autoApproveDefault = true
+	f.g.workingDir = own
+	// The owner's setup: the command floor for push and reset is lifted by
+	// policy, so only the named built-in entries stand between a lane and the call.
+	if err := os.WriteFile(filepath.Join(f.state, "policy.toml"), []byte("unsafe_allow = [\"git push\", \"git reset\"]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.g.globalPin = policy.SnapshotGlobal()
+	policy.UnpinGlobal()
+	return f, main, own, other
+}
+
+// Fable review of 6eaa32cf5: the live cwd from the hook payload decides, and
+// an armed override never runs a floor hit in an unattended run.
+func TestOwnWorkbenchGitLiveCwdAndUnattended(t *testing.T) {
+	f, main, own, _ := ownGateFixture(t)
+	f.cwd = main // a previous call left the shell in the main checkout
+	if d := f.ask(t, "Bash", map[string]string{"command": "git " + "reset --hard"}); d.Decision != "deny" || strings.HasPrefix(d.Reason, "CARD:") {
+		t.Errorf("a bare reset with the live cwd in the main checkout must be denied: %s (%s)", d.Decision, d.Reason)
+	}
+	f.cwd = own
+	if d := f.ask(t, "Bash", map[string]string{"command": "git " + "reset --hard"}); d.Decision != "allow" {
+		t.Errorf("control: the same reset from the own workbench must run: %s (%s)", d.Decision, d.Reason)
+	}
+
+	u, _, _, _ := ownGateFixture(t)
+	u.g.allowOverride = true
+	u.g.approvalPosture.unattended = true
+	u.g.workingDir = main
+	d := u.ask(t, "Bash", map[string]string{"command": "git " + "reset --hard"})
+	if d.Decision != "deny" {
+		t.Errorf("an unattended run must never run a floor hit through an armed override: %s (%s)", d.Decision, d.Reason)
+	}
+}
+
 // Own-workbench git (owner decision 2026-12-10), end to end through the gate:
 // the lane's own reset runs with a disclosure and no card; the main checkout,
 // another workbench and a foreign remote are denied.
@@ -201,16 +269,8 @@ func TestOwnWorkbenchGitRunsWithDisclosureAtTheGate(t *testing.T) {
 		w(filepath.Join(b, ".git"), "gitdir: "+admin+"\n")
 		w(filepath.Join(admin, "commondir"), "../..\n")
 	}
-	f := newFullAccessFixture(t, AutonomyFull, true, "")
-	f.g.autoApproveDefault = true
-	f.g.workingDir = own
-	// The owner's setup: the command floor for push and reset is lifted by
-	// policy, so only the named built-in entries stand between a lane and the call.
-	if err := os.WriteFile(filepath.Join(f.state, "policy.toml"), []byte("unsafe_allow = [\"git push\", \"git reset\"]\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	f.g.globalPin = policy.SnapshotGlobal()
-	policy.UnpinGlobal()
+	f, main, own, _ := ownGateFixture(t)
+	_ = own
 	cred := "git -c credential.helper='!gh auth git-credential' "
 	run := func(cmd string) permDecision { return f.ask(t, "Bash", map[string]string{"command": cmd}) }
 
