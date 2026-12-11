@@ -67,7 +67,7 @@ Fill in four values (two more are optional, see the table):
 | `COMMANDEM_NODE_BIND` | Optional. The host address the port is published on. Default `127.0.0.1` (this host only). Set the host's address to reach it from another device, then pair with an `https://` URL. |
 | `COMMANDEM_NODE_PUBLIC_URL` | Optional. The address phones use, for example `https://node.example.com:7375`. `commandem pair` on a node needs `--url` or this, and the node's certificate covers its host name. |
 | `COMMANDEM_NODE_ACME_DOMAIN`, `COMMANDEM_NODE_ACME_EMAIL` | Optional. An automatic certificate for a public name (see step 4). |
-| `COMMANDEM_NODE_TRUSTED_PROXIES` | Optional. Proxy addresses or networks whose plain HTTP is served. Compose sets the Docker bridge range for you while the host side is loopback. |
+| `COMMANDEM_NODE_TRUSTED_PROXIES` | Optional. Proxy addresses or networks whose plain HTTP is served. None by default. Name the proxy's address, not the whole Docker range; prefixes wider than /8 (IPv4) or /32 (IPv6) are refused. |
 | `COMMANDEM_NODE_LISTEN` | Optional, advanced. The listen address inside the container, default `0.0.0.0:7375`. Leave it; widen the host side with `COMMANDEM_NODE_BIND`. |
 
 ## 3. Bring it up
@@ -97,6 +97,17 @@ machine only (`127.0.0.1:7375`; compose publishes it on the host's loopback
 too). To reach it from another device, widen it on purpose: pass
 `commandem node --listen <address>`, or for compose set
 `COMMANDEM_NODE_BIND=<this host's address>` in `.env`.
+
+> **Upgrading from an earlier compose file (Docker over Tailscale).** Earlier
+> versions trusted the whole Docker bridge range (`172.16.0.0/12`) as a proxy
+> while the host side was loopback, so a client reaching the node through a
+> host-side forwarder (for example `tailscale serve` to `127.0.0.1:7375`) got
+> plain HTTP. That default sent the bearer token in the clear to any container
+> on the host, so it is gone. After upgrading, plain HTTP through that path is
+> refused with `426`: point clients at the node's `https://` address (re-add
+> with `commandem fleet add <name> https://... --pin <pin>`), or, when a proxy
+> you run ends TLS in front of the node, declare exactly that proxy with
+> `COMMANDEM_NODE_TRUSTED_PROXIES=<its address>` in `.env`.
 
 Which certificate it presents is your choice, one of:
 
