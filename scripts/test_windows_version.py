@@ -19,21 +19,22 @@ class WindowsVersionTests(unittest.TestCase):
         from windows_version import msix_version
 
         actual = [msix_version(text) for text in ("1.2.0-beta.1", "1.2.0-beta.2", "1.2.0", "1.2.1-beta.1")]
-        self.assertEqual(actual, ["1.2.0.1", "1.2.0.2", "1.2.0.1000", "1.2.1.1"])
+        self.assertEqual(actual, ["1.2.1.0", "1.2.2.0", "1.2.99.0", "1.2.101.0"])
         numeric = [tuple(map(int, version.split("."))) for version in actual]
         self.assertEqual(numeric, sorted(set(numeric)))
 
-    def test_first_beta_maps_to_fourth_part(self):
+    def test_first_beta_is_store_safe(self):
         from windows_version import msix_version
 
-        self.assertEqual(msix_version("1.0.0-beta.1"), "1.0.0.1")
-        self.assertEqual(msix_version("1.0.0-beta.7"), "1.0.0.7")
-        self.assertEqual(msix_version("1.0.0"), "1.0.0.1000")
+        self.assertEqual(msix_version("1.0.0-beta.1"), "1.0.1.0")
+        self.assertEqual(msix_version("1.0.0-beta.7"), "1.0.7.0")
+        self.assertEqual(msix_version("1.0.0"), "1.0.99.0")
+        self.assertTrue(msix_version("1.0.0-beta.1").endswith(".0"))
 
     def test_invalid_or_out_of_range_versions_are_refused(self):
         from windows_version import msix_version
 
-        for version in ("1.2.0-beta.0", "1.2.0-beta.1000", "1.2.0-rc.1", "65536.2.0", "0.2.0"):
+        for version in ("1.2.0-beta.0", "1.2.0-beta.99", "1.2.0-rc.1", "1.2.65535", "65536.2.0", "0.2.0"):
             with self.subTest(version=version), self.assertRaises(ValueError):
                 msix_version(version)
 
