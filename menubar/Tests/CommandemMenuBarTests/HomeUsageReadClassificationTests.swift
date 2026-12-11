@@ -36,15 +36,46 @@ final class HomeUsageReadClassificationTests: XCTestCase {
             return script.calls == 1
                 ? .init(ok: true, output: good, stderr: "", exitCode: 0)
                 : .init(ok: false, output: "", stderr: "cache unreadable", exitCode: 1)
-        })
+        }, now: { Date(timeIntervalSince1970: 1_800_000_000) })
         await store.refresh()
         XCTAssertEqual(HomeQuotaState.from(rows: store.rows, loaded: store.lastError != nil),
                        .reported(label: "claude 5h", pct: 91), "a good read is shown as current")
         await store.refresh()
         XCTAssertNotNil(store.lastError)
         let state = HomeQuotaState.from(rows: store.rows, loaded: store.lastError != nil)
-        XCTAssertTrue(state.text.contains("stale"), "a retained percentage after a failed read must say it is stale, got \(state.text)")
+        XCTAssertEqual(state.text, "claude 5h 91% (stale, age 0s)", "a retained percentage after a failed read says it is stale and how old")
         XCTAssertNil(state.fraction, "a stale percentage must not drive a fresh-looking meter")
         XCTAssertNotEqual(state.tone, .needsYou, "a stale reading must not raise a current alarm")
+    }
+
+    private func row(_ p: String, _ pct: Double, stale: Bool, freshness: Int = 0) -> FleetUsageRow {
+        FleetUsageRow(provider: p, account: "default", kind: "subscription", window: "5h",
+                      evidence: "reported", used_pct: pct, freshness: freshness, source: "t",
+                      cache_state: stale ? "stale" : "fresh")
+    }
+
+    func testStaleTextPinsLabelPercentAndAge() {
+        let s = HomeQuotaState.from(rows: [row("claude", 91, stale: true, freshness: 720)], loaded: true)
+        XCTAssertEqual(s.text, "claude 5h 91% (stale, age 12m)")
+        XCTAssertEqual(HomeQuotaState.stale(label: "x", pct: 5, ageSeconds: nil).text, "x 5% (stale, age unknown)")
+    }
+
+    func testAStaleHighRowNeverHidesAFreshLowerRow() {
+        let s = HomeQuotaState.from(rows: [row("claude", 91, stale: true, freshness: 720), row("codex", 70, stale: false)],
+                                    loaded: true)
+        XCTAssertEqual(s, .reported(label: "codex 5h", pct: 70), "the tightest FRESH row wins over a higher stale one")
+    }
+
+    func testAFreshAlarmSurvivesAHigherStaleRow() {
+        let s = HomeQuotaState.from(rows: [row("claude", 95, stale: true, freshness: 720), row("codex", 88, stale: false)],
+                                    loaded: true)
+        XCTAssertEqual(s, .reported(label: "codex 5h", pct: 88))
+        XCTAssertEqual(s.tone, .needsYou, "a fresh 88% still raises its alarm")
+    }
+
+    func testAllStaleFallsBackToTheTightestStaleRow() {
+        let s = HomeQuotaState.from(rows: [row("claude", 91, stale: true, freshness: 720), row("codex", 60, stale: true, freshness: 60)],
+                                    loaded: true)
+        XCTAssertEqual(s, .stale(label: "claude 5h", pct: 91, ageSeconds: 720))
     }
 }

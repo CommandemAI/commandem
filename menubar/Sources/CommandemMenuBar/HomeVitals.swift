@@ -35,15 +35,17 @@ enum HomeQuotaState: Equatable {
             guard let p = r.used_pct, p.isFinite else { return nil }
             return (r, p)
         }
-        guard let top = known.max(by: { $0.1 < $1.1 }) else { return .unreported }
-        let label = "\(top.0.provider) \(top.0.window)"
-        let pct = Int(top.1.rounded())
-        // The store already marks retained rows stale after a failed read or an
-        // old cache; `loaded` only says the source finished, so it is not read.
-        if top.0.cacheState == .stale || top.0.cacheState == .empty {
-            return .stale(label: label, pct: pct, ageSeconds: top.0.freshness)
+        // The store marks retained rows stale after a failed read or an old
+        // cache; `loaded` only says the source finished, so it is not read.
+        // A stale row never outranks a fresh one: the tightest fresh window
+        // leads, and the stale label shows only when no fresh row has a figure.
+        func isStale(_ r: FleetUsageRow) -> Bool { r.cacheState == .stale || r.cacheState == .empty }
+        let tightest = { (c: [(FleetUsageRow, Double)]) in c.max(by: { $0.1 < $1.1 }) }
+        if let top = tightest(known.filter { !isStale($0.0) }) {
+            return .reported(label: "\(top.0.provider) \(top.0.window)", pct: Int(top.1.rounded()))
         }
-        return .reported(label: label, pct: pct)
+        guard let top = tightest(known) else { return .unreported }
+        return .stale(label: "\(top.0.provider) \(top.0.window)", pct: Int(top.1.rounded()), ageSeconds: top.0.freshness)
     }
 
     var text: String {
