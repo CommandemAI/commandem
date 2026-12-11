@@ -294,7 +294,11 @@ struct ComposerProviderPill: View {
             items += layout.latest.map(claudeRow)
             // A selected pinned or custom model stays visible and checked here.
             let later = layout.pinned.flatMap(\.rows) + layout.unknown
-            if let current = later.first(where: { $0.checked }) { items.append(claudeRow(current)) }
+            // The shortcut row gets its own label so it never repeats the row
+            // of the same model inside "Pinned versions".
+            if let current = later.first(where: { $0.checked }) {
+                items.append(claudeRow(.init(id: current.id, title: "Current: " + current.title, checked: current.checked)))
+            }
             var pinned: [DeferredMenu.Item] = []
             for group in layout.pinned {
                 pinned.append(.init(title: group.family.capitalized, isHeader: true))
