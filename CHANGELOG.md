@@ -2,6 +2,88 @@
 
 All notable changes to Commandem are documented here. Versions follow semver tags.
 
+## [1.0.0-beta.2] - 2026-12-11
+
+The second beta. It fixes two crashes that hit during testing, speeds up the
+Bridge, the Inbox and Reviews, and tightens how approvals behave. Updates are
+ordered by build number, so beta 2 updates beta 1 without any extra step.
+
+### Fixes you will notice
+
+- Fixed a crash that could close the app when you opened a session in Review.
+  A session found under two accounts no longer breaks the session graph.
+- Fixed chat panes rebuilding themselves over and over while another tab was
+  selected, which could freeze the app and, in the worst case, crash it.
+- Choosing an option chip and pressing Return now records the choice that was
+  actually sent, and an answer you did not send is never recorded.
+- Clicking a Guard member on the Bridge now always opens its chat tab or its
+  details, where before some clicks did nothing.
+- The Admiral chat now runs as the Admiral, with its tools and connections
+  intact.
+
+### Faster
+
+- The Bridge paints each section as soon as its data arrives instead of
+  waiting for all of it. When a refresh fails it says so on that section and
+  keeps the last good list.
+- Reviews load faster because the review and assignment reads now overlap.
+- The All Projects Inbox no longer fetches pull requests on every refresh. It
+  refreshes review rows every five minutes and keeps the last ones in between.
+- The usage label on Home no longer shows an out-of-date number after a failed
+  read; it says the number is stale and prefers the freshest tight limit.
+
+### Approvals and safety
+
+- Built-in safety checks no longer raise approval cards outside Ask mode. Rules
+  you set yourself still ask, and denied actions stay denied.
+- When an agent runs git reset or git push inside its own workbench, the
+  disclosure is now precise about where the command resolves, and a command
+  that points anywhere else still asks.
+- Codex approval cards list their reasons in a steady order and show which
+  branch raised them.
+
+### Download and install
+
+- Beta 2 comes as a signed, notarized disk image, and the disk image is the
+  download: open it and drag Commandem to Applications. The ZIP on the release
+  page is used by in-app updates.
+- The first run offers to install the command-line tool, and Settings tells you
+  when the `commandem` on your PATH is not the one bundled with the app.
+
+### Phones and servers
+
+- iOS: a Your steps list on Needs you, with option chips and Done.
+- Android: answer tool approvals in a chat and steer a running turn with a short
+  correction.
+- `commandem node` can serve HTTPS with a pinned certificate, an ACME
+  certificate or behind a proxy.
+
+### New and optional
+
+- A local log of the choices you make, so Commandem can learn from them. It
+  stays on your Mac. `commandem decision forget` removes entries, and chats in
+  incognito or strict privacy mode record nothing.
+- An optional private store for roadmap files, off by default. Nothing moves
+  until you run `commandem roadmap migrate-store`.
+
+### Known limits
+
+- This is still a beta for Apple silicon Macs on macOS 14 or later.
+- Pasting an image together with text into the chat composer is not fixed in
+  this beta.
+- The Windows build uses the MSIX version 1.0.2.0 for this beta.
+- Provider quirks and platform limits are listed in `docs/known-limitations.md`.
+
+### Release notes for the update prompt
+
+Commandem 1.0.0 beta 2. Fixes two crashes (opening a session in Review, and
+chat panes rebuilding while another tab is selected), speeds up the Bridge,
+Inbox and Reviews, and makes approvals more predictable. It now also comes as
+a signed disk image, which is now the download. This is a beta: report problems through the downloads
+page.
+
+---
+
 ## [1.0.0-beta.1] - Unreleased (draft, 2026-11-19)
 
 The first public beta, numbered 1.0.0-beta.1 (the owner's 2026-12-02 decision;
