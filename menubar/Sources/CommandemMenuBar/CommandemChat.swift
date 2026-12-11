@@ -9875,7 +9875,25 @@ final class ChatRegistry: ObservableObject {
     private init() { RelaunchChatInventory.publish([]) }
 
     private var chats: [String: CommandemChat] = [:] {
-        didSet { publishRelaunchGuardInventory() }
+        didSet {
+            publishRelaunchGuardInventory()
+            // Crash trace (2026-12-11): a pane's chat was torn down and recreated
+            // thousands of times with no eviction logged. Name every removal and
+            // who made it (rate-limited with the CHATGEN lines).
+            if oldValue.count > chats.count || oldValue.keys.contains(where: { chats[$0] == nil }) {
+                for (key, chat) in oldValue where chats[key] == nil {
+                    RenderWatch.noteChatGen("REMOVE key=\(Self.traceKey(key)) running=\(chat.isRunning) messages=\(chat.hasMessages) by=\(Self.removalCallers())")
+                }
+            }
+        }
+    }
+
+    /// The frames that removed a chat, for the REMOVE trace (skips this file's didSet frames).
+    private static func removalCallers() -> String {
+        Thread.callStackSymbols.dropFirst(3).prefix(5).map { line in
+            let parts = line.split(separator: " ", omittingEmptySubsequences: true)
+            return parts.count > 3 ? String(parts[3]) : line
+        }.joined(separator: " <- ")
     }
     private var startupHistoryTask: Task<Void, Never>?
     private var startupHistoryTaskID: UUID?
