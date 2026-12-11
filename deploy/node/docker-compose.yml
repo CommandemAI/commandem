@@ -3,11 +3,13 @@
 #
 #   1. cp .env.example .env   and fill in the four values.
 #   2. docker compose up -d --build
-#   3. The node serves PLAIN HTTP and is published on this host's loopback only.
-#      To reach it from your phone, use Tailscale (phones require it; Android
-#      refuses plain HTTP to LAN addresses) (set COMMANDEM_NODE_BIND to this
-#      host's tailnet address) or a TLS reverse proxy -- see docs/node-deploy.md.
-#      Never publish it on all interfaces of a public host.
+#   3. The node serves HTTPS (a pinned self-signed certificate by default) and is
+#      published on this host's loopback only. To reach it from your phone, set
+#      COMMANDEM_NODE_BIND to this host's address and pair with an https:// URL,
+#      or put Tailscale or a TLS reverse proxy in front -- see docs/node-deploy.md.
+#      While the host side is loopback the entrypoint trusts the Docker bridge
+#      as a proxy; a wider COMMANDEM_NODE_BIND drops that, so plain HTTP from
+#      other machines is refused.
 services:
   node:
     build:
@@ -37,6 +39,11 @@ services:
       # verify it and judges only the address it really bound.
       COMMANDEM_NODE_BIND: "${COMMANDEM_NODE_BIND:-127.0.0.1}"
       COMMANDEM_NODE_PORT: "${COMMANDEM_NODE_PORT:-7375}"
+      # Transport options (all optional; see docs/node-deploy.md).
+      COMMANDEM_NODE_TRUSTED_PROXIES: "${COMMANDEM_NODE_TRUSTED_PROXIES:-}"
+      COMMANDEM_NODE_PUBLIC_URL: "${COMMANDEM_NODE_PUBLIC_URL:-}"
+      COMMANDEM_NODE_ACME_DOMAIN: "${COMMANDEM_NODE_ACME_DOMAIN:-}"
+      COMMANDEM_NODE_ACME_EMAIL: "${COMMANDEM_NODE_ACME_EMAIL:-}"
       # Repos to host: owner/repo, name=url, or full git URLs; comma/space/newline.
       COMMANDEM_NODE_REPOS: "${COMMANDEM_NODE_REPOS}"
       # BYO Claude subscription -- a long-lived token from `claude setup-token`

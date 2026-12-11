@@ -64,7 +64,10 @@ Fill in four values (two more are optional, see the table):
 | `CLAUDE_CODE_OAUTH_TOKEN` | The token from step 1. |
 | `GITHUB_TOKEN` | Only for private repos (a PAT / fine-grained token with `contents:read`). |
 | `COMMANDEM_NODE_PORT` | Optional. The host port (default `7375`); also passed to the node so its startup message names the right port. |
-| `COMMANDEM_NODE_BIND` | Optional. The host address the port is published on. Default `127.0.0.1` (this host only). Set a Tailscale address to reach it from your phone. Plain HTTP. |
+| `COMMANDEM_NODE_BIND` | Optional. The host address the port is published on. Default `127.0.0.1` (this host only). Set the host's address to reach it from another device, then pair with an `https://` URL. |
+| `COMMANDEM_NODE_PUBLIC_URL` | Optional. The address phones use, for example `https://node.example.com:7375`. `commandem pair` on a node needs `--url` or this, and the node's certificate covers its host name. |
+| `COMMANDEM_NODE_ACME_DOMAIN`, `COMMANDEM_NODE_ACME_EMAIL` | Optional. An automatic certificate for a public name (see step 4). |
+| `COMMANDEM_NODE_TRUSTED_PROXIES` | Optional. Proxy addresses or networks whose plain HTTP is served. Compose sets the Docker bridge range for you while the host side is loopback. |
 | `COMMANDEM_NODE_LISTEN` | Optional, advanced. The listen address inside the container, default `0.0.0.0:7375`. Leave it; widen the host side with `COMMANDEM_NODE_BIND`. |
 
 ## 3. Bring it up
@@ -89,18 +92,48 @@ agent runs are possible + the token's age).
 
 ## 4. Reach it from your phone
 
-The node serves plain HTTP and, by default, listens on this machine only
-(`127.0.0.1:7375`; the compose file publishes it on the host's loopback too).
-To reach it from another device, widen it on purpose: pass
+The node serves HTTPS on its port (KI-040). By default it listens on this
+machine only (`127.0.0.1:7375`; compose publishes it on the host's loopback
+too). To reach it from another device, widen it on purpose: pass
 `commandem node --listen <address>`, or for compose set
-`COMMANDEM_NODE_BIND=<this host's tailnet address>` in `.env`. A wider bind
-prints a warning, because the bearer token then crosses the network in the
-clear. Bind beyond loopback only over Tailscale or a trusted network until
-HTTPS lands (known issue KI-040).
+`COMMANDEM_NODE_BIND=<this host's address>` in `.env`.
 
-**With Tailscale (phones require it).** Install Tailscale on the host and your
-phone and join the same tailnet. The node itself speaks plain HTTP, so the
-best setup keeps it on loopback and puts Tailscale's own TLS in front of it:
+Which certificate it presents is your choice, one of:
+
+- **Its own pinned certificate (default).** A self-signed key kept in the
+  support directory (`/data/tls` in compose, so it survives restarts). Phones
+  pin that key at pairing and trust nothing else. Browsers cannot pin, so they
+  show a warning, and the service worker and web push will not register. Use
+  one of the next two for browsers.
+- **Your certificate.** `--tls-cert <file> --tls-key <file>`. The key file must
+  be mode 0600 or the node refuses to start.
+- **An automatic certificate.** `--acme-domain node.example.com` (with
+  `--acme-email you@example.com`; the cache defaults to `<support dir>/acme`,
+  mode 0700, or set `--acme-cache`). The node answers the TLS-ALPN-01
+  challenge on its own port, so the public name must reach the node as port
+  **443** (`--listen 0.0.0.0:443`, or compose with
+  `COMMANDEM_NODE_PORT=443`). Port 80 (HTTP-01) is not served. The node
+  accepts the certificate authority's terms of service for you by running
+  this. The default authority is Let's Encrypt. This path has been tested
+  against a stub authority only, never a real one.
+
+**Plain HTTP stays gated.** The node accepts plain HTTP only from this machine,
+from Tailscale peers arriving on the host's Tailscale address, and from proxies
+you declare (`--behind-proxy --trusted-proxies <addresses or networks>`). Every
+other plain request gets `426` with the HTTPS address to use.
+
+> **Pending Linux verification.** The Tailscale rule depends on Go flagging
+> `tailscale0` as a point-to-point interface on Linux. That has been checked on
+> macOS only, so until the Linux run confirms it, treat plain HTTP over
+> Tailscale on a Linux node as unverified and prefer `https://`. The compose
+> default, `commandem pair` from inside the container, and the other Linux
+> checks are in the same state. Tailscale in userspace mode has no interface to
+> match and is refused. Known issue KI-040 stays open until then.
+
+**Behind a proxy.** If Caddy, nginx or `tailscale serve` ends TLS in front of
+the node, run it with `--behind-proxy --trusted-proxies <proxy address>`, or
+`--no-tls` as well to skip the node's own certificate. `--no-tls` on a wide
+bind without `--behind-proxy` is refused (exit 2).
 
 ```bash
 tailscale serve --bg --https=443 http://127.0.0.1:7375
@@ -108,27 +141,22 @@ tailscale serve --bg --https=443 http://127.0.0.1:7375
 
 The phone then uses `https://<node-name>.<tailnet>.ts.net` (no port). This
 command is from Tailscale's documentation and was not run for this guide;
-check `tailscale serve --help` on your version. The other option is to bind the
-node to the host's tailnet address and use plain HTTP over the tailnet
-(WireGuard encrypts that leg): `commandem node --listen <tailnet ip>:7375`, or
-for compose `COMMANDEM_NODE_BIND=<tailnet ip>` in `.env`, then
-`http://<tailnet ip>:7375`.
+check `tailscale serve --help` on your version.
 
-Nothing is exposed publicly; only your devices can reach it.
-
-**Without Tailscale:** put the node behind a TLS reverse proxy (Caddy is one
-line). Do **not** expose `:7375` on the raw public internet — the token is the
-only wall, and TLS keeps it off the wire.
+Nothing is exposed publicly unless you publish the port; only your devices can
+reach it. Do **not** expose `:7375` on the raw public internet over plain HTTP.
 
 ## 5. Pair the phone
 
 On the node (or via `docker compose exec node commandem pair`):
 
 ```bash
-commandem pair
+commandem pair --url https://<node address>:7375
 ```
 
-It prints a QR + one-time code. Scan it in the iOS app's **Scan to pair**. The
+A node has no Mac-style name to guess, so `--url` (or
+`COMMANDEM_NODE_PUBLIC_URL`) is required when there is no Tailscale name. It
+prints a QR + one-time code. Scan it in the iOS app's **Scan to pair**. The
 phone gets its **own revocable** device token — revoke a lost phone with
 `commandem pair --revoke <name>`, the others keep working.
 
