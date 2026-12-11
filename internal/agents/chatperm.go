@@ -747,9 +747,12 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// entries (wipe, policy files, gate config) keep their card. A rule the user wrote
 		// sets isPolicyAsk and never reaches this branch.
 		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
-		reason := "Blocked by built-in " + namedNote + ". Not asked outside Ask mode; lift the entry with `commandem policy` or use Ask mode."
+		entry, _, _ := strings.Cut(strings.TrimPrefix(namedNote, "protected entry "), " ")
+		reason := "Blocked by the built-in " + entry + " check (a protected entry). It is not asked outside Ask mode; the owner can run this in Ask mode or change the entry in Commandem's policy."
 		g.audit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339), Project: g.project, Tool: p.ToolName,
-			Preview: policyQuery, Kind: "gate", Decision: "deny", Reason: reason})
+			Preview: policyQuery, Kind: "gate", Decision: "deny", Reason: reason,
+			V: 2, ID: id, Agent: firstNonEmpty(provider, "claude"), Mode: g.tier.String(), Cause: CauseBuiltinCheck, Entry: entry})
+		g.emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Blocked without a card (not in Ask mode): the built-in " + entry + " check."})
 		writeDecision(conn, permDecision{Decision: "deny", Reason: reason})
 		return
 	}
@@ -2180,6 +2183,7 @@ type auditEntry struct {
 	Agent      string   `json:"agent,omitempty"`
 	Mode       string   `json:"mode,omitempty"`
 	Cause      string   `json:"cause,omitempty"`
+	Entry      string   `json:"entry,omitempty"` // protected entry that decided the row (additive)
 	Causes     []string `json:"causes,omitempty"`
 	Prompted   *bool    `json:"prompted,omitempty"`
 	Resolution string   `json:"resolution,omitempty"`
