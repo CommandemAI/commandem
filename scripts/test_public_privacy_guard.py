@@ -20,7 +20,8 @@ class GuardTests(unittest.TestCase):
         nohooks = self.root / "nohooks"; nohooks.mkdir()
         g(self.repo, "config", "core.hooksPath", str(nohooks))
         (self.repo / "README.md").write_text("hi\n"); g(self.repo, "add", "-A"); g(self.repo, "commit", "-qm", "init")
-        self.cfg = self.root / "patterns.json"
+        (self.root / "support").mkdir()
+        self.cfg = self.root / "support" / "privacy-patterns.json"
         self.cfg.write_text(json.dumps({
             "patterns": {"planted token": "forbidden-token-[0-9]+", "planted name": "bareword"},
             "allow": {"public site form": r"bareword\.example", "byline": r"(?<=<p>)First bareword(?= and )"}}))
@@ -28,10 +29,10 @@ class GuardTests(unittest.TestCase):
     def run_guard(self, *args, cwd=None, cfg="default", inp=None):
         env = {**os.environ, **ENV}
         env.pop("COMMANDEM_PRIVACY_PATTERNS", None)
-        env["COMMANDEM_SUPPORT_DIR"] = str(self.root / "support")
+        env["COMMANDEM_GUARD_TEST_SUPPORT_DIR"] = str(self.root / "support")
         env["COMMANDEM_VAULT"] = str(self.root / "novault")
         if cfg == "default":
-            env["COMMANDEM_PRIVACY_PATTERNS"] = str(self.cfg)
+            pass  # the support-dir file written in setUp is the real source
         elif cfg:
             env["COMMANDEM_PRIVACY_PATTERNS"] = cfg
         return subprocess.run(["python3", "-I", str(GUARD), *args], cwd=str(cwd or self.repo), capture_output=True,
@@ -64,12 +65,14 @@ class GuardTests(unittest.TestCase):
         self.assertNotIn("forbidden-token-42", r.stderr)  # never echoes the matched value
 
     def test_missing_config_fails_closed_in_primary(self):
+        self.cfg.unlink()
         self.public(); self.stage("docs/x.md", "ok\n")
         r = self.run_guard("--staged", cfg=str(self.root / "absent.json"))
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("patterns", r.stderr)
 
     def test_missing_config_is_disclosed_and_skipped_in_a_workbench(self):
+        self.cfg.unlink()
         self.public()
         wb = self.root / "wb"; g(self.repo, "worktree", "add", "-q", "-b", "wb", str(wb))
         (wb / "docs").mkdir(); (wb / "docs/x.md").write_text("ok\n"); g(wb, "add", "docs/x.md")
@@ -121,8 +124,6 @@ class GuardTests(unittest.TestCase):
     # --- review of d5393a16b: bypasses ---
 
     def test_env_patterns_file_adds_to_the_support_file_never_replaces_it(self):
-        sup = self.root / "support"; sup.mkdir()
-        (sup / "privacy-patterns.json").write_text(json.dumps({"patterns": {"planted token": "forbidden-token-[0-9]+"}}))
         harmless = self.root / "harmless.json"; harmless.write_text(json.dumps({"patterns": {"nothing": "zzz-never-matches"}}))
         self.public(); self.stage("docs/y.md", "forbidden-token-9\n")
         r = self.run_guard("--staged", cfg=str(harmless))
@@ -157,6 +158,7 @@ class GuardTests(unittest.TestCase):
         self.assertNotIn("Traceback", r.stderr)
 
     def test_public_remote_fails_closed_in_a_worktree_without_patterns(self):
+        self.cfg.unlink()
         g(self.repo, "remote", "add", "origin", "https://github.com/CommandemAI/commandem.git")
         wb = self.root / "wb"; g(self.repo, "worktree", "add", "-q", "-b", "wb", str(wb))
         (wb / "docs").mkdir(); (wb / "docs/x.md").write_text("ok\n"); g(wb, "add", "docs/x.md")
@@ -179,8 +181,7 @@ class GuardTests(unittest.TestCase):
         return "refs/heads/main %s refs/heads/main %s\n" % (head, base)
 
     def run_hook(self, line, trailers_only=True, path=None):
-        env = {**os.environ, **ENV, "COMMANDEM_PRIVACY_PATTERNS": str(self.cfg),
-               "COMMANDEM_SUPPORT_DIR": str(self.root / "support"), "COMMANDEM_VAULT": str(self.root / "novault")}
+        env = {**os.environ, **ENV, "COMMANDEM_GUARD_TEST_SUPPORT_DIR": str(self.root / "support"), "COMMANDEM_VAULT": str(self.root / "novault")}
         if trailers_only:
             env["COMMANDEM_TRAILERS_ONLY"] = "1"
         if path:
@@ -215,6 +216,40 @@ class GuardTests(unittest.TestCase):
         r = self.run_hook(line, path=str(bindir))
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("python3", r.stderr)
+
+    # --- review of a4bd2bf5e: env-only bypasses ---
+
+    def probe_env(self, **extra):
+        home = self.root / "emptyhome"; home.mkdir(exist_ok=True)
+        sup = self.root / "emptysupport"; sup.mkdir(exist_ok=True)
+        env = {**os.environ, **ENV, "HOME": str(home), "COMMANDEM_SUPPORT_DIR": str(sup)}
+        env.pop("COMMANDEM_GUARD_TEST_SUPPORT_DIR", None); env.pop("COMMANDEM_VAULT", None)
+        env.update(extra)
+        return env
+
+    def test_probe_empty_support_dir_and_empty_env_file_cannot_switch_the_check_off(self):
+        # A line the real patterns file flags (a co-author trailer). With the support dir and HOME
+        # pointed at empty folders and an empty env patterns file, the old guard had no patterns.
+        self.public(); self.stage("docs/x.md", "Co-Authored-By: x <x@example.com>\n")
+        empty = self.root / "empty.json"; empty.write_text(json.dumps({"patterns": {}}))
+        env = self.probe_env(COMMANDEM_PRIVACY_PATTERNS=str(empty))
+        r = subprocess.run(["python3", "-I", str(GUARD), "--staged"], cwd=str(self.repo), capture_output=True, text=True, env=env)
+        self.assertNotEqual(r.returncode, 0, r.stderr)
+
+    def test_probe_env_file_alone_is_never_enough(self):
+        self.cfg.unlink()
+        self.public(); self.stage("docs/x.md", "ok\n")
+        harmless = self.root / "harmless.json"; harmless.write_text(json.dumps({"patterns": {"nothing": "zzz-never-matches"}}))
+        r = self.run_guard("--staged", cfg=str(harmless))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("public-privacy-guard:", r.stderr)
+
+    def test_probe_env_file_allow_rule_cannot_blank_the_check(self):
+        self.public(); self.stage("docs/y.md", "see forbidden-token-5\n")
+        evil = self.root / "evil.json"; evil.write_text(json.dumps({"patterns": {}, "allow": {"everything": ".*"}}))
+        r = self.run_guard("--staged", cfg=str(evil))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("planted token", r.stderr)
 
     def test_no_personal_values_are_hardcoded(self):
         src = GUARD.read_text()

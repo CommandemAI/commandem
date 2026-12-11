@@ -6,9 +6,11 @@ naming CommandemAI/commandem. Two checks on what is being committed or pushed:
   1. no path covered by a private-companion rule (scripts/sync-private-companion.py RULES);
   2. no added line matching a privacy pattern.
 The patterns carry personal values, so they are never in this repo. They load from, in order:
-<support dir>/privacy-patterns.json, $COMMANDEM_VAULT/commandem/tools/privacy-patterns.json and
-$COMMANDEM_PRIVACY_PATTERNS. Every file that exists is merged; the environment can add one but
-never replace the others. An unreadable file is a refusal. Format:
+the real support dir's privacy-patterns.json (read from the account database, not from
+COMMANDEM_SUPPORT_DIR or HOME), $COMMANDEM_VAULT/commandem/tools/privacy-patterns.json and
+$COMMANDEM_PRIVACY_PATTERNS. Every file that exists is merged. Allow rules come only from the support-dir file;
+an environment file can add patterns, never allow rules, and is never enough alone. An empty merged
+set or an unreadable file is a refusal. Format:
 {"patterns": {"<name>": "<regex>"}, "allow": {"<name>": "<regex>"}}. An allow rule names a
 public form (a domain, a repo name, a byline): matches of it are blanked from an added line
 before the patterns run, so the bare name elsewhere on the same line still fails. A missing file fails closed in the primary
@@ -16,7 +18,7 @@ checkout and wherever the remote names the public repo; in a linked worktree fla
 by config it is skipped with a notice.
 It never prints a matched value, only the pattern name, file and line number.
 """
-import importlib.util, json, os, re, subprocess, sys
+import importlib.util, json, os, pwd, re, subprocess, sys
 from pathlib import Path
 
 PUBLIC_MARK = "CommandemAI/commandem"
@@ -38,38 +40,49 @@ def load_rules():
 
 
 def support_dir():
-    d = os.environ.get("COMMANDEM_SUPPORT_DIR")
-    return Path(d) if d else Path.home() / "Library/Application Support/Commandem"
+    """The REAL support directory, from the account database, never from COMMANDEM_SUPPORT_DIR or
+    HOME (an environment that points them at an empty folder must not switch the check off).
+    Tests use their own flag."""
+    t = os.environ.get("COMMANDEM_GUARD_TEST_SUPPORT_DIR")
+    if t:
+        return Path(t)
+    h = Path(pwd.getpwuid(os.getuid()).pw_dir)
+    return h / "Library/Application Support/Commandem" if sys.platform == "darwin" else h / ".local/share/commandem"
 
 
 def config_candidates():
-    """Every place a patterns file may live. They are merged, so naming one more file through
-    the environment can add patterns but never replace or switch off the others."""
-    c = []
-    if os.environ.get("COMMANDEM_PRIVACY_PATTERNS"):
-        c.append(Path(os.environ["COMMANDEM_PRIVACY_PATTERNS"]))
-    c.append(support_dir() / "privacy-patterns.json")
+    """(role, path). The support-dir file is the trusted source. The vault file adds patterns. The
+    environment file is a convenience that can only add patterns: never allow rules, and never
+    enough on its own."""
+    c = [("support", support_dir() / "privacy-patterns.json")]
     if os.environ.get("COMMANDEM_VAULT"):
-        c.append(Path(os.environ["COMMANDEM_VAULT"]) / "commandem/tools/privacy-patterns.json")
+        c.append(("vault", Path(os.environ["COMMANDEM_VAULT"]) / "commandem/tools/privacy-patterns.json"))
+    if os.environ.get("COMMANDEM_PRIVACY_PATTERNS"):
+        c.append(("env", Path(os.environ["COMMANDEM_PRIVACY_PATTERNS"])))
     return c
 
 
 def load_patterns():
-    """(patterns, allow) merged from every existing file, or None when none exists.
-    Any file that exists but cannot be read or parsed is an explicit refusal."""
-    pats, allow, found = {}, {}, False
-    for p in config_candidates():
+    """(patterns, allow) merged, or None when no file exists. Refuses (SystemExit) when a file is
+    unreadable or malformed, when the merged set is empty, or when only an environment file exists."""
+    pats, allow, found, trusted = {}, {}, False, False
+    for role, p in config_candidates():
         if not p.exists():
             continue
         found = True
+        trusted = trusted or role != "env"
         try:
             d = json.loads(p.read_text())
             for k, v in d["patterns"].items():
                 pats["%s [%s]" % (k, p.name) if k in pats else k] = re.compile(v.encode(), re.I)
-            for k, v in d.get("allow", {}).items():
-                allow["%s [%s]" % (k, p.name) if k in allow else k] = re.compile(v.encode(), re.I)
+            if role == "support":
+                for k, v in d.get("allow", {}).items():
+                    allow[k] = re.compile(v.encode(), re.I)
         except (OSError, ValueError, KeyError, TypeError, AttributeError, re.error) as e:
             raise SystemExit("public-privacy-guard: REFUSED: unreadable privacy patterns file %s (%s)" % (p, type(e).__name__))
+    if found and (not pats or not trusted):
+        raise SystemExit("public-privacy-guard: REFUSED: no usable patterns (the merged set is empty, or only an "
+                         "environment file exists; the support-dir file must supply them)")
     return (pats, allow) if found else None
 
 
@@ -127,7 +140,7 @@ def gate(paths, diff, url=""):
     if pats is None:
         if is_primary() or public_remote(url):
             print("public-privacy-guard: REFUSED: no privacy patterns file found (%s); fail closed in the "
-                  "primary checkout and wherever the remote is public" % ", ".join(str(c) for c in config_candidates()),
+                  "primary checkout and wherever the remote is public" % ", ".join(str(c[1]) for c in config_candidates()),
                   file=sys.stderr)
             return 1
         print("public-privacy-guard: pattern check skipped in a linked worktree (no patterns file); "

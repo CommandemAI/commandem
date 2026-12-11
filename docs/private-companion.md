@@ -121,9 +121,12 @@ bare owner name elsewhere, even on the same line as an allowed form, still fails
   checkout (a workbench shares that config). Remote URLs naming the public repo also activate the
   guard, compared without regard to case, but the explicit setting covers a renamed remote or a
   mirror URL.
-- **Patterns files merge.** The support-dir file, the vault file and `$COMMANDEM_PRIVACY_PATTERNS`
-  are all read when they exist; the environment variable adds a file and cannot replace or turn off
-  the others. An unreadable or malformed file is an explicit refusal.
+- **Patterns files merge, with a trusted source.** The real support directory's
+  `privacy-patterns.json` is read from the account database, not from `COMMANDEM_SUPPORT_DIR` or
+  `HOME` (tests use their own flag). The vault file and `$COMMANDEM_PRIVACY_PATTERNS` are read when
+  they exist and only add patterns. Allow rules come from the support-dir file alone. An empty
+  merged set, an environment file with no support-dir or vault file beside it, and an unreadable or
+  malformed file are each an explicit refusal.
 - **Fail closed:** a missing patterns file refuses in the primary checkout and in any checkout whose
   remote names the public repo. The pre-push hook runs the guard in every mode (including the
   trailers-only fast path) and refuses when the repo is public and the guard script or `python3` is
