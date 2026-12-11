@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/CommandemAI/commandem/internal/decisions"
+	"github.com/CommandemAI/commandem/internal/safeerr"
 )
 
 const maxWebDecisionBodyBytes = 64 * 1024
@@ -24,14 +25,14 @@ func (s *webServer) handleDecision(w http.ResponseWriter, r *http.Request) {
 	}
 	d, err := decodeWebDecision(body)
 	if err != nil {
-		webJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		webJSON(w, http.StatusBadRequest, map[string]string{"error": safeerr.Clean(err.Error(), "invalid decision")})
 		return
 	}
 	got, wrote, err := decisions.Record(d, webDecisionOrigin(s, r))
 	switch {
 	case err != nil && decisions.IsInvalid(err):
 		// The text is one of the package's fixed validation messages.
-		webJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		webJSON(w, http.StatusBadRequest, map[string]string{"error": safeerr.Clean(err.Error(), "invalid decision")})
 	case err != nil:
 		logWebReadFailure("record decision", err)
 		webJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not record the decision"})
