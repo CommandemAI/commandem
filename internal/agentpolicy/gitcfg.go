@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -23,6 +24,9 @@ func parseGitConfig(text string) (entries []cfgEntry, ok bool) {
 	section, sub := "", ""
 	for _, line := range strings.Split(text, "\n") {
 		l := strings.TrimSpace(strings.TrimSuffix(line, "\r"))
+		if strings.HasSuffix(l, `\`) {
+			return nil, false // a continuation line: not parsed, so fail closed
+		}
 		if l == "" || l[0] == '#' || l[0] == ';' {
 			continue
 		}
@@ -183,7 +187,9 @@ func cfgFilesGitReads(admin, common, home string) (files []string, ok bool) {
 
 // systemConfigRun runs `git config --system --show-origin --list` with a clean
 // environment. A test replaces it.
-var systemConfigRun = func() (stdout, stderr string, err error) {
+var systemConfigRun = runSystemConfig
+
+func runSystemConfig() (stdout, stderr string, err error) {
 	cmd := exec.Command("git", "config", "--system", "--show-origin", "--list")
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "GIT_TERMINAL_PROMPT=0"}
 	var so, se strings.Builder
@@ -202,10 +208,65 @@ var systemConfigRun = func() (stdout, stderr string, err error) {
 	return so.String(), se.String(), err
 }
 
-// systemConfigFiles returns the files git reads as its system config (read from
-// git itself: Homebrew puts it at /opt/homebrew/etc/gitconfig, not /etc). ok is
-// false when it cannot be determined; no system config at all is (nil, true).
+// sysCache holds the probe result for the life of the process: the probe starts
+// git, and the gate classifies every Bash call.
+var sysCache struct {
+	sync.Mutex
+	done  bool
+	files []string
+	ok    bool
+}
+
+// SetSystemConfigProbe replaces the probe (a test seam for other packages'
+// fixtures) and clears the cache. The returned function restores the real one.
+func SetSystemConfigProbe(run func() (stdout, stderr string, err error)) (restore func()) {
+	old := systemConfigRun
+	systemConfigRun = run
+	resetSystemConfigCache()
+	return func() { systemConfigRun = old; resetSystemConfigCache() }
+}
+
+func resetSystemConfigCache() {
+	sysCache.Lock()
+	sysCache.done = false
+	sysCache.Unlock()
+}
+
+// systemConfigFiles returns the files git reads as its system config: the ones
+// git reports (Homebrew keeps them outside /etc) plus /etc/gitconfig and the
+// Homebrew paths when present. ok is false when git's answer cannot be
+// determined; no system config at all is (nil, true). Cached per process.
 func systemConfigFiles() (files []string, ok bool) {
+	sysCache.Lock()
+	defer sysCache.Unlock()
+	if !sysCache.done {
+		sysCache.files, sysCache.ok = probeSystemConfig()
+		sysCache.done = true
+	}
+	return sysCache.files, sysCache.ok
+}
+
+// knownSystemConfigPaths are scanned whenever present, whatever git reports.
+var knownSystemConfigPaths = []string{"/etc/gitconfig", "/opt/homebrew/etc/gitconfig", "/usr/local/etc/gitconfig"}
+
+func probeSystemConfig() (files []string, ok bool) {
+	files, ok = gitReportedSystemConfig()
+	if !ok {
+		return nil, false
+	}
+	seen := map[string]bool{}
+	for _, f := range files {
+		seen[f] = true
+	}
+	for _, f := range knownSystemConfigPaths {
+		if _, err := os.Stat(f); err == nil && !seen[f] {
+			files = append(files, f)
+		}
+	}
+	return files, true
+}
+
+func gitReportedSystemConfig() (files []string, ok bool) {
 	so, se, err := systemConfigRun()
 	if err != nil {
 		if strings.Contains(se, "No such file or directory") && !strings.Contains(se, "not found") {

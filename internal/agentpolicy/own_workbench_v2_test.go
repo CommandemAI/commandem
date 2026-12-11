@@ -285,5 +285,5 @@ func TestWorkbenchGitPointerWriteIsProtected(t *testing.T) {
 // The tests run with no system git config unless a test sets one, so the
 // machine's own (Homebrew) config cannot change a result.
 func init() {
-	systemConfigRun = func() (string, string, error) { return "", "", nil }
+	SetSystemConfigProbe(func() (string, string, error) { return "", "", nil })
 }
