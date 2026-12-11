@@ -1087,6 +1087,15 @@ commandem web --token-file F    # mobile web dashboard: status + dispatch
   local queue. `commandem land status [id] [--json]` lists queued requests
   and checks whether each commit is already on its registered project's
   `main` branch.
+- `commandem land hold --reason <text>` pauses new landing requests after
+  the current job. `commandem land resume` clears the hold. A corrupt control
+  ledger is kept as `control.json.corrupt` and replaced by a held one; the
+  `resume` that finds it refuses and names the file, so a second `resume` is
+  the deliberate one. Invalid queue entries are kept as
+  `quarantine/<id>.json.corrupt`; a request from a newer Commandem is skipped
+  and left in place.
+  `commandem land reorder <id> --first` and `commandem land cancel <id>`
+  apply to pending requests.
 - `commandem land <sha> --message <text>` merges an exact commit into a clean
   primary `main` checkout. It checks the project's write window, checks for
   conflicts without writing the checkout, and runs the installed merge and
