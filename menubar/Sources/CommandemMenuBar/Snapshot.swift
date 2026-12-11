@@ -2941,6 +2941,10 @@ enum Snapshot {
         unread.squadrons = nil
         unread.squadronsFailure = "squadron ls failed or its output was unreadable"
         squadronShot("85-bridge-squadrons-unread", unread, scope: .project("Commandem"), height: 260)
+        // A failed refresh keeps the last rows and says so.
+        var stale = BridgeFixtures.withSquadrons([BridgeFixtures.squadronBeta, BridgeFixtures.squadronWebsite])
+        stale.squadronsFailure = "squadron ls timed out"
+        squadronShot("86-bridge-squadrons-stale-list", stale, height: 700)
         renderSquadronCardAndComposerSamples(into: dir)
         renderExpandedSquadronSamples(into: dir)
     }
