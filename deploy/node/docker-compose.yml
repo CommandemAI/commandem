@@ -7,9 +7,8 @@
 #      published on this host's loopback only. To reach it from your phone, set
 #      COMMANDEM_NODE_BIND to this host's address and pair with an https:// URL,
 #      or put Tailscale or a TLS reverse proxy in front -- see docs/node-deploy.md.
-#      While the host side is loopback the entrypoint trusts the Docker bridge
-#      as a proxy; a wider COMMANDEM_NODE_BIND drops that, so plain HTTP from
-#      other machines is refused.
+#      No proxy is trusted unless you declare one (COMMANDEM_NODE_TRUSTED_PROXIES),
+#      so plain HTTP from other machines is refused.
 services:
   node:
     build:

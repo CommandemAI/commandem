@@ -187,7 +187,7 @@ func (g *Gate) AllowPlain(local, remote netip.Addr) (bool, string) {
 			return true, ""
 		}
 	}
-	return false, fmt.Sprintf("the request did not arrive on this Mac's Tailscale address (it arrived on %s)", local)
+	return false, fmt.Sprintf("the request did not arrive on %s's Tailscale address (it arrived on %s)", g.subject(), local)
 }
 
 // Handler wraps next so that a plain-HTTP request is served only when

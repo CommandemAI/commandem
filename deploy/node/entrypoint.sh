@@ -28,16 +28,17 @@ git config --global --add safe.directory '*' || true
 # COMMANDEM_NODE_TLS_CERT/KEY or COMMANDEM_NODE_ACME_DOMAIN say otherwise); plain
 # HTTP is gated.
 #
-# While the host side publishes on loopback, the node sees the Docker bridge as
-# the peer, so the bridge range is declared a trusted proxy. A wider
-# COMMANDEM_NODE_BIND drops it: remote plain HTTP is then refused and clients
-# use https://. COMMANDEM_NODE_TRUSTED_PROXIES overrides the range.
+# No proxy is trusted by default. Plain HTTP is accepted only from this
+# container itself and from Tailscale; everything else must use https://.
+# A proxy that ends TLS in front of the node is declared, never assumed: set
+# COMMANDEM_NODE_TRUSTED_PROXIES to its address or network (for example the
+# bridge gateway, 172.18.0.1). Trusting the whole Docker bridge range would
+# let any container on the host reach the node over plain HTTP and read the
+# bearer token in the clear.
 if [ "$#" -eq 0 ]; then
     set -- node --listen "${COMMANDEM_NODE_LISTEN:-0.0.0.0:7375}"
-    case "${COMMANDEM_NODE_BIND:-127.0.0.1}" in
-        127.*|::1|localhost)
-            set -- "$@" --behind-proxy --trusted-proxies "${COMMANDEM_NODE_TRUSTED_PROXIES:-172.16.0.0/12}"
-            ;;
-    esac
+    if [ -n "${COMMANDEM_NODE_TRUSTED_PROXIES:-}" ]; then
+        set -- "$@" --behind-proxy --trusted-proxies "${COMMANDEM_NODE_TRUSTED_PROXIES}"
+    fi
 fi
 exec commandem "$@"

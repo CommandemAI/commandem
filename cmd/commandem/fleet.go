@@ -18,8 +18,12 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"sort"
 	"strings"
@@ -375,6 +379,12 @@ func fleetAddOutpostNode(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: fleet add needs the node's bearer token (--token-file <f> or --token <tok>).")
 		return 2
 	}
+	if pin != "" {
+		if err := verifyNodePin(rawURL, pin); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: --pin: %v\n", err)
+			return 1
+		}
+	}
 	if err := fleet.Add(fleet.Node{Name: name, BaseURL: rawURL, Token: token, Slots: slots, Pin: pin}); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
@@ -654,4 +664,31 @@ func fleetStaleBannerLine(names []string) string {
 	return fmt.Sprintf(
 		"Fleet node(s) unreachable on repeated pulls: %s (`commandem fleet rm <name>` to clean up)",
 		strings.Join(names, ", "))
+}
+
+// verifyNodePin handshakes with the node and checks that the key it presents
+// has the pin. Nothing is sent but the TLS handshake: no token, no request.
+// An unreachable node cannot confirm the pin, so it is refused too.
+func verifyNodePin(rawURL, pin string) error {
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" {
+		return errors.New("a pin applies only to an https:// node URL")
+	}
+	cfg, err := tlscert.ClientConfig(pin)
+	if err != nil {
+		return err
+	}
+	port := u.Port()
+	if port == "" {
+		port = "443"
+	}
+	d := &net.Dialer{Timeout: 5 * time.Second}
+	conn, err := tls.DialWithDialer(d, "tcp", net.JoinHostPort(u.Hostname(), port), cfg)
+	if err != nil {
+		if errors.Is(err, tlscert.ErrPinMismatch) {
+			return fmt.Errorf("the node at %s presents a different certificate than this pin; check the pin printed by `commandem pair` on the node", rawURL)
+		}
+		return fmt.Errorf("could not verify the pin against %s: %v (the node must be reachable to register a pin)", rawURL, err)
+	}
+	return conn.Close()
 }
