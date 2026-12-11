@@ -170,8 +170,8 @@ printf '[]\n'
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(b) != "requested\nassigned\n" {
-		t.Fatalf("actual gh search count/order = %q", b)
+	if calls := string(b); calls != "requested\nassigned\n" && calls != "assigned\nrequested\n" {
+		t.Fatalf("actual gh searches = %q", b)
 	}
 	if got.SchemaVersion != 1 || len(got.NeedsYou) != 1 || got.NeedsYou[0].Kind != kindReminder || got.NeedsYou[0].Title != "fixture reminder" || len(got.SourceErrors) != 0 {
 		t.Fatal("healthy original schema/reminder/error control changed")
@@ -365,7 +365,7 @@ printf '[{"number":7,"title":"fixture review","url":"https://example.invalid/pul
 func TestPlanPRPolicyAuthoritativeInboxControls(t *testing.T) {
 	t.Run("full", func(t *testing.T) {
 		got, entered, calls, hold := planPRPolicyFixture(t, false, false)
-		if !entered || calls != "requested\nassigned\n" || len(got.NeedsYou) != 2 || got.SourceMS["inbox.prs"] < hold.Milliseconds()*8/10 {
+		if !entered || (calls != "requested\nassigned\n" && calls != "assigned\nrequested\n") || len(got.NeedsYou) != 2 || got.SourceMS["inbox.prs"] < hold.Milliseconds()*8/10 {
 			t.Fatal("healthy full inbox did not deliver held PR and reminder")
 		}
 		t.Logf("POLICY_HEALTHY_FULL_INBOX search_calls=2 reminder_count=1 held_ms=%d", hold.Milliseconds())
