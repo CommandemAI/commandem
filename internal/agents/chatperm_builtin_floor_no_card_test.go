@@ -101,6 +101,16 @@ func TestBuiltinFloorShapesAndControls(t *testing.T) {
 			t.Errorf("an unbound posture must not run a floor hit through an armed override: %s (%s)", d.Decision, d.Reason)
 		}
 	})
+	t.Run("armed override with a bound but non-interactive posture", func(t *testing.T) {
+		f := fullFixture()
+		f.g.allowOverride = true
+		f.g.approvalPostureBound = true
+		f.g.approvalPosture.interactive = false // bound, but no one is there to answer
+		d := f.ask(t, "Bash", map[string]string{"command": reset})
+		if d.Decision == "allow" {
+			t.Errorf("a non-interactive posture must not run a floor hit through an armed override: %s (%s)", d.Decision, d.Reason)
+		}
+	})
 	t.Run("session allow is not consent for a floor hit", func(t *testing.T) {
 		f := fullFixture()
 		f.g.sessionAllows = []string{"git"}

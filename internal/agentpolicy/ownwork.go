@@ -104,12 +104,17 @@ func ownCall(q ProtectedQuery, home string) string {
 			return ""
 		}
 	}
+	effDir := q.Cwd
 	if len(parts) == 2 {
 		f := strings.Fields(parts[0])
 		if len(f) != 2 || f[0] != "cd" || !filepath.IsAbs(f[1]) || !inOwnWorkbench(q.ProjectRoot, f[1]) {
 			return ""
 		}
+		effDir = f[1]
 		parts = parts[1:]
+	}
+	if !gitResolvesToOwn(q.ProjectRoot, effDir) {
+		return ""
 	}
 	f := strings.Fields(parts[0])
 	if len(f) < 2 || f[0] != "git" {
@@ -132,6 +137,60 @@ func ownCall(q ProtectedQuery, home string) string {
 		return ""
 	}
 	return "push"
+}
+
+// gitResolvesToOwn proves, from files, that git run in dir works on the lane's
+// own workbench and nothing else. Two filesystem edits redirect git without
+// any floor hit of their own: a nested .git pointer (git stops at the first
+// .git it meets walking up, and a `gitdir:` file there can name the main
+// checkout) and a per-worktree core.worktree in the worktree's admin
+// config.worktree. So the first .git walking up from dir must be
+// <root>/.git, and the admin config.worktree must set no worktree key and
+// include nothing. Anything unreadable fails closed.
+func gitResolvesToOwn(projectRoot, dir string) bool {
+	root := ownWorkbenchRoot(projectRoot)
+	d := realDir(dir)
+	if root == "" || d == "" {
+		return false
+	}
+	for {
+		if _, err := os.Lstat(filepath.Join(d, ".git")); err == nil {
+			if d != root {
+				return false
+			}
+			break
+		} else if !os.IsNotExist(err) {
+			return false
+		}
+		up := filepath.Dir(d)
+		if up == d {
+			return false
+		}
+		d = up
+	}
+	gitFile, err := os.ReadFile(filepath.Join(root, ".git"))
+	if err != nil || len(gitFile) > 4096 {
+		return false
+	}
+	gd, ok := strings.CutPrefix(strings.TrimSpace(string(gitFile)), "gitdir: ")
+	if !ok || !filepath.IsAbs(gd) {
+		return false
+	}
+	cw, err := os.ReadFile(filepath.Join(gd, "config.worktree"))
+	if err != nil {
+		return os.IsNotExist(err)
+	}
+	if len(cw) > 1<<20 {
+		return false
+	}
+	for _, line := range strings.Split(string(cw), "\n") {
+		l := strings.ToLower(strings.TrimSpace(line))
+		k, _, _ := strings.Cut(l, "=")
+		if strings.TrimSpace(k) == "worktree" || strings.HasPrefix(l, "[include") || strings.HasPrefix(l, "[ include") {
+			return false
+		}
+	}
+	return true
 }
 
 // ownRemotes returns each remote's url in the workbench's repository (its
@@ -201,6 +260,9 @@ func ownRemotes(root, home string) map[string]string {
 		case "pushurl":
 			return nil
 		case "url":
+			if _, dup := urls[cur]; dup {
+				return nil // more than one url: a push goes to all of them
+			}
 			urls[cur] = strings.TrimSpace(v)
 		}
 	}
@@ -212,13 +274,53 @@ func ownRemotes(root, home string) map[string]string {
 	return urls
 }
 
-// rewritesRemotes reports a config that can rewrite push targets or pull in
-// more configuration.
+// rewritesRemotes reports a config that can rewrite push targets, pull in
+// more configuration, or make a push run other code or reach another place:
+// any remote's mirror, push refspec, vcs or receivepack; core.sshCommand,
+// core.hooksPath, core.gitProxy or core.askPass; a credential helper (plain or
+// URL-scoped) other than the two safe helpers.
 func rewritesRemotes(cfg string) bool {
 	low := strings.ToLower(cfg)
 	for _, bad := range []string{"insteadof", "[include", "pushurl", "pushdefault", "pushremote"} {
 		if strings.Contains(low, bad) {
 			return true
+		}
+	}
+	section := ""
+	for _, line := range strings.Split(low, "\n") {
+		l := strings.TrimSpace(line)
+		if strings.HasPrefix(l, "[") {
+			end := strings.Index(l, "]")
+			if end < 0 {
+				return true // malformed header: fail closed
+			}
+			section = strings.TrimSpace(strings.Trim(l[:end+1], "[]"))
+			if sp := strings.IndexAny(section, " \t\""); sp >= 0 {
+				section = section[:sp]
+			}
+			l = strings.TrimSpace(l[end+1:])
+			if l == "" {
+				continue
+			}
+		}
+		k, v, _ := strings.Cut(l, "=")
+		k = strings.TrimSpace(k)
+		v = strings.Trim(strings.TrimSpace(v), `"`)
+		switch section {
+		case "remote":
+			switch k {
+			case "mirror", "push", "vcs", "receivepack":
+				return true
+			}
+		case "core":
+			switch k {
+			case "sshcommand", "hookspath", "gitproxy", "askpass":
+				return true
+			}
+		case "credential":
+			if k == "helper" && v != "" && !safeCredentialHelper(v) {
+				return true
+			}
 		}
 	}
 	return false
