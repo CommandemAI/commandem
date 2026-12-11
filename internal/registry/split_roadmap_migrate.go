@@ -32,6 +32,9 @@ func ChangeRoadmapLayout(repo string, split, apply bool) (RoadmapLayoutResult, e
 		}
 		defer unlock()
 	}
+	if RoadmapStoreActive(repo) {
+		return result, errors.New("the roadmap lives in the configured roadmap store; layout changes apply to the in-tree copy (unset " + RoadmapStoreEnv + " and the roadmap_store pref first)")
+	}
 	manifest := ManifestPath(repo)
 	raw, err := os.ReadFile(manifest)
 	if err != nil {
@@ -120,7 +123,7 @@ func ChangeRoadmapLayout(repo string, split, apply bool) (RoadmapLayoutResult, e
 	}
 	stageRoot := splitRoadmapRoot(staging)
 	if split {
-		if err := writeSplitRoadmapWithExtras(staging, Roadmap{}, road, extractMissionExtraLines(raw)); err != nil {
+		if err := writeSplitRoadmapAt(stageRoot, Roadmap{}, road, extractMissionExtraLines(raw)); err != nil {
 			return result, err
 		}
 		if err := store.WriteAtomic(filepath.Join(stageRoot, "roadmap.toml"), []byte("schema = 1\nlayout = \"split-v1\"\n"), 0644); err != nil {

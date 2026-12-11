@@ -126,6 +126,12 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		if len(args) >= 1 && (args[0] == "migrate" || args[0] == "unsplit") {
 			return cmdRoadmapLayout(cmd, args)
 		}
+		if len(args) >= 1 && args[0] == "migrate-store" {
+			return cmdRoadmapMigrateStore(cmd, args[1:])
+		}
+		if len(args) >= 1 && args[0] == "store-path" {
+			return cmdRoadmapStorePath(args[1:])
+		}
 		if len(args) >= 1 && args[0] == "resolve" {
 			return cmdRoadmapResolve(cmd, args[1:])
 		}
@@ -161,8 +167,13 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	var releaseRoadmap func()
 	if roadmapMutationRequested(cmd) {
 		primary, _ := cmd.Flags().GetBool("primary")
-		if code := guardWriteTarget(wd, p.Name, primary); code != 0 {
-			return code
+		// A configured roadmap store sits outside every worktree and is shared
+		// by all of them, so the cross-worktree guard has nothing to protect:
+		// every lane writes the one store, serialized by the store lock.
+		if !registry.RoadmapStoreActive(wd) {
+			if code := guardWriteTarget(wd, p.Name, primary); code != 0 {
+				return code
+			}
 		}
 		release, err := registry.LockRoadmap(wd)
 		if err != nil {
@@ -180,8 +191,21 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		missionsBefore := registry.SnapshotMissionFiles(wd)
 		defer func() {
 			after := registry.SnapshotMissionFiles(wd)
-			for _, line := range registry.MissionTrailerHints(registry.ChangedMissionIDs(missionsBefore, after)) {
+			changed := registry.ChangedMissionIDs(missionsBefore, after)
+			for _, line := range registry.MissionTrailerHints(changed) {
 				fmt.Fprintln(os.Stderr, line)
+			}
+			// Release the roadmap lock BEFORE the store commit: the store's own
+			// hooks run in it and must not wait on a lock this process holds.
+			if releaseRoadmap != nil {
+				releaseRoadmap()
+				releaseRoadmap = nil
+			}
+			// Any file change (Mission, Campaign or marker) is committed; the
+			// commit is a no-op when nothing changed. A failed store commit
+			// never fails the verb; it is disclosed.
+			if _, err := registry.AutoCommitRoadmapStore(wd, "update roadmap", changed); err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: roadmap store auto-commit failed (the write itself succeeded): %v\n", err)
 			}
 		}()
 	}
@@ -253,7 +277,15 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	}
 	rmIdx, _ := cmd.Flags().GetInt("rm")
 	moveIdx, _ := cmd.Flags().GetInt("move")
-	toIdx, _ := cmd.Flags().GetInt("to")
+	toIdx := 0
+	if toRaw, _ := cmd.Flags().GetString("to"); toRaw != "" {
+		n, convErr := strconv.Atoi(strings.TrimSpace(toRaw))
+		if convErr != nil {
+			fmt.Fprintf(os.Stderr, "commandem: --to %q is not a position number (--to takes a directory only with migrate-store).\n", toRaw)
+			return 2
+		}
+		toIdx = n
+	}
 	status, _ := cmd.Flags().GetString("status")
 	note, _ := cmd.Flags().GetString("note")
 	title, _ := cmd.Flags().GetString("title")

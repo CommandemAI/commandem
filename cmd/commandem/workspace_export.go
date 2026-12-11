@@ -185,10 +185,17 @@ func workspaceImport(file string, jsonOnly bool) int {
 		}
 		// Roadmap: restore ONLY into an empty roadmap, never clobber existing.
 		if len(p.Missions) > 0 || len(p.Campaigns) > 0 {
-			if cur, e := registry.LoadManifest(p.WorkingDir); e == nil && len(cur.Missions) == 0 && len(cur.Campaigns) == 0 {
-				if e := registry.WriteRoadmap(p.WorkingDir, registry.Roadmap{Campaigns: p.Campaigns, Missions: p.Missions}); e == nil {
-					roadmaps = append(roadmaps, p.Name)
+			// The empty-check and the write are one read-modify-write: hold the
+			// roadmap lock across both. A refused lock skips the restore.
+			if release, lerr := registry.LockRoadmap(p.WorkingDir); lerr == nil {
+				if cur, e := registry.LoadManifest(p.WorkingDir); e == nil && len(cur.Missions) == 0 && len(cur.Campaigns) == 0 {
+					if e := registry.WriteRoadmap(p.WorkingDir, registry.Roadmap{Campaigns: p.Campaigns, Missions: p.Missions}); e == nil {
+						roadmaps = append(roadmaps, p.Name)
+					}
 				}
+				release()
+			} else {
+				skipped = append(skipped, p.Name+" (roadmap not restored: "+lerr.Error()+")")
 			}
 		}
 	}

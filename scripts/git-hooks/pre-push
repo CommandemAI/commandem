@@ -333,6 +333,28 @@ block_of() {
 # Deterministic: git plumbing and grep only, no network, no model.
 mt_root=.commandem/roadmap/missions
 mt_fail=0
+# Configured roadmap store (Mission m-a402af0f): `commandem roadmap store-path`
+# prints the active store directory for THIS repository (the owner's roadmap_store
+# pref, or COMMANDEM_ROADMAP_STORE outside an agent run or plugin; the entry must
+# carry a stamp naming this repository). Mission ids are then also read from
+# <store>/missions, but only when the file's own id field equals the trailer id,
+# and each such id is announced on stderr: it exists nowhere in the pushed tree.
+# The .store-id stamp is best-effort integrity (it stops accidents such as two
+# repos sharing a folder name), not a security boundary against a writer who
+# owns the store directory.
+# This hook never reads COMMANDEM_ROADMAP_STORE itself. Nothing resolves means
+# only the in-tree files count, exactly as before.
+# The binary is a pinned install location, never whatever PATH finds first: a
+# lookalike earlier on PATH must not be able to name a store of its own.
+mt_store=""
+mt_bin=""
+for mt_cand in "${HOME:-/nonexistent}/go/bin/commandem" /opt/homebrew/bin/commandem /usr/local/bin/commandem; do
+    if [ -x "$mt_cand" ]; then mt_bin="$mt_cand"; break; fi
+done
+if [ -n "$mt_bin" ]; then
+    mt_store="$("$mt_bin" roadmap store-path 2>/dev/null || true)"
+fi
+[ -n "$mt_store" ] && [ -f "$mt_store/roadmap.toml" ] || mt_store=""
 while read -r mt_lref mt_lsha mt_rref mt_rsha; do
     [ -z "${mt_lref:-}" ] && continue
     [ "$mt_lsha" = "$zero" ] && continue
@@ -370,6 +392,11 @@ while read -r mt_lref mt_lsha mt_rref mt_rsha; do
                     # absent from the commit's own tree but present in the
                     # pushed tip once main is merged in (2026-12-04, twice).
                     if git cat-file -e "$mt_lsha:$mt_root/$mt_id.toml" 2>/dev/null; then continue; fi
+                    if [ -n "$mt_store" ] && [ -f "$mt_store/missions/$mt_id.toml" ] && [ ! -L "$mt_store/missions/$mt_id.toml" ] \
+                        && grep -qE "^id[[:space:]]*=[[:space:]]*\"$mt_id\"" "$mt_store/missions/$mt_id.toml"; then
+                        echo "pre-push: Mission $mt_id resolved only through the roadmap store ($mt_store), not the pushed tree." >&2
+                        continue
+                    fi
                     mt_problems="$mt_problems
     trailer 'Mission: $mt_id' names no Mission at this commit ($mt_root/$mt_id.toml does not exist)."
                 done
@@ -511,6 +538,20 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         | grep -oE 'm-[0-9a-f]+' || true)"
     if [ "$split" = true ]; then
         ids="$split_ids"
+    fi
+    if [ -n "$mt_store" ]; then
+        # Ids held in the configured roadmap store count as existing Missions.
+        # Same rule as the per-commit check: a regular file (no symlink) whose
+        # own id field equals its name.
+        for mt_f in "$mt_store"/missions/m-*.toml; do
+            [ -f "$mt_f" ] && [ ! -L "$mt_f" ] || continue
+            mt_n="$(basename "$mt_f" .toml)"
+            case "$mt_n" in m-[0-9a-f]*) ;; *) continue ;; esac
+            if grep -qE "^id[[:space:]]*=[[:space:]]*\"$mt_n\"" "$mt_f"; then
+                ids="$ids
+$mt_n"
+            fi
+        done
     fi
     idtrailers="$(printf '%s\n' "$body" \
         | grep -E '^(Mission|Mission-ID):[[:space:]]*m-[0-9a-f]+[[:space:]]*$' \

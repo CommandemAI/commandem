@@ -95,6 +95,38 @@ func Lock(path string) (release func(), err error) {
 	}, nil
 }
 
+// LockTimeout is Lock with a bound: it polls a non-blocking lock until the
+// deadline and then returns an error naming the lock, so a stuck holder (a
+// hook that waits on the caller) cannot stall every other writer forever.
+func LockTimeout(path string, timeout time.Duration) (release func(), err error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, fmt.Errorf("store: mkdir parent of lock %s: %w", path, err)
+	}
+	lf, err := os.OpenFile(path+".lck", os.O_CREATE|os.O_RDWR|openNoFollow, 0o644)
+	if err != nil {
+		return nil, fmt.Errorf("store: open lock %s.lck: %w", path, err)
+	}
+	deadline := time.Now().Add(timeout)
+	for {
+		ok, terr := filelock.TryLock(lf)
+		if terr != nil {
+			_ = lf.Close()
+			return nil, fmt.Errorf("store: lock %s.lck: %w", path, terr)
+		}
+		if ok {
+			return func() {
+				_ = filelock.Unlock(lf)
+				_ = lf.Close()
+			}, nil
+		}
+		if time.Now().After(deadline) {
+			_ = lf.Close()
+			return nil, fmt.Errorf("store: lock %s.lck still held after %s", path, timeout)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
 func WithLock(path string, fn func() error) error {
 	lf, err := os.OpenFile(path+".lck", os.O_CREATE|os.O_RDWR|openNoFollow, 0o644)
 	if err != nil {

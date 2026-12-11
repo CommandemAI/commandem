@@ -13,6 +13,7 @@ func TestSDKRegistryPrefsPersistAndRejectAgentWrites(t *testing.T) {
 		{"recipe_registry", "https://registry.example.test"},
 		{"mcp_registry_url", "https://mcp.example.test"},
 		{"github_client_id", "sdk-fixture-client"},
+		{"roadmap_store", "/tmp/commandem-store-fixture"},
 	} {
 		t.Run(tc.key, func(t *testing.T) {
 			if _, errs, code := c.run("prefs", tc.key, tc.value); code != 0 {

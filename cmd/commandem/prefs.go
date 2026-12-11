@@ -248,6 +248,11 @@ var knownPrefs = []struct {
 			"notifications. Display copy only -- never a persona prompt, never renames engine attribution.",
 	},
 	{
+		Key: "roadmap_store",
+		Desc: "directory holding each project's live roadmap at <dir>/<project>/roadmap (default: in-tree .commandem/roadmap); " +
+			"a project switches once `commandem roadmap migrate-store` has filled its entry. COMMANDEM_ROADMAP_STORE overrides.",
+	},
+	{
 		Key:  "mcp_plugins",
 		Desc: "comma-separated HAND-DROPPED plugin names exposed as `commandem mcp` tools (default: none; marketplace plugins use their manifest's mcp_tool)",
 	},
@@ -407,7 +412,7 @@ func cmdPrefs(cmd *cobra.Command, args []string) int {
 	}
 
 	// SDK registry and containment settings are owner-controlled.
-	sdkKey := key == "recipe_registry" || key == "mcp_registry_url" || key == "github_client_id" || key == "plugin_max_failures"
+	sdkKey := key == "recipe_registry" || key == "mcp_registry_url" || key == "github_client_id" || key == "plugin_max_failures" || key == "roadmap_store"
 	if sdkKey && (len(rest) > 1 || clear) {
 		laneEnv := false
 		for _, k := range announceOwnerEnv {
@@ -803,6 +808,8 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return prefs.LocalLLMModel
 	case "local_llm_tier":
 		return prefs.LocalLLMTier
+	case "roadmap_store":
+		return prefs.RoadmapStore
 	case "statusline_format":
 		return prefs.StatuslineFormat
 	case "agent_name":
@@ -1143,6 +1150,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.LocalLLMModel = value
 	case "local_llm_tier":
 		prefs.LocalLLMTier = value
+	case "roadmap_store":
+		prefs.RoadmapStore = value
 	case "statusline_format":
 		prefs.StatuslineFormat = value
 	case "agent_name":
@@ -1363,6 +1372,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.LocalLLMModel = ""
 	case "local_llm_tier":
 		prefs.LocalLLMTier = ""
+	case "roadmap_store":
+		prefs.RoadmapStore = ""
 	case "statusline_format":
 		prefs.StatuslineFormat = ""
 	case "agent_name":

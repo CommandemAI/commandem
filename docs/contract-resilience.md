@@ -141,6 +141,64 @@ constantly and so conflicts often.
   so Git can run it even with a minimal `PATH`. `make hooks` builds and uses
   the checkout's `./commandem`. Run the installer again if that binary moves.
   Without the config Git uses its ordinary text merge.
+- **Roadmap store.** By default the live roadmap is the in-tree
+  `.commandem/roadmap`. Set `commandem prefs roadmap_store <dir>` (or
+  `COMMANDEM_ROADMAP_STORE=<dir>`, which is ignored inside an unattended
+  agent run or a plugin, so only the owner's saved preference selects the
+  store there) and, once `commandem roadmap migrate-store <project> --to <dir>
+  --apply` has filled `<dir>/<project>/roadmap`, the readers and writers that go
+  through `registry.RoadmapStoreDir` use that directory. The entry is live only
+  when its `roadmap.toml` marker exists and its `.store-id` stamp names this
+  repository (project key plus resolved main-worktree root), so two repos with
+  the same folder name never share ids. Migration takes the roadmap lock before
+  its first read, refuses a non-empty destination without a marker (listing
+  the leftovers), writes the marker only after the copy verifies, and
+  `--remove-in-tree` needs the destination to be the configured store,
+  re-reads the source, removes only verified files and only empty directories,
+  and refuses (listing them) when files it never copied remain. Files keep
+  their names and bytes. Writes use `store.WriteAtomic` under one per-store
+  lock with a 60 s timeout. When the store root is itself a git repository,
+  any roadmap write that changes a file is committed there after the lock is
+  released (`COMMANDEM_ROADMAP_STORE_COMMIT=0` turns that off; a failed commit
+  is disclosed and never fails the verb); a store that is a plain folder
+  inside another repository is never committed to, and a roadmap write from
+  inside the store's own commit hook is refused. The migration record (a sentinel in the
+  support directory: recorded store directory plus a hash of the in-tree copy)
+  is authoritative: once a project was migrated, a roadmap write is refused,
+  with the way out in the message, when the process does not resolve to the
+  recorded store (store not configured here, ignored in an agent run or
+  plugin, or unreachable) or when the primary checkout's in-tree copy changed
+  after the migration (or re-appeared after `--remove-in-tree`). A renamed or
+  moved project folder is NOT detected as such: its path differs from the
+  recorded one, so it looks like a project that never migrated. A moved folder
+  that keeps its name warns that the store entry is stamped for another
+  repository. Recovery for both: `commandem roadmap
+  migrate-store <project> --to <dir> --restamp [--from-key <old name>]` (dry run
+  without `--apply`; refused in agent runs and plugins; the entry's own stamp
+  must name the `--from-key` project) re-ties the entry.
+  `migrate-store` and `--restamp` run only from the primary
+  checkout, never a linked worktree. The write lock follows the recorded
+  store, and one write transaction keeps the directory it resolved when it
+  took the lock. The `.store-id` stamp is best-effort integrity (it stops
+  accidents such as two repos sharing a folder name), not a boundary against a
+  writer who owns the store directory. `roadmap_store` is an owner-only
+  preference (refused in agent runs, plugins and chat lanes), and the pre-push
+  hook asks a pinned install of `commandem` (`~/go/bin`, Homebrew,
+  `/usr/local/bin`), never whatever `PATH` finds first.
+  The store sits outside every worktree, so the cross-worktree write guard
+  does not apply to roadmap writes with a store, and "roadmap changes land
+  with the branch" no longer holds.
+  Readers that still use only the in-tree files, and so do not see the store:
+  the `commit-msg` hook (`scripts/git-hooks/commit-msg`), the prepare-msg hook
+  (`internal/health/preparemsg_hook.sh`), `scripts/git-hooks/roadmap-guard.sh`,
+  `scripts/land-small.sh`, `roadmap resolve`/`port` (split merge and port),
+  and staged-Mission detection in `commandem commit`. Use the in-tree layout
+  for a project that depends on them. The pre-push hook and `commandem
+  commit` accept a `Mission:` id that resolves in the store (the Mission
+  file's own id field must match; a line on stderr says the id resolved only
+  through the store) or in-tree, and refuse an id found in neither.
+  `roadmap migrate`/`unsplit` change the in-tree layout only and refuse while
+  a store is active.
 - **No broken writes.** `registry.WriteRoadmap` refuses to rewrite an
   unparseable manifest and leaves the original; the pre-commit hook
   `scripts/git-hooks/conflict-markers.sh` blocks staged text files holding

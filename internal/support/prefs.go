@@ -218,6 +218,13 @@ type Preferences struct {
 	// agree on the name.
 	AgentName string `json:"agent_name,omitempty" toml:"agent_name,omitempty"`
 
+	// RoadmapStore is a directory that holds each project's live roadmap at
+	// <dir>/<project>/roadmap (a private git repository works well). Empty
+	// means the in-tree <repo>/.commandem/roadmap default. COMMANDEM_ROADMAP_STORE
+	// overrides it. A project uses the store only once its entry exists
+	// (`commandem roadmap migrate-store`).
+	RoadmapStore string `json:"roadmap_store,omitempty" toml:"roadmap_store,omitempty"`
+
 	// PowerMode: the gate becomes a POLICY ENFORCEMENT POINT everywhere --
 	// every chat call the policy permits auto-approves with no card, in
 	// every mode; prompts surface ONLY for policy-ask entries and the
@@ -1123,6 +1130,7 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setStr("autonomy", p.Autonomy, cur.Autonomy)
 	setStr("statusline_format", p.StatuslineFormat, cur.StatuslineFormat)
 	setStr("agent_name", strings.TrimSpace(p.AgentName), strings.TrimSpace(cur.AgentName))
+	setStr("roadmap_store", strings.TrimSpace(p.RoadmapStore), strings.TrimSpace(cur.RoadmapStore))
 	setStr("forge", p.Forge, cur.Forge)
 	setStr("directive_sync", p.DirectiveSync, cur.DirectiveSync)
 	setStr("interrupts", p.Interrupts, cur.Interrupts)

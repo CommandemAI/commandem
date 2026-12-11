@@ -24,6 +24,7 @@ Flags:
       --expected-due string       With --due-subject: require this previous date. An empty value means undated.
       --force                     Allow moving to now with an unapproved design; records a comment.
       --from-chat string          With --add-task --task-state ask: the chat session that raised this owner step (defaults to $COMMANDEM_CHAT_ADDRESS).
+      --from-key string           With migrate-store --restamp: the store entry's old project key (the old folder name; default the current one).
   -h, --help                      help for roadmap
       --include-workbenches       With no project: include agent-workbench lanes in the board or rollup; hidden by default.
       --json                      Emit the roadmap (Campaigns + Missions) as JSON.
@@ -48,7 +49,9 @@ Flags:
       --promote int               Create a GitHub issue from Mission N and link it, tasks rendered as a checklist (gh; confirms unless --yes).
       --pull                      Pull linked issue state back: closed -> done, GitHub-side checkbox edits -> task states (field-level merge; app wins the app-owned fields).
       --remember                  With --resolve-conflict: remember this choice for every future conflict of the same field kind (so it is never asked again).
+      --remove-in-tree            With migrate-store --apply: after the verified copy, delete the in-tree roadmap directory (you commit the removal).
       --resolve-conflict string   Resolve one pending conflict by its key: requires --side app|github; --remember makes that field KIND auto-resolve forever (asked once).
+      --restamp                   With migrate-store: re-tie an existing store entry to this project after its folder was renamed or moved (--from-key names the old entry).
       --rm int                    Remove Mission N (1-indexed).
       --rm-campaign int           Remove Campaign N (1-indexed); its Missions become unaligned.
       --rm-comment int            Remove comment M (1-indexed) from Mission N (--set) or Campaign N (--set-campaign).
@@ -66,7 +69,7 @@ Flags:
       --task-state string         With --set N: set task M's state as "M=state" (state: pending|done|ask|skip); with --add-task a bare state applies to the new task. ask = an owner step: an agent stops + prompts here and it appears under Your steps in Needs you; skip = agents pass over it.
       --theater string            Group the Campaign under this Theater (with --add-campaign/--set-campaign; empty clears).
       --title string              New Mission title (with --set).
-      --to int                    ...to position M (1-indexed). Used with --move.
+      --to string                 ...to position M (1-indexed) with --move; with migrate-store, the store directory to copy the roadmap into.
       --toggle-task int           With --set N: toggle task M of Mission N done/undone.
       --unpin int                 Unpin Mission N (1-indexed).
       --unpin-campaign int        Unpin Campaign N (1-indexed).
