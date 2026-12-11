@@ -6,6 +6,19 @@ import SwiftUI
 // window); views read data the squadron view already holds. Nothing here runs
 // a subprocess, reads a file or writes a preference on the render path.
 
+/// One open chat, as the Guard click resolver sees it.
+struct GuardChatLane: Equatable {
+    let address: String
+    let sessionID: String?
+    let namespace: String
+}
+
+/// What a Guard member click does: focus a chat tab, or show the member's details.
+enum GuardClickDestination: Equatable {
+    case tab(String)
+    case details
+}
+
 /// One line of the member details popover.
 struct BridgeGuardDetailLine: Equatable, Identifiable {
     let label: String
@@ -64,6 +77,25 @@ enum GuardNavigation {
         return nil
     }
 
+    /// Where a Guard click goes. Matches the member's recorded chat address
+    /// first, then its recorded session id, against EVERY open chat (running
+    /// or idle). An address alone goes stale on each app relaunch, and an
+    /// idle or stopped lane has no running process, so the old running-chat
+    /// address lookup missed both and the click did nothing visible (owner
+    /// report 2026-12-11). An in-process sub-agent's session is its parent's,
+    /// so it gets the details sheet rather than a jump into the parent.
+    static func destination(chatAddress: String?, sessionID: String?, inProcess: Bool,
+                            lanes: [GuardChatLane]) -> GuardClickDestination {
+        if inProcess { return .details }
+        if let a = chatAddress, !a.isEmpty, let lane = lanes.first(where: { $0.address == a }) {
+            return .tab(lane.namespace)
+        }
+        if let s = sessionID, !s.isEmpty, let lane = lanes.first(where: { $0.sessionID == s }) {
+            return .tab(lane.namespace)
+        }
+        return .details
+    }
+
     /// Popover lines, each from a field the squadron view already has.
     /// A field the view does not carry reads "not reported", never a guess.
     static func details(_ m: SquadronMemberJSON, roleLabel: String) -> [BridgeGuardDetailLine] {
@@ -106,7 +138,7 @@ enum GuardNavigation {
 
     /// Hover text for a chip or row: who it is and what a click does.
     static func clickHelp(_ m: BridgeGuardMember) -> String {
-        "\(m.roleLabel) \(m.id) \u{00B7} \(BridgeStaff.dutyLabel(m.duty)) \u{00B7} \(m.agentLabel). Click to open its chat tab."
+        "\(m.roleLabel) \(m.id) \u{00B7} \(BridgeStaff.dutyLabel(m.duty)) \u{00B7} \(m.agentLabel). Click to open its chat tab, or its details when it has none."
     }
 
     /// The member's agent: the recorded one, else the prefix of its chat address
@@ -159,6 +191,71 @@ final class GuardNavigator: ObservableObject {
 
     func activate(boardID: String, memberID: String) {
         perform?(.focusGuardMember, GuardNavigation.target(squadron: boardID, member: memberID))
+    }
+}
+
+/// What the Guard details sheet shows beyond the shared lines: status, last beat and task.
+extension GuardNavigation {
+    static func sheetLines(_ m: SquadronMemberJSON, roleLabel: String) -> [BridgeGuardDetailLine] {
+        func text(_ s: String?) -> String {
+            let t = (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return t.isEmpty ? notReported : t
+        }
+        return details(m, roleLabel: roleLabel) + [
+            .init(label: "Status", value: text(m.status)),
+            .init(label: "Last beat", value: text(m.heartbeat_at)),
+            .init(label: "Task", value: text(m.task)),
+            .init(label: "Chat", value: "No open chat tab"),
+        ]
+    }
+
+    /// `commandem sessions <project> --view` for the member's recorded session; nil without one.
+    static func logArguments(project: String, member m: SquadronMemberJSON) -> [String]? {
+        guard let s = m.session_id, !s.isEmpty, m.in_process != true else { return nil }
+        let agent = resolvedAgent(agent: m.agent, chatAddress: m.chat_address) ?? "claude"
+        return ["sessions", project, "--view", "--agent", agent, "--session", s, "--limit", "20"]
+    }
+}
+
+/// The sheet a Guard click opens when the member has no chat tab: its facts and what you can do.
+struct GuardMemberDetailsSheet: View {
+    let title: String
+    let lines: [BridgeGuardDetailLine]
+    var canWake = false
+    var canOpenWorkbench = false
+    var canViewLog = false
+    var log: String? = nil
+    var wake: () -> Void = {}
+    var openWorkbench: () -> Void = {}
+    var viewLog: () -> Void = {}
+    var done: () -> Void = {}
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            HStack {
+                Text(title).font(.headline)
+                Spacer()
+                Button("Done", action: done).keyboardShortcut(.cancelAction)
+            }
+            BridgeGuardDetailsView(lines: lines)
+            HStack(spacing: Space.sm) {
+                Button("Wake it", action: wake).disabled(!canWake)
+                    .help("Resume its recorded session in the project's chat. Sends nothing.")
+                Button("Open workbench", action: openWorkbench).disabled(!canOpenWorkbench)
+                Button("View log", action: viewLog).disabled(!canViewLog)
+            }
+            if let log {
+                ScrollView {
+                    Text(log.isEmpty ? "The session has no recorded turns." : log)
+                        .font(.system(size: 11, design: .monospaced)).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(height: 160)
+            }
+        }
+        .padding(Space.md)
+        .frame(width: 440)
+        .accessibilityIdentifier("bridge.guard.memberSheet")
     }
 }
 
