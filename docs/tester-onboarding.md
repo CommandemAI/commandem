@@ -1,12 +1,11 @@
 # Commandem beta.1 tester checklist
 
-This tester build requires an Apple silicon Mac with macOS 14 or later. Use the ZIP and SHA-256 checksum you receive privately with your invitation.
+This tester build requires an Apple silicon Mac with macOS 14 or later. Use the disk image or ZIP you receive privately with your invitation. The app is signed and notarized by Apple, so macOS opens it without a warning.
 
 ## Install and set up
 
-- [ ] In Terminal, run `shasum -a 256` followed by the ZIP path. Compare the output with the supplied checksum. If it differs, stop and ask for a fresh copy.
-- [ ] Unzip the archive, move Commandem to Applications, and open it. If macOS blocks the app, send the message you see and stop there.
-- [ ] Open Commandem from the menu bar and follow the first-run setup. Before starting a chat, open Settings and set the agent’s default mode to **Accept edits**. If that agent offers only **Ask** and **Full access**, choose **Ask**. Confirm the mode in the chat before sending a prompt and leave **Full access** off.
+- [ ] Open the disk image (or unzip the archive), move Commandem to Applications, and open it. If macOS blocks the app, send the message you see and stop there.
+- [ ] Open Commandem from the menu bar and follow the first-run setup.
 - [ ] Set up one supported agent and sign in with your own account through its normal sign-in flow. Keep passwords, tokens, and one-time codes out of Commandem chat and feedback.
 
 ## Try a short session
@@ -55,9 +54,6 @@ Sign in with your own account through each agent's normal flow. Never paste pass
 **What are the defaults?** New installs start in **Full auto** with the **sandbox on**, **quiet notifications** (only real problems alert you) and the **Midnight** theme. All three can be changed in Settings.
 
 **Is Full auto safe?** The sandbox is the real boundary, not the tool deny list, which is best effort. Use a disposable project with no private files for your first session.
-
-**The checklist says to choose Accept edits. Which wins?**
-TODO(owner): the checklist step "set the agent's default mode to Accept edits" predates the Full auto plus sandbox defaults. Decide whether testers should keep the new defaults or switch, and update that step to match. Until then, follow the checklist.
 
 ### Importing projects
 
