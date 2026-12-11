@@ -83,7 +83,8 @@ class MakeDmgTests(unittest.TestCase):
         self.assertFalse(calls.exists(), calls.read_text() if calls.exists() else "")
         self.assertIn("notarytool submit", p.stdout)
         self.assertIn("prof-x", p.stdout)
-        self.assertIn("FIXTUREID", p.stdout)
+        self.assertNotIn("FIXTUREID", p.stdout)   # a dry run never looks up the signing identity
+        self.assertIn("not looked up", p.stdout)
         self.assertIn(".dmg", p.stdout)
 
     def test_real_submit_refused_without_approval(self):
@@ -96,10 +97,12 @@ class MakeDmgTests(unittest.TestCase):
 
     def test_real_submit_refused_without_profile(self):
         p, dmgs, listing, calls, out = self.run_script("--notarize",
-                                                       env_extra={"COMMANDEM_NOTARIZE_APPROVED": "1"})
+                                                       env_extra={"COMMANDEM_NOTARIZE_APPROVED": "1",
+                                                                  "COMMANDEM_NOTARY_PROFILE": ""})
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("COMMANDEM_NOTARY_PROFILE", p.stderr)
         self.assertFalse(calls.exists())
+        self.assertEqual(dmgs, [])
 
     def test_release_flow_lists_both_artifacts(self):
         p, dmgs, listing, calls, out = self.run_script("--dry-run")

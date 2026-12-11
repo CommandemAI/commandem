@@ -171,7 +171,7 @@ if [ "${NOTARIZE}" = 1 ]; then
   if [ "${DRY}" = 1 ]; then echo "+ (cd ${OUT} && shasum -a 256 $(basename "${ZIP}") > $(basename "${ZIP}").sha256)"
   else (cd "${OUT}" && shasum -a 256 "$(basename "${ZIP}")" > "$(basename "${ZIP}").sha256"); fi
   echo "package-app: notarised artifact: ${ZIP}"
-echo "package-app: next, the disk image beside it: make dmg DMG_ARGS=--dry-run (then DMG_ARGS=--notarize with approval)"
+  echo "package-app: next, the disk image beside it: make dmg DMG_ARGS=--dry-run (then DMG_ARGS=--notarize with approval)"
   exit 0
 fi
 
