@@ -496,7 +496,8 @@ final class HomeAllProjectsTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { if supplied == nil { try? FileManager.default.removeItem(at: root) } }
         let cases = Snapshot.homeRedesignCases()
-        XCTAssertEqual(cases.count, 16, "12 standing cases + 4 other-workspaces cases")
+        XCTAssertEqual(cases.count, 18, "12 standing cases + 4 other-workspaces cases + 2 stale-quota cases")
+        XCTAssertTrue(cases.contains { $0.name == "home-redesign-quota-stale-dark" })
         for c in cases {
             let host = NSHostingView(rootView: AnyView(c.make().frame(width: c.size.width, height: c.size.height)
                 .background(Color(nsColor: .windowBackgroundColor))))

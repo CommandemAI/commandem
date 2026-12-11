@@ -12150,6 +12150,16 @@ extension Snapshot {
             out.append(HomeRedesignCase(name: "home-redesign-failed-\(tag)", size: CGSize(width: 860, height: 900)) {
                 overview(failModel, fail, failSource, live: 0, dark: dark) })
         }
+        // Retained quota after a failed usage read: the header must say stale and its age.
+        var staleQuota = quiet
+        staleQuota.usage = [FleetUsageRow(provider: "claude", account: "default", kind: "subscription",
+                                          window: "5h", evidence: "reported", used_pct: 91, freshness: 720,
+                                          source: "Fixture", cache_state: "stale")]
+        for dark in [true, false] {
+            let tag = dark ? "dark" : "light"
+            out.append(HomeRedesignCase(name: "home-redesign-quota-stale-\(tag)", size: CGSize(width: 860, height: 760)) {
+                overview(quietModel, staleQuota, .ok([]), live: 0, dark: dark) })
+        }
         out.append(HomeRedesignCase(name: "home-redesign-startwork-dark", size: CGSize(width: 860, height: 1180)) {
             overview(badModel, bad, badSource, live: 2, startOpen: true, dark: true) })
         return out
