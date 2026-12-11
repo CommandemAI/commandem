@@ -264,14 +264,8 @@ func inspectChecked(ctx context.Context, dir, me string) (project.GHStatus, bool
 		if cctx.Err() != nil {
 			return project.GHStatus{}, false, fmt.Errorf("GitHub PR lookup interrupted: %w", cctx.Err())
 		}
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
-			low := strings.ToLower(string(exit.Stderr))
-			for _, marker := range []string{"no git remotes", "known github host", "not a git repository"} {
-				if strings.Contains(low, marker) {
-					return project.GHStatus{}, false, nil
-				}
-			}
+		if noGitHubRemote(err) {
+			return project.GHStatus{}, false, nil
 		}
 		return project.GHStatus{}, false, fmt.Errorf("GitHub PR lookup failed: %w", err)
 	}
@@ -296,6 +290,20 @@ func inspectChecked(ctx context.Context, dir, me string) (project.GHStatus, bool
 		}
 	}
 	return gs, true, nil
+}
+
+func noGitHubRemote(err error) bool {
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		return false
+	}
+	stderr := strings.ToLower(string(exit.Stderr))
+	for _, marker := range []string{"no git remotes", "known github host", "not a git repository"} {
+		if strings.Contains(stderr, marker) {
+			return true
+		}
+	}
+	return false
 }
 
 // Old caches recorded failed lookups as covered absence without a cause. Reuse
