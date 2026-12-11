@@ -1779,6 +1779,36 @@ enum RenderWatch {
         }
     }
 
+    /// Chat-identity replacements behind a `chatgen` remount (2026-12-10 crash
+    /// storms: ~18 remounts/s with nothing naming the cause). At most 20 lines
+    /// per second, then one summary of how many were dropped, so the trace
+    /// cannot itself feed the storm.
+    private static var chatGenWindow = Date.distantPast
+    private static var chatGenCount = 0
+    private static var chatGenDropped = 0
+
+    static func noteChatGen(_ desc: String) {
+        lock.lock()
+        let armed = started
+        let now = Date()
+        if now.timeIntervalSince(chatGenWindow) >= 1 {
+            let dropped = chatGenDropped
+            chatGenWindow = now; chatGenCount = 0; chatGenDropped = 0
+            if dropped > 0, armed {
+                eventLogQueue.async { persist("CHATGEN dropped=\(dropped) in the last second" + loadNote(), occurredAt: now) }
+            }
+        }
+        chatGenCount += 1
+        let keep = chatGenCount <= 20
+        if !keep { chatGenDropped += 1 }
+        lock.unlock()
+        guard armed, keep else { return }
+        eventLogQueue.async {
+            log("CHATGEN \(desc)")
+            persist("CHATGEN \(desc)" + loadNote(), occurredAt: now)
+        }
+    }
+
     /// Last time a chat send was observed, for the BLANK detector's "did a
     /// send just happen" context field. Written from `ChatPaneView.submit()`
     /// (a user-initiated action, not a hot per-frame path -- one Date() +

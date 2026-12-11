@@ -74,11 +74,13 @@ final class ChatIdentityMemo {
     private var tenureProject: String?
     private var lastKnownID: ObjectIdentifier?
     private var generation = 0
+    private var lastDescription = ""
 
     /// The key component for the pane currently showing `project` whose
     /// registry chat is `id` (nil = no instance yet). Pure lookups plus
     /// untracked memo writes; safe on the render path.
-    func component(project: String?, id: ObjectIdentifier?) -> Int {
+    func component(project: String?, id: ObjectIdentifier?, pane: String = "?",
+                   describe: () -> String = { "" }) -> Int {
         guard let project else {
             tenureProject = nil
             lastKnownID = nil
@@ -90,11 +92,18 @@ final class ChatIdentityMemo {
             // doesn't) is the baseline, never a bump.
             tenureProject = project
             lastKnownID = id
+            if id != nil { lastDescription = describe() }
             return generation
         }
         if let id {
             if let known = lastKnownID, known != id {
                 generation += 1 // replacement: the one event that needs a remount
+                // Crash trace (2026-12-10 remount storms): name what replaced the chat.
+                let now = describe()
+                RenderWatch.noteChatGen("\(pane) project=\(project) gen=\(generation) from={\(lastDescription)} to={\(now)}")
+                lastDescription = now
+            } else if lastKnownID == nil {
+                lastDescription = describe()
             }
             lastKnownID = id // first sight in tenure (creation echo): no bump
         }

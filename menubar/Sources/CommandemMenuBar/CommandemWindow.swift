@@ -1991,8 +1991,10 @@ struct CommandemWindowView: View {
         // struct let `fields` flip nil<->found on a wholesale projects reassign
         // and remount the primary pane. Identity must not CREATE or reap: see
         // existingChat(for:) (chatRegistry is independent of model.projects).
-        let chatID = selection.flatMap { chatRegistry.existingChat(for: $0).map(ObjectIdentifier.init) }
-        let chatGen = primaryChatMemo.component(project: selection, id: chatID)
+        let primaryChat = selection.flatMap { chatRegistry.existingChat(for: $0) }
+        let chatID = primaryChat.map(ObjectIdentifier.init)
+        let chatGen = primaryChatMemo.component(project: selection, id: chatID, pane: "primary",
+                                                describe: { Self.chatTraceDescription(primaryChat) })
         let currentlyResolved = selection.map { name in
             model.projects.contains(where: { $0.name == name })
         } ?? false
@@ -2001,6 +2003,13 @@ struct CommandemWindowView: View {
         return [AnyHashable(selection ?? ""), AnyHashable(resolved),
                 AnyHashable(paneIdentityFields(selection)), AnyHashable(chatGen),
                 AnyHashable(hostAccentName), AnyHashable(hostThemeGen)]
+    }
+
+    /// One chat for the CHATGEN trace: object, agent, registry key, project.
+    static func chatTraceDescription(_ chat: CommandemChat?) -> String {
+        guard let chat else { return "none" }
+        let id = String(UInt(bitPattern: ObjectIdentifier(chat).hashValue), radix: 16)
+        return "chat=\(id) agent=\(chat.registryAgent) key=\(chat.registryPreferenceKey.debugDescription) project=\(chat.registryProject)"
     }
 
     /// Component names for the reassign log, index-matched to primaryPaneKey.
@@ -2116,15 +2125,17 @@ struct CommandemWindowView: View {
         case .file(let proj, _): declaredName = proj
         default: declaredName = nil
         }
-        var chatID: ObjectIdentifier?
+        var secondChat: CommandemChat?
         if case .project(let s)? = secondaryContent {
             // chatRegistry is independent of model.projects, so this lookup is
             // stable across a projects reassign (and it never CREATES a chat).
-            chatID = chatRegistry.existingChat(for: s, secondary: true).map(ObjectIdentifier.init)
+            secondChat = chatRegistry.existingChat(for: s, secondary: true)
         }
+        let chatID = secondChat.map(ObjectIdentifier.init)
         // Replacement generation, not the raw id -- the same creation-echo
         // de-remount as primaryPaneKey (see ChatIdentityMemo).
-        let chatGen = secondChatMemo.component(project: declaredName, id: chatID)
+        let chatGen = secondChatMemo.component(project: declaredName, id: chatID, pane: "second",
+                                               describe: { Self.chatTraceDescription(secondChat) })
         return Self.secondKeyComponents(
             content: secondaryContent, companion: companion ?? "",
             fields: AnyHashable(paneIdentityFields(declaredName)), chatGen: AnyHashable(chatGen),
