@@ -34,6 +34,7 @@ Status & observation:
   context                Semantic retrieval over ONE project's code/docs (relevance-ranked; vs `search`'s exact grep).
   context-inspect        Inspect the bounded, redacted context manifest captured at one model-request boundary.
   cost                   Provider account reported run cost plus separately labelled Claude transcript list-price estimates.
+  decision               Keep the owner's decisions in a local log: record one (JSON on stdin) or forget some. Refused inside an agent run.
   deps                   Show which registered projects depend on each other.
   diff                   Show uncommitted changes across all (or one) registered project(s).
   digest                 Weekly work summary across registered projects (workbenches hidden by default).
