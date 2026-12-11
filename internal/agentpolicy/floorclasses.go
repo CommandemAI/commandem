@@ -1371,6 +1371,8 @@ func (c *classifier) protectedPath(f string, rel bool) string {
 	comps := strings.Split(strings.Trim(f, "/"), "/")
 	for i, p := range comps {
 		switch {
+		case p == ".git" && i == len(comps)-1 && isGitPointerFile("/"+strings.Join(comps, "/")):
+			return "a .git pointer file"
 		case p == ".git" && i+1 < len(comps) && (comps[i+1] == "hooks" || comps[i+1] == "config" || comps[i+1] == "worktrees"):
 			return ".git/" + comps[i+1]
 		case agentDirs[p]:
@@ -1933,8 +1935,8 @@ func (c *classifier) git(args []word, cwd string) {
 sub:
 	sub, rest := args[i].text, args[i+1:]
 	if credHelper != "" {
-		if sub == "push" && c.ownCall() == "push" {
-			c.addDisclose(policy.EntryProtectedPaths, credHelper, "pushes to a remote named in the repository config (one plain url, no rewrite rules) with the gh credential helper")
+		if kind, why := c.ownInfo(); sub == "push" && kind == "push" {
+			c.addDisclose(policy.EntryProtectedPaths, credHelper, why)
 		} else {
 			c.add(policy.EntryProtectedPaths, credHelper, "sets a git config key that runs code or redirects hooks")
 		}
@@ -1946,8 +1948,8 @@ sub:
 		c.gitClean(rest, gcwd)
 	case "reset":
 		if hasLongFlag(rest, "--hard") {
-			if c.ownCall() == "reset" {
-				c.addDisclose(policy.EntryCriticalRm, "git reset --hard", "discards the working-tree changes of the lane's own workbench")
+			if kind, why := c.ownInfo(); kind == "reset" {
+				c.addDisclose(policy.EntryCriticalRm, "git reset --hard", why)
 			} else {
 				c.add(policy.EntryCriticalRm, "git reset --hard", "discards every working-tree change")
 			}
@@ -2256,6 +2258,13 @@ func (c *classifier) code(text, cwd string, depth int) {
 }
 
 // ownCall is the own-workbench allow list (see ownCall in ownwork.go).
-func (c *classifier) ownCall() string {
-	return ownCall(c.q, c.m.home)
+func (c *classifier) ownInfo() (string, string) {
+	return ownCallInfo(c.q, c.m.home)
+}
+
+// isGitPointerFile reports a regular file named .git (a worktree or submodule
+// pointer): rewriting it redirects git without touching any directory.
+func isGitPointerFile(p string) bool {
+	fi, err := os.Lstat(p)
+	return err == nil && fi.Mode().IsRegular()
 }
