@@ -19,6 +19,30 @@ final class BridgeSquadronTests: XCTestCase {
         return (count(.running), count(.queued), squadron)
     }
 
+    // MARK: a failed refresh keeps the rows and says so (Mission 1374)
+
+    func testSeededRowsWithAFailureCarryAVisibleMarker() {
+        var input = BridgeFixtures.withSquadrons([BridgeFixtures.squadronBeta])
+        input.squadronsFailure = "squadron ls timed out"
+        let section = BridgePlan.section(.squadrons, in: plan(input))
+        XCTAssertEqual(section?.squadrons.count, 1, "the last rows stay")
+        XCTAssertEqual(section?.line, "Squadrons: showing the last list (could not refresh: squadron ls timed out)")
+        let shown = text(input)
+        XCTAssertTrue(shown.contains("could not refresh: squadron ls timed out"), "the owner sees it")
+        XCTAssertFalse(shown.contains("\u{2014}"), "no em-dash")
+    }
+
+    func testSeededEmptyListWithAFailureStillSaysSo() {
+        var input = BridgeFixtures.squadronsEmpty
+        input.squadronsFailure = "boom"
+        XCTAssertTrue(text(input, scope: .project("Commandem")).contains("could not refresh: boom"))
+    }
+
+    func testNoFailureNoMarker() {
+        let section = BridgePlan.section(.squadrons, in: plan(BridgeFixtures.withSquadrons([BridgeFixtures.squadronBeta])))
+        XCTAssertNil(section?.line)
+    }
+
     // MARK: the fold
 
     func testARunWithASquadronAppearsOnceUnderItsSquadron() {

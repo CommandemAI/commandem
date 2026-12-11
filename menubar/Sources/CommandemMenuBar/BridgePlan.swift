@@ -261,12 +261,17 @@ extension BridgePlan {
         // 5. Squadrons. Source is `squadron ls --json`; the legacy count only
         // stands in while that was not read.
         if input.squadrons != nil {
+            // A refresh that failed keeps the last rows and names the failure.
+            let staleNote = input.squadronsFailure.map { "Squadrons: showing the last list (could not refresh: \($0))" }
             if !scopedSquadrons.isEmpty {
                 let names = AgentNameIndex(rows: input.profiles)
                 let built = scopedSquadrons.map { squadronPlan($0, runs: input.runs, stopWithoutAsking: input.squadronStopWithoutAsking, names: names) }
                 var section = BridgeSectionPlan(section: .squadrons, squadrons: built)
                 section.total = built.count
+                section.line = staleNote
                 sections.append(section)
+            } else if let staleNote {
+                sections.append(BridgeSectionPlan(section: .squadrons, line: staleNote, unread: true))
             } else if project != nil {
                 sections.append(BridgeSectionPlan(section: .squadrons, line: "No squadron is running."))
             }
