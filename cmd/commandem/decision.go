@@ -28,8 +28,8 @@ func cmdDecision(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: usage: commandem decision [record|forget]")
 		return 2
 	}
-	if os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "" {
-		fmt.Fprintf(os.Stderr, "commandem: decision %s is refused inside an agent run or plugin; only the owner's own actions are recorded.\n", args[0])
+	if decisions.InAgentContext() || os.Getenv("COMMANDEM_PLUGIN") != "" {
+		fmt.Fprintf(os.Stderr, "commandem: decision %s is refused inside an agent run, a chat tab's agent or a plugin; only the owner's own actions are recorded.\n", args[0])
 		return 2
 	}
 	switch args[0] {

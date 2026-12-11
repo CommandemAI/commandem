@@ -77,13 +77,61 @@ final class DecisionCaptureTests: XCTestCase {
         XCTAssertFalse(cap.sent(text: "something else entirely", pane: "p1", project: "p", sessionID: nil,
                                 privacy: "standard", commandemPath: nil), "rewritten text records nothing")
         cap.stage(pick, pane: "p1")
-        XCTAssertTrue(cap.sent(text: "ok: Fix one please", pane: "p1", project: "p", sessionID: nil,
+        XCTAssertTrue(cap.sent(text: "ok\nFix one\nthanks", pane: "p1", project: "p", sessionID: nil,
                                privacy: "incognito", commandemPath: nil))
         for _ in 0..<50 where receipt.count == 0 { try? await Task.sleep(nanoseconds: 100_000_000) }
         XCTAssertEqual(receipt.count, 1)
         XCTAssertTrue(receipt.args.contains("incognito"))
         XCTAssertFalse(cap.sent(text: "Fix one", pane: "p1", project: "p", sessionID: nil,
                                 privacy: "standard", commandemPath: nil), "one send consumes the pick")
+    }
+
+    /// An option inside a longer sentence is not the pick; its own line is.
+    func testConfirmNeedsTheOptionsOwnLine() {
+        let pick = DecisionPick(options: ["Yes", "No"], chosen: [0], multi: false)
+        XCTAssertFalse(DecisionCapture.confirms(pick, sentText: "Yes, but only after the review"))
+        XCTAssertFalse(DecisionCapture.confirms(pick, sentText: "Yesterday we shipped it"))
+        XCTAssertTrue(DecisionCapture.confirms(pick, sentText: "Context\nYes\nmore"))
+        XCTAssertTrue(DecisionCapture.confirms(pick, sentText: "  Yes  "))
+    }
+
+    /// A pick staged in one chat session is dropped by a send in another.
+    func testSessionChangeDropsTheStagedPick() async {
+        let cap = DecisionCapture()
+        let receipt = Receipt()
+        cap.runner = { _, _, _ in receipt.lock.lock(); receipt.count += 1; receipt.lock.unlock() }
+        let pick = DecisionPick(options: ["A", "B"], chosen: [0], multi: false)
+        cap.stage(pick, pane: "p", session: "s1")
+        XCTAssertFalse(cap.sent(text: "A", pane: "p", project: "p", sessionID: "s2",
+                                privacy: "standard", commandemPath: nil))
+        XCTAssertFalse(cap.sent(text: "A", pane: "p", project: "p", sessionID: "s1",
+                                privacy: "standard", commandemPath: nil), "the drop also consumed it")
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(receipt.count, 0)
+    }
+
+    /// Wiring: submit() is private to a SwiftUI view, so this pins the source
+    /// order instead. Capture runs only after an accepted send (after the
+    /// normal-path sendOwnerMessage and the mention sendMention guard), never
+    /// before the early-return branches and never at the tap.
+    func testSubmitRecordsOnlyAfterAnAcceptedSend() throws {
+        var url = URL(fileURLWithPath: #filePath)
+        for _ in 0..<4 { url.deleteLastPathComponent() }
+        url.appendPathComponent("menubar/Sources/CommandemMenuBar/ChatComposerViews.swift")
+        let src = try String(contentsOf: url, encoding: .utf8)
+        let start = try XCTUnwrap(src.range(of: "private func submit() {"))
+        let end = try XCTUnwrap(src.range(of: "private func askOnSide()", range: start.upperBound..<src.endIndex))
+        let body = String(src[start.upperBound..<end.lowerBound])
+        XCTAssertFalse(body.contains("DecisionCapture.shared"), "submit() calls the helper only")
+        let calls = body.ranges(of: "recordSentDecision(text)").map { body.distance(from: body.startIndex, to: $0.lowerBound) }
+        XCTAssertEqual(calls.count, 2)
+        let mention = try XCTUnwrap(body.range(of: "guard chat.sendMention("))
+        let normal = try XCTUnwrap(body.range(of: "chat.sendOwnerMessage(UltracodeKeyword.outgoing", options: .backwards))
+        XCTAssertGreaterThan(calls[0], body.distance(from: body.startIndex, to: mention.upperBound))
+        XCTAssertGreaterThan(calls[1], body.distance(from: body.startIndex, to: normal.upperBound))
+        let handoff = try XCTUnwrap(body.range(of: "AdmiralTab.handoff("))
+        XCTAssertGreaterThan(calls[0], body.distance(from: body.startIndex, to: handoff.upperBound),
+                             "the Admiral handoff and cross-project relay early-returns record nothing")
     }
 
     func testMultiSendReportsEveryCheckedPositionInOrder() {

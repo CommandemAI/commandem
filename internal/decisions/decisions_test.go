@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -381,5 +382,42 @@ func TestRecommendedNilStaysNull(t *testing.T) {
 	b, _ := json.Marshal(got)
 	if !strings.Contains(string(b), `"recommended":null`) || got.OverrodeRecommendation {
 		t.Fatalf("unknown recommendation: %s", b)
+	}
+}
+
+// Record and Forget share one lock: a rewrite never drops a concurrent append.
+func TestForgetNeverDropsAConcurrentRecord(t *testing.T) {
+	path := filepath.Join(t.TempDir(), FileName)
+	var old []string
+	for i := 0; i < 40; i++ {
+		d, _, err := RecordTo(path, Decision{Source: "chat_option", Shell: "cli", Options: []string{"a", "b"}, Chosen: []int{0}}, OriginTTY, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		old = append(old, d.ID)
+	}
+	const fresh = 60
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < fresh; i++ {
+			if _, _, err := RecordTo(path, Decision{Source: "chat_option", Shell: "cli", Options: []string{"a", "b"}, Chosen: []int{1}}, OriginTTY, time.Now()); err != nil {
+				t.Error(err)
+			}
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for _, id := range old {
+			if _, err := Forget(path, ForgetSpec{ID: id}); err != nil {
+				t.Error(err)
+			}
+		}
+	}()
+	wg.Wait()
+	rows, _, err := Load(path)
+	if err != nil || len(rows) != fresh {
+		t.Fatalf("want %d rows after concurrent forget, got %d (err %v)", fresh, len(rows), err)
 	}
 }

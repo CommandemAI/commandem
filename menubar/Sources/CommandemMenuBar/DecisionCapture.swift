@@ -54,27 +54,34 @@ final class DecisionCapture {
     /// The tapped pick waits here, per pane, until the owner SENDS: a tap only
     /// loads the composer, so recording it would log options the owner never
     /// sent. A newer tap in the same pane replaces the older one.
-    private var pending: [String: DecisionPick] = [:]
+    private var pending: [String: (pick: DecisionPick, session: String?)] = [:]
 
-    func stage(_ pick: DecisionPick, pane: String) {
+    /// `session` is the chat session the tap happened in; a send in another
+    /// session (a new chat, a resume) drops the pick instead of recording it.
+    func stage(_ pick: DecisionPick, pane: String, session: String? = nil) {
         guard !pick.chosen.isEmpty else { return }
         if pending.count > 64 { pending.removeAll() }
-        pending[pane] = pick
+        pending[pane] = (pick, session)
     }
 
-    /// Pure: the pick is confirmed only if the sent text still carries every
-    /// chosen option's text (an owner who cleared or rewrote it chose something else).
+    /// Pure: the pick is confirmed only if every chosen option still stands as
+    /// its own line of the sent text (a substring inside a longer sentence, or
+    /// a rewritten option, is a different choice).
     nonisolated static func confirms(_ pick: DecisionPick, sentText: String) -> Bool {
         let picked = pick.chosen.compactMap { pick.options.indices.contains($0) ? pick.options[$0] : nil }
-        return !picked.isEmpty && picked.allSatisfy { sentText.contains($0) }
+        let lines = Set(sentText.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) })
+        return !picked.isEmpty && picked.allSatisfy { lines.contains($0.trimmingCharacters(in: .whitespaces)) }
     }
 
-    /// Called from the send path. Always clears the pane's staged pick; records
+    /// Called once a send has actually been accepted (not on a refused or early-returned submit). Always clears the pane's staged pick; records
     /// it only when the sent text confirms it.
     @discardableResult
     func sent(text: String, pane: String, project: String, sessionID: String?,
               privacy: String, commandemPath: String?) -> Bool {
-        guard let pick = pending.removeValue(forKey: pane) else { return false }
+        guard let staged = pending.removeValue(forKey: pane) else { return false }
+        let pick = staged.pick
+        guard staged.session == sessionID else { return false }
         guard Self.confirms(pick, sentText: text) else { return false }
         record(pick, project: project, sessionID: sessionID, privacy: privacy, commandemPath: commandemPath)
         return true
