@@ -1,6 +1,6 @@
 ---
 name: fable
-model: fable
+model: opus
 description: >
   Adversarial auditor / critical reviewer for Commandem. Use PROACTIVELY to
   audit work products (experiment results, audits, designs), the current
