@@ -65,7 +65,9 @@ done
 [[ -n "$store" && -f "$store/roadmap.toml" ]] || store=
 if [[ -n "$store" ]]; then
     via_store=0
-    carried=$(sed -nE 's/^(Mission|Mission-ID):[[:space:]]*(m-[0-9a-f]+)[[:space:]]*$/\2/p' "$scratch/bodies" | LC_ALL=C sort -u)
+    # Extracted the way commit-msg does, so trailing text or several ids on one
+    # line are all checked.
+    carried=$(grep -E '^(Mission|Mission-ID):' "$scratch/bodies" | grep -oE 'm-[0-9a-f]+' | LC_ALL=C sort -u || true)
     for id in $carried; do
         if git cat-file -e "$head:.commandem/roadmap/missions/$id.toml" 2>/dev/null ||
             git cat-file -e "$main:.commandem/roadmap/missions/$id.toml" 2>/dev/null; then
