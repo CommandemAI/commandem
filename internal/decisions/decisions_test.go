@@ -38,7 +38,7 @@ func lines(t *testing.T, path string) []string {
 
 func TestRecordWritesOneRowWithSchemaAndMode(t *testing.T) {
 	p := newPath(t)
-	got, wrote, err := RecordTo(p, sample(), t0)
+	got, wrote, err := RecordTo(p, sample(), "tty", t0)
 	if err != nil || !wrote {
 		t.Fatalf("record: wrote=%v err=%v", wrote, err)
 	}
@@ -59,7 +59,7 @@ func TestRecordWritesOneRowWithSchemaAndMode(t *testing.T) {
 func TestRecommendedTakenIsNotOverride(t *testing.T) {
 	d := sample()
 	d.Chosen = []int{0}
-	got, _, err := RecordTo(newPath(t), d, t0)
+	got, _, err := RecordTo(newPath(t), d, "tty", t0)
 	if err != nil || got.OverrodeRecommendation {
 		t.Fatalf("taking the recommendation: %+v %v", got, err)
 	}
@@ -79,7 +79,7 @@ func TestValidation(t *testing.T) {
 		p := newPath(t)
 		d := sample()
 		mut(&d)
-		if _, wrote, err := RecordTo(p, d, t0); err == nil || wrote {
+		if _, wrote, err := RecordTo(p, d, "tty", t0); err == nil || wrote {
 			t.Errorf("%s: want an error, got wrote=%v err=%v", name, wrote, err)
 		}
 		if _, err := os.Stat(p); err == nil {
@@ -92,7 +92,7 @@ func TestEditedTextAloneIsAnAnswer(t *testing.T) {
 	d := sample()
 	d.Chosen = nil
 	d.EditedText = "Fix both, then push"
-	if _, wrote, err := RecordTo(newPath(t), d, t0); err != nil || !wrote {
+	if _, wrote, err := RecordTo(newPath(t), d, "tty", t0); err != nil || !wrote {
 		t.Fatalf("edited-only answer: %v %v", wrote, err)
 	}
 }
@@ -105,7 +105,7 @@ func TestRedactionAndCaps(t *testing.T) {
 	d.Options = []string{strings.Repeat("o", 500), "b"}
 	d.EditedText = "token " + secret
 	p := newPath(t)
-	got, _, err := RecordTo(p, d, t0)
+	got, _, err := RecordTo(p, d, "tty", t0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestIncognitoWritesNothing(t *testing.T) {
 		p := newPath(t)
 		d := sample()
 		d.Privacy = tc.privacy
-		_, wrote, err := RecordTo(p, d, t0)
+		_, wrote, err := RecordTo(p, d, "tty", t0)
 		if err != nil || wrote {
 			t.Errorf("%s: wrote=%v err=%v", tc.name, wrote, err)
 		}
@@ -154,7 +154,7 @@ func TestIncognitoWritesNothing(t *testing.T) {
 
 func TestLoadSkipsCorruptCountsAndKeepsNewerSchemaOut(t *testing.T) {
 	p := newPath(t)
-	RecordTo(p, sample(), t0)
+	RecordTo(p, sample(), "tty", t0)
 	f, _ := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0o600)
 	f.WriteString("{not json\n")
 	f.WriteString(`{"schema_version":9,"id":"d-future01","source":"chat_option","shell":"cli"}` + "\n")
@@ -168,33 +168,24 @@ func TestLoadSkipsCorruptCountsAndKeepsNewerSchemaOut(t *testing.T) {
 	}
 }
 
-func TestForgetByIDSinceAllKeepsUnknownLines(t *testing.T) {
+func TestForgetByIDSinceAll(t *testing.T) {
 	p := newPath(t)
-	a, _, _ := RecordTo(p, sample(), t0)
-	b, _, _ := RecordTo(p, sample(), t0.Add(48*time.Hour))
-	future := `{"schema_version":9,"id":"d-future01","source":"chat_option","shell":"cli"}`
-	f, _ := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0o600)
-	f.WriteString(future + "\n")
-	f.Close()
-
+	a, _, _ := RecordTo(p, sample(), "tty", t0)
+	b, _, _ := RecordTo(p, sample(), "tty", t0.Add(48*time.Hour))
 	n, err := Forget(p, ForgetSpec{ID: a.ID})
 	if err != nil || n != 1 {
 		t.Fatalf("forget id: n=%d err=%v", n, err)
 	}
 	raw, _ := os.ReadFile(p)
-	if bytes.Contains(raw, []byte(a.ID)) || !bytes.Contains(raw, []byte(b.ID)) || !bytes.Contains(raw, []byte(future)) {
+	if bytes.Contains(raw, []byte(a.ID)) || !bytes.Contains(raw, []byte(b.ID)) {
 		t.Fatalf("wrong rows kept:\n%s", raw)
 	}
-	n, err = Forget(p, ForgetSpec{Since: t0.Add(24 * time.Hour)})
-	if err != nil || n != 1 {
+	if n, err = Forget(p, ForgetSpec{Since: t0.Add(24 * time.Hour)}); err != nil || n != 1 {
 		t.Fatalf("forget since: n=%d err=%v", n, err)
 	}
-	if raw, _ = os.ReadFile(p); !bytes.Contains(raw, []byte(future)) {
-		t.Fatal("since-forget dropped an unreadable newer-schema row")
-	}
-	n, err = Forget(p, ForgetSpec{All: true})
-	if err != nil || n != 0 {
-		t.Fatalf("forget all after both readable rows are gone: n=%d err=%v", n, err)
+	RecordTo(p, sample(), "tty", t0)
+	if n, err = Forget(p, ForgetSpec{All: true}); err != nil || n != 1 {
+		t.Fatalf("forget all: n=%d err=%v", n, err)
 	}
 	if fi, err := os.Stat(p); err != nil || fi.Size() != 0 || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("after --all want an empty 0600 file: %v %v", fi, err)
@@ -207,24 +198,57 @@ func TestForgetByIDSinceAllKeepsUnknownLines(t *testing.T) {
 	}
 }
 
-func TestForgetQuarantinesCorruptLines(t *testing.T) {
+// A file holding a newer-schema row is never rewritten: the rewrite would drop
+// or reorder data this build cannot read.
+func TestForgetRefusesAFileWithNewerSchemaRows(t *testing.T) {
 	p := newPath(t)
-	a, _, _ := RecordTo(p, sample(), t0)
+	a, _, _ := RecordTo(p, sample(), "tty", t0)
+	f, _ := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0o600)
+	f.WriteString(`{"schema_version":9,"id":"d-future01","source":"chat_option","shell":"cli"}` + "\n")
+	f.Close()
+	before, _ := os.ReadFile(p)
+	for _, spec := range []ForgetSpec{{ID: a.ID}, {All: true}} {
+		if _, err := Forget(p, spec); err == nil {
+			t.Fatalf("%+v: forget must refuse a newer-schema file", spec)
+		}
+	}
+	if after, _ := os.ReadFile(p); !bytes.Equal(before, after) {
+		t.Fatal("a refused forget changed the file")
+	}
+}
+
+// Only the unreadable LINES go to .corrupt (never a full copy of the log, which
+// would keep the forgotten rows), and --all removes .corrupt too.
+func TestForgetQuarantinesOnlyCorruptLinesAndAllRemovesThem(t *testing.T) {
+	p := newPath(t)
+	a, _, _ := RecordTo(p, sample(), "tty", t0)
+	b, _, _ := RecordTo(p, sample(), "tty", t0)
 	f, _ := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0o600)
 	f.WriteString("{garbage\n")
 	f.Close()
-	before, _ := os.ReadFile(p)
 	if _, err := Forget(p, ForgetSpec{ID: a.ID}); err != nil {
 		t.Fatal(err)
 	}
 	q, err := os.ReadFile(p + ".corrupt")
-	if err != nil || !bytes.Equal(q, before) {
-		t.Fatalf("original not quarantined: %v", err)
+	if err != nil || strings.TrimSpace(string(q)) != "{garbage" {
+		t.Fatalf(".corrupt must hold only the bad line: %q %v", q, err)
+	}
+	if strings.Contains(string(q), a.ID) {
+		t.Fatal("the forgotten row survived in .corrupt")
+	}
+	if raw, _ := os.ReadFile(p); strings.Contains(string(raw), "garbage") || !strings.Contains(string(raw), b.ID) {
+		t.Fatalf("main file wrong:\n%s", raw)
+	}
+	if _, err := Forget(p, ForgetSpec{All: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(p + ".corrupt"); err == nil {
+		t.Fatal("--all must remove .corrupt")
 	}
 }
 
 func TestRowJSONShape(t *testing.T) {
-	got, _, _ := RecordTo(newPath(t), sample(), t0)
+	got, _, _ := RecordTo(newPath(t), sample(), "tty", t0)
 	b, _ := json.Marshal(got)
 	for _, k := range []string{`"schema_version":1`, `"id":"d-`, `"ts":`, `"source":"chat_option"`, `"shell":"macos"`, `"options":[`, `"recommended":0`, `"chosen":[1]`, `"overrode_recommendation":true`} {
 		if !strings.Contains(string(b), k) {
@@ -252,5 +276,110 @@ func TestVocabMatchesContract(t *testing.T) {
 		if strings.Join(pair[0], ",") != strings.Join(pair[1], ",") {
 			t.Errorf("%s: code %v, vocab.json %v", name, pair[0], pair[1])
 		}
+	}
+}
+
+func TestOriginIsStampedServerSide(t *testing.T) {
+	d := sample()
+	d.Origin = "web:forged"
+	got, _, _ := RecordTo(newPath(t), d, "tty", t0)
+	if got.Origin != "tty" {
+		t.Fatalf("a caller-supplied origin must be overwritten: %q", got.Origin)
+	}
+	for in, want := range map[string]string{"": "unverified", "garbage": "unverified", "app_unattested": "app_unattested", "web:phone-1": "web:phone-1"} {
+		got, _, _ := RecordTo(newPath(t), sample(), in, t0)
+		if got.Origin != want {
+			t.Errorf("origin %q stamped %q, want %q", in, got.Origin, want)
+		}
+	}
+}
+
+func TestRecordRefusesAnAgentContextInGo(t *testing.T) {
+	for _, env := range []string{"COMMANDEM_AGENT_RUN", "POLARIS_AGENT_RUN", "COMMANDEM_CHAT_AGENT", "COMMANDEM_CHAT_ADDRESS", "COMMANDEM_CHAT_PROJECT"} {
+		t.Setenv(env, "1")
+		p := newPath(t)
+		_, wrote, err := RecordTo(p, sample(), "tty", t0)
+		if err == nil || wrote || !IsRefused(err) {
+			t.Errorf("%s: want a refusal, got wrote=%v err=%v", env, wrote, err)
+		}
+		if _, e := os.Stat(p); e == nil {
+			t.Errorf("%s: file written", env)
+		}
+		t.Setenv(env, "")
+	}
+}
+
+func TestPrivacyFailsClosed(t *testing.T) {
+	for _, v := range []string{"incognito", "STRICT", "paranoid", "unknown", "private", " standard x"} {
+		d := sample()
+		d.Privacy = v
+		if _, wrote, err := RecordTo(newPath(t), d, "tty", t0); err != nil || wrote {
+			t.Errorf("privacy %q must suppress: wrote=%v err=%v", v, wrote, err)
+		}
+	}
+	for _, v := range []string{"", "standard", "Standard"} {
+		d := sample()
+		d.Privacy = v
+		if _, wrote, _ := RecordTo(newPath(t), d, "tty", t0); !wrote {
+			t.Errorf("privacy %q must record", v)
+		}
+	}
+	t.Setenv("COMMANDEM_PRIVACY_MODE", "whatever")
+	if _, wrote, _ := RecordTo(newPath(t), sample(), "tty", t0); wrote {
+		t.Error("an unknown server privacy mode must suppress")
+	}
+}
+
+func TestEveryFreeTextFieldIsRedactedAndCapped(t *testing.T) {
+	canaries := []string{
+		"ghp_" + strings.Repeat("aB3dE5gH7j", 4),
+		"sk-proj-" + strings.Repeat("aB3dE5gH7jK9", 4),
+		"AKIA" + "IOSFODNN7EXAMPLE",
+		"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dBjftJeZ4CVPmB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+		"someone.private@example.org",
+		"sk-ant-api03-" + strings.Repeat("a1B2c3D4", 6),
+	}
+	joined := strings.Join(canaries, " ")
+	d := sample()
+	d.Question, d.EditedText = joined, joined
+	d.Options = []string{joined, "b"}
+	d.Project, d.MissionID, d.SessionID, d.Anchor, d.Kind, d.Confidence = joined, joined, joined, joined, joined, joined
+	p := newPath(t)
+	got, _, err := RecordTo(p, d, "tty", t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(p)
+	for _, c := range canaries {
+		if strings.Contains(string(raw), c) {
+			t.Errorf("canary %q survived in the log", c)
+		}
+	}
+	// A secret cut by the cap must not leave a prefix behind: redaction runs on
+	// the whole text first.
+	d = sample()
+	d.Question = strings.Repeat("x", MaxQuestionRunes-10) + " sk-ant-api03-" + strings.Repeat("a1B2c3D4", 6)
+	got, _, _ = RecordTo(newPath(t), d, "tty", t0)
+	if strings.Contains(got.Question, "sk-ant") || strings.Contains(got.Question, "a1B2c3D4") {
+		t.Errorf("a secret straddling the cap leaked a prefix: ...%q", got.Question[len(got.Question)-30:])
+	}
+	long := strings.Repeat("p", 1000)
+	d = sample()
+	d.Project, d.MissionID, d.SessionID, d.Anchor, d.Kind, d.Confidence = long, long, long, long, long, long
+	got, _, _ = RecordTo(newPath(t), d, "tty", t0)
+	for name, v := range map[string]string{"project": got.Project, "mission": got.MissionID, "session": got.SessionID, "anchor": got.Anchor, "kind": got.Kind, "confidence": got.Confidence} {
+		if len([]rune(v)) > MaxFieldRunes {
+			t.Errorf("%s not capped: %d", name, len([]rune(v)))
+		}
+	}
+}
+
+func TestRecommendedNilStaysNull(t *testing.T) {
+	d := sample()
+	d.Recommended = nil
+	got, _, _ := RecordTo(newPath(t), d, "tty", t0)
+	b, _ := json.Marshal(got)
+	if !strings.Contains(string(b), `"recommended":null`) || got.OverrodeRecommendation {
+		t.Fatalf("unknown recommendation: %s", b)
 	}
 }

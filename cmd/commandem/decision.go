@@ -47,7 +47,7 @@ func cmdDecision(cmd *cobra.Command, args []string) int {
 		if p, _ := cmd.Flags().GetString("privacy"); p != "" {
 			d.Privacy = p
 		}
-		got, wrote, err := decisions.Record(d)
+		got, wrote, err := decisions.Record(d, cliDecisionOrigin())
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 2
@@ -119,4 +119,13 @@ func parseDecisionSince(s string) (time.Time, error) {
 		return time.Now().Add(-d), nil
 	}
 	return time.Time{}, fmt.Errorf("--since %q: use a date (2026-12-10), an RFC 3339 time or a duration (72h)", s)
+}
+
+// cliDecisionOrigin: a terminal is "tty"; a piped caller (the macOS app) cannot
+// prove who it is, so its rows say so.
+func cliDecisionOrigin() string {
+	if fi, err := os.Stdin.Stat(); err == nil && fi.Mode()&os.ModeCharDevice != 0 {
+		return decisions.OriginTTY
+	}
+	return decisions.OriginApp
 }

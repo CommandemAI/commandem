@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 
 	"github.com/CommandemAI/commandem/internal/decisions"
@@ -18,12 +21,12 @@ func (s *webServer) handleDecision(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var d decisions.Decision
-	if err := json.Unmarshal(body, &d); err != nil {
-		webJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid decision"})
+	d, err := decodeWebDecision(body)
+	if err != nil {
+		webJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	got, wrote, err := decisions.Record(d)
+	got, wrote, err := decisions.Record(d, webDecisionOrigin(s, r))
 	switch {
 	case err != nil && decisions.IsInvalid(err):
 		// The text is one of the package's fixed validation messages.
@@ -36,4 +39,35 @@ func (s *webServer) handleDecision(w http.ResponseWriter, r *http.Request) {
 	default:
 		webJSON(w, http.StatusOK, map[string]any{"recorded": got})
 	}
+}
+
+// webDecisionOrigin names the authenticated caller for the row's provenance:
+// the paired device's name, or "static" for the --token-file token.
+func webDecisionOrigin(s *webServer, r *http.Request) string {
+	if bearerAuth(r, s.cfg.Token) {
+		return decisions.OriginWebPrefix + "static"
+	}
+	if name, ok := s.devices.nameFor(bearerToken(r)); ok && name != "" {
+		return decisions.OriginWebPrefix + name
+	}
+	return decisions.OriginUnverified
+}
+
+// decodeWebDecision is the strict body decode: one JSON object, no unknown
+// fields, and none of the fields the writer owns (id, ts, schema_version,
+// origin). A client cannot name its own provenance.
+func decodeWebDecision(body []byte) (decisions.Decision, error) {
+	var d decisions.Decision
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&d); err != nil {
+		return d, errors.New("invalid decision")
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return d, errors.New("invalid decision: trailing data")
+	}
+	if d.ID != "" || d.TS != "" || d.V != 0 || d.Origin != "" {
+		return d, errors.New("invalid decision: id, ts, schema_version and origin are set by the server")
+	}
+	return d, nil
 }
