@@ -113,7 +113,13 @@ Commandem is licensed under the [Apache License 2.0](LICENSE). By contributing
 you agree that your contribution is licensed under Apache-2.0 (section 5 of the
 License). There is no CLA. Instead, every commit carries a Developer
 Certificate of Origin sign-off, the text at
-[developercertificate.org](https://developercertificate.org):
+[developercertificate.org](https://developercertificate.org).
+
+A `Signed-off-by:` line is your statement that you wrote the change, or
+otherwise have the right to submit it under the project's open-source
+license, and that you understand the contribution and your sign-off are
+public and kept on record. It is a certification, not a copyright transfer.
+Add it with:
 
 ```sh
 git commit -s -m "fix(scope): subject"
@@ -125,6 +131,26 @@ your configured git identity. Use a GitHub noreply address. Forgot it? Run
 own branch. The name "Commandem" and its logo are covered by
 [TRADEMARK.md](TRADEMARK.md), not by the license.
 
+## How outside pull requests land
+
+This public repository is a one-way export of a private source repository.
+An outside pull request is reviewed here but **not merged here**:
+
+1. A maintainer applies the pull request's diff in the private source
+   repository and lands it through the normal checks.
+2. That ported commit credits you with a `Co-authored-by: Your Name
+   <you@users.noreply.github.com>` trailer, using the identity on your
+   signed-off commits.
+3. The change ships in the next export, and the pull request is closed with a
+   link to that release.
+
+The rule against `Co-Authored-By` trailers below is about maintainers and
+agents crediting themselves. A trailer that credits an outside author is
+attribution, not self-attribution, and is allowed. Note: the current export
+script removes every `Co-Authored-By` trailer from exported commits, so until
+it learns to keep outside-author credit, the release notes for that release
+also name you.
+
 ## Review and privacy
 
 - Use Conventional Commits: `<type>(<scope>): <subject>`, imperative and concise.
@@ -132,7 +158,8 @@ own branch. The name "Commandem" and its logo are covered by
 - Include the causal chain: trigger, evidence, mechanism, change, measured
   effect and confidence. Keep failed trials and untested limits visible.
 - Use a GitHub noreply author address. Do not commit personal identifying data,
-  credentials, private transcripts or `Co-Authored-By` trailers.
+  credentials, private transcripts or self-crediting `Co-Authored-By`
+  trailers (crediting an outside author is fine; see above).
 - No force-push or history rewrite. Public exports use a separately validated
   fresh history; changing visibility or publishing is an owner decision.
 - Stdlib-first; use gofmt/vet and add dependencies only for a documented need.
