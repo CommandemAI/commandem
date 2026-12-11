@@ -27,7 +27,7 @@ final class MobileOwnerStepsModel: ObservableObject {
     @Published private(set) var loaded = false
 
     /// Steps still waiting on the owner; feeds the Needs you badge.
-    var pendingCount: Int { steps.filter { answered[$0.id] == nil }.count }
+    var pendingCount: Int { steps.filter { answered[$0.id] == nil && !$0.isAnswered }.count }
 
     func reset() {
         steps = []; answered = [:]; inFlight = []; notices = [:]; loadError = nil; loaded = false
