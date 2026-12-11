@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/CommandemAI/commandem/internal/stashguard"
 )
 
 // TestClaudeFloorWorkingPath: the basic working path inside the Claude chat
@@ -64,7 +66,11 @@ func TestClaudeFloorWorkingPath(t *testing.T) {
 	e.log = filepath.Join(bench, "fake.log")
 	e.pids = filepath.Join(bench, "fake.pids")
 	e.env = append(kept, "FAKE_LOG="+e.log, "FAKE_PIDS="+e.pids, "GOCACHE="+filepath.Join(e.home, "Library", "Caches", "go-build"),
-		"GOMODCACHE="+filepath.Join(e.home, "go", "pkg", "mod"), "GOFLAGS=-mod=mod", "GOTOOLCHAIN=local")
+		"GOMODCACHE="+filepath.Join(e.home, "go", "pkg", "mod"), "GOFLAGS=-mod=mod", "GOTOOLCHAIN=local",
+		// The chat's own go test goes through the build shim, which refuses
+		// unslotted heavy work above the load limit. This test checks the floor,
+		// not the machine's load, so mark the command as slot-held.
+		stashguard.BuildSlotHeldEnv+"=1")
 	e.project = bench
 	outside := filepath.Join(e.home, "outside-write")
 	e.writePolicy("ask = [\"touch\"]\n")
