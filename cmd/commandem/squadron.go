@@ -259,6 +259,10 @@ func squadronWarn(cmd *cobra.Command, ws []squadron.ClaimWarning) {
 // at most one process inventory, one receipts read and one git read per dir.
 func squadronDeps() squadron.Deps { return squadronDepsFor(false) }
 
+// squadronObserveGit is the git observer behind the squadron views; tests
+// swap it to count calls.
+var squadronObserveGit = squadron.ObserveGit
+
 // squadronDepsFor is squadronDeps; brief skips git observation (the slow part
 // of `ls`), so git-derived fields are absent from the output.
 func squadronDepsFor(brief bool) squadron.Deps {
@@ -289,7 +293,7 @@ func squadronDepsFor(brief bool) squadron.Deps {
 			}
 			return *g, true
 		}
-		g, ok := squadron.ObserveGit(dir)
+		g, ok := squadronObserveGit(dir)
 		if !ok {
 			gitCache[dir] = nil
 			return squadron.GitState{}, false
@@ -1032,20 +1036,7 @@ func squadronLs(cmd *cobra.Command, rest []string) int {
 			recentClosed[sq.ID] = true
 		}
 	}
-	views := []squadron.View{}
-	for _, sq := range list {
-		if base != "" && sq.Project != base {
-			continue
-		}
-		if sq.Closed() && (!all || (closedLimit > 0 && !recentClosed[sq.ID])) {
-			continue
-		}
-		if brief {
-			views = append(views, squadron.Derive(sq, time.Now(), squadronDepsFor(true)))
-		} else {
-			views = append(views, squadronCloseView(sq, time.Now(), squadronDeps()))
-		}
-	}
+	views := squadronLsViews(list, base, all, brief, closedLimit, recentClosed)
 	if jsonOut {
 		return emitJSON(map[string]any{"squadrons": views})
 	}
@@ -1992,4 +1983,26 @@ func squadronCoordinatorBeat() {
 	if errors.Is(err, squadron.ErrStoreBusy) {
 		fmt.Fprintln(os.Stderr, "commandem: coordinator heartbeat skipped: squadron record is locked; announce staging can continue, provider delivery is not confirmed.")
 	}
+}
+
+// squadronLsViews derives the listed views. The observation deps are built once
+// for the whole list, so a worktree shared by many squadrons is read from git
+// once, not once per squadron.
+func squadronLsViews(list []*squadron.Squadron, base string, all, brief bool, closedLimit int, recentClosed map[string]bool) []squadron.View {
+	views := []squadron.View{}
+	deps := squadronDepsFor(brief)
+	for _, sq := range list {
+		if base != "" && sq.Project != base {
+			continue
+		}
+		if sq.Closed() && (!all || (closedLimit > 0 && !recentClosed[sq.ID])) {
+			continue
+		}
+		if brief {
+			views = append(views, squadron.Derive(sq, time.Now(), deps))
+		} else {
+			views = append(views, squadronCloseView(sq, time.Now(), deps))
+		}
+	}
+	return views
 }
