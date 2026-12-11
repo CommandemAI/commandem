@@ -99,6 +99,8 @@ func TestWebDecisionStrictDecodeAndOrigin(t *testing.T) {
 		"forged origin": strings.Replace(webDecisionBody, `"shell":"web"`, `"shell":"web","origin":"tty"`, 1),
 		"forged id":     strings.Replace(webDecisionBody, `"shell":"web"`, `"shell":"web","id":"d-00000000"`, 1),
 		"trailing data": webDecisionBody + `{"x":1}`,
+		"null privacy":  strings.Replace(webDecisionBody, `"privacy":"standard"`, `"privacy":null`, 1),
+		"empty privacy": strings.Replace(webDecisionBody, `"privacy":"standard"`, `"privacy":""`, 1),
 		"no privacy":    strings.Replace(webDecisionBody, `"privacy":"standard",`, ``, 1),
 		"wrong type":    strings.Replace(webDecisionBody, `"chosen":[0]`, `"chosen":"0"`, 1),
 	} {
