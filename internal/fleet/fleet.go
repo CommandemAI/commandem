@@ -41,6 +41,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/managedagents"
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
+	"github.com/CommandemAI/commandem/internal/tlscert"
 )
 
 // Kind values for Node.Kind. KindOutpostNode (the zero value, "") is an
@@ -67,10 +68,14 @@ type Node struct {
 	Name string `json:"name"`
 	// Kind distinguishes an Outpost node (KindOutpostNode, the zero value)
 	// from a Managed Agents surface (KindManaged). See the Kind consts.
-	Kind    string    `json:"kind,omitempty"`
-	BaseURL string    `json:"base_url,omitempty"` // Outpost: e.g. https://box.tailnet.ts.net:7375
-	Token   string    `json:"token,omitempty"`    // Outpost: bearer for the node's web API (a secret)
-	Slots   int       `json:"slots,omitempty"`    // Outpost: optional operator-declared concurrent worker ceiling
+	Kind    string `json:"kind,omitempty"`
+	BaseURL string `json:"base_url,omitempty"` // Outpost: e.g. https://box.tailnet.ts.net:7375
+	Token   string `json:"token,omitempty"`    // Outpost: bearer for the node's web API (a secret)
+	Slots   int    `json:"slots,omitempty"`    // Outpost: optional operator-declared concurrent worker ceiling
+	// Pin is the node's certificate key pin (sha256/<base64url>) for an
+	// https:// BaseURL that presents the node's own self-signed certificate.
+	// Additive; empty means ordinary certificate trust.
+	Pin     string    `json:"pin,omitempty"`
 	AddedAt time.Time `json:"added_at"`
 
 	// CredentialRef is a Managed surface's API key reference, in the SAME
@@ -523,6 +528,39 @@ func FetchReadiness(ctx context.Context, nodes []Node) (map[string]Readiness, ma
 
 var httpClient = &http.Client{Timeout: nodeTimeout}
 
+var (
+	pinnedMu      sync.Mutex
+	pinnedClients = map[string]*http.Client{}
+)
+
+// clientFor returns the client for a node: the shared one, or, when the node
+// carries a pin, one that accepts only the key with that pin. A malformed pin
+// yields a client that fails every request rather than falling back to
+// ordinary trust.
+func clientFor(n Node) *http.Client {
+	if n.Pin == "" {
+		return httpClient
+	}
+	pinnedMu.Lock()
+	defer pinnedMu.Unlock()
+	if c, ok := pinnedClients[n.Pin]; ok {
+		return c
+	}
+	cfg, err := tlscert.ClientConfig(n.Pin)
+	var c *http.Client
+	if err != nil {
+		c = &http.Client{Transport: failingTransport{err}, Timeout: nodeTimeout}
+	} else {
+		c = &http.Client{Transport: &http.Transport{TLSClientConfig: cfg}, Timeout: nodeTimeout}
+	}
+	pinnedClients[n.Pin] = c
+	return c
+}
+
+type failingTransport struct{ err error }
+
+func (f failingTransport) RoundTrip(*http.Request) (*http.Response, error) { return nil, f.err }
+
 // fetchQueue pulls + decodes a node's /api/queue once (runs AND receipts live in
 // the SAME response), so FetchRuns and FetchReceipts share one round-trip each.
 func fetchQueue(ctx context.Context, n Node) (wireQueue, error) {
@@ -534,7 +572,7 @@ func fetchQueue(ctx context.Context, n Node) (wireQueue, error) {
 		return q, err
 	}
 	req.Header.Set("Authorization", "Bearer "+n.Token)
-	resp, err := httpClient.Do(req)
+	resp, err := clientFor(n).Do(req)
 	if err != nil {
 		return q, err
 	}
@@ -642,7 +680,7 @@ func KillRemote(ctx context.Context, n Node, runID string) error {
 	}
 	req.Header.Set("Authorization", "Bearer "+n.Token)
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := httpClient.Do(req)
+	resp, err := clientFor(n).Do(req)
 	if err != nil {
 		return err
 	}
@@ -696,7 +734,7 @@ func EnqueueRemote(ctx context.Context, n Node, project, task string) error {
 	}
 	req.Header.Set("Authorization", "Bearer "+n.Token)
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := httpClient.Do(req)
+	resp, err := clientFor(n).Do(req)
 	if err != nil {
 		return err
 	}
@@ -776,7 +814,7 @@ func DispatchOpStart(ctx context.Context, n Node, opID string) error {
 	}
 	req.Header.Set("Authorization", "Bearer "+n.Token)
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := httpClient.Do(req)
+	resp, err := clientFor(n).Do(req)
 	if err != nil {
 		return err
 	}

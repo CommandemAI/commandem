@@ -109,6 +109,14 @@ func TailscaleAddrs(ifs []Interface) []netip.Addr {
 type Gate struct {
 	list Lister
 
+	// Proxies are peers (a reverse proxy, the container bridge) whose plain
+	// HTTP is served whatever address it arrived on: the operator declared
+	// them as the TLS-terminating hop. Empty means none.
+	Proxies []netip.Prefix
+	// Subject names what the gate protects in the refusal text ("this Mac"
+	// when empty).
+	Subject string
+
 	mu     sync.Mutex
 	cached []netip.Addr
 	cerr   error
@@ -125,6 +133,13 @@ func NewGate(list Lister) *Gate {
 		list = SystemInterfaces
 	}
 	return &Gate{list: list}
+}
+
+func (g *Gate) subject() string {
+	if g.Subject == "" {
+		return "this Mac"
+	}
+	return g.Subject
 }
 
 func (g *Gate) tailscaleAddrs() ([]netip.Addr, error) {
@@ -155,8 +170,13 @@ func (g *Gate) AllowPlain(local, remote netip.Addr) (bool, string) {
 	if local.IsLoopback() && remote.IsLoopback() {
 		return true, ""
 	}
+	for _, p := range g.Proxies {
+		if p.Contains(remote) {
+			return true, ""
+		}
+	}
 	if !IsTailscaleRange(remote) {
-		return false, fmt.Sprintf("%s is not this Mac or a Tailscale address", remote)
+		return false, fmt.Sprintf("%s is not %s or a Tailscale address", remote, g.subject())
 	}
 	mine, err := g.tailscaleAddrs()
 	if err != nil {
@@ -196,10 +216,23 @@ func (g *Gate) Handler(next http.Handler) http.Handler {
 		w.Header().Set("Upgrade", "TLS/1.2, HTTP/1.1")
 		w.WriteHeader(http.StatusUpgradeRequired)
 		fmt.Fprintf(w, "commandem: plain HTTP is refused here: %s.\n"+
-			"Plain HTTP is accepted only on this Mac itself and over Tailscale. "+
-			"Use https://%s instead. In the Commandem app, pair this device again "+
-			"to get the HTTPS address and its certificate pin.\n", reason, r.Host)
+			"Plain HTTP is accepted only on %s itself and over Tailscale%s. "+
+			"Use https://%s instead. %s\n", reason, g.subject(), g.proxyNote(), r.Host, g.repair())
 	})
+}
+
+func (g *Gate) proxyNote() string {
+	if len(g.Proxies) == 0 {
+		return ""
+	}
+	return " and from the declared proxies"
+}
+
+func (g *Gate) repair() string {
+	if g.Subject == "" {
+		return "In the Commandem app, pair this device again to get the HTTPS address and its certificate pin."
+	}
+	return "Run `commandem pair --url https://<this-node-address>` on the node to get the HTTPS address and its certificate pin."
 }
 
 func addrOf(v any) (netip.Addr, bool) {
