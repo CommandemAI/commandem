@@ -150,6 +150,14 @@ bind without `--behind-proxy` is refused (exit 2).
 tailscale serve --bg --https=443 http://127.0.0.1:7375
 ```
 
+> **Warning: `tailscale serve` to loopback.** The node sees every forwarded
+> request as arriving from this machine's loopback, and loopback plain HTTP is
+> served without a proxy declaration. Anything that treats loopback as local
+> and trusted, including loopback-scoped tokens and `commandem pair`, is
+> therefore reachable by every device on your tailnet through that forward.
+> Prefer the node's own HTTPS, or forward to a non-loopback address and declare
+> that exact proxy with `--trusted-proxies`.
+
 The phone then uses `https://<node-name>.<tailnet>.ts.net` (no port). This
 command is from Tailscale's documentation and was not run for this guide;
 check `tailscale serve --help` on your version.
