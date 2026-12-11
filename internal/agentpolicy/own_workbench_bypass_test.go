@@ -42,7 +42,7 @@ func newOwnRepo(t *testing.T, extraConfig string) ownRepo {
 func (r ownRepo) hit(cwd, cmd, entry string) *Hit {
 	for _, h := range ClassifyProtected(ProtectedQuery{
 		PostureQuery: PostureQuery{SupportDir: filepath.Join(r.home, "support"), Home: r.home, Cwd: cwd, Tool: "Bash", Command: cmd},
-		ProjectRoot:  r.own,
+		ProjectRoot:  r.own, OwnWorkbenchGit: true,
 	}) {
 		if h.Entry == entry {
 			h := h

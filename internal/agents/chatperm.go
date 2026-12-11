@@ -752,10 +752,11 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// session "always allow" is NOT consent here: it is a token prefix
 		// (allowing "git" would cover "git reset --hard"), and audit C3 keeps
 		// the floor out of every standing grant.
-		// The armed override never reaches an unattended run: that refusal
-		// stands below, so the allow is skipped here and the deny row is kept.
+		// The armed override needs a bound, interactive owner posture and never
+		// reaches an unattended run: that refusal stands below, so the allow is
+		// skipped here and the deny row is kept.
 		unattendedRun := g.approvalPosture.unattended || os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != ""
-		if g.allowOverride && !unattendedRun {
+		if g.allowOverride && !unattendedRun && g.approvalPostureBound && g.approvalPosture.interactive {
 			g.discloseBuiltin(p.ToolName, policyQuery, []agentpolicy.Hit{{Entry: entry, Why: "floor overrides are armed for this chat and stand for the whole session, so this built-in floor check ran without asking"}})
 			recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
 			writeDecision(conn, permDecision{Decision: "allow", Reason: "Built-in " + entry + " check disclosed; floor overrides are armed for this session."})
@@ -2006,6 +2007,10 @@ func namedStopFor(eff policy.Effective, workingDir, tool, filePath, command stri
 // workspace). Empty means the workspace.
 func namedStopForCwd(eff policy.Effective, workingDir, liveCwd, tool, filePath, command string, postureHandled, askMode bool) (string, []agentpolicy.Hit) {
 	home, _ := os.UserHomeDir()
+	// Only a caller with the call's live cwd (the Claude gate) may have an
+	// own-workbench reset or push disclosed; Codex, ACP, Antigravity and
+	// approve-all pass none and keep the floor hit.
+	ownGit := liveCwd != ""
 	if liveCwd == "" {
 		liveCwd = workingDir
 	}
@@ -2013,7 +2018,7 @@ func namedStopForCwd(eff policy.Effective, workingDir, liveCwd, tool, filePath, 
 		PostureQuery: agentpolicy.PostureQuery{
 			SupportDir: support.Dir(), Home: home, Cwd: liveCwd, Tool: tool, FilePath: filePath, Command: command,
 		},
-		ProjectRoot: workingDir,
+		ProjectRoot: workingDir, OwnWorkbenchGit: ownGit,
 	}
 	card, disclosed := agentpolicy.CardHits(agentpolicy.UnliftedHits(eff, agentpolicy.ClassifyProtected(q)), askMode)
 	for _, h := range card {

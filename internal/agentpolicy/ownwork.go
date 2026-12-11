@@ -63,26 +63,75 @@ func inOwnWorkbench(projectRoot, gitCwd string) bool {
 	return dir == root || strings.HasPrefix(dir, root+string(filepath.Separator))
 }
 
-// ownUnmodelable matches shell text whose effect on git's repository or
-// directory the classifier cannot order: git's own environment, function and
-// alias definitions (a function can shadow cd or git), eval, a nested shell,
-// env, exec and xargs wrappers, and the flags that point git elsewhere.
-var ownUnmodelable = regexp.MustCompile(`GIT_[A-Z_]+|--git-dir|--work-tree|\b[A-Za-z_][A-Za-z0-9_-]*\s*\(\)|\bfunction\s|\balias\s|\beval\b|\bexec\b|\bxargs\b|\benv\b|\b(sh|bash|zsh|dash|ksh)\s+-[A-Za-z]*c\b`)
+// ownCharset is every character an own-workbench call may use. No quote,
+// semicolon, pipe, ampersand, dollar, backtick, parenthesis, brace, redirect,
+// backslash or newline: the call is one plain git segment, so no shell
+// construct (cd override, trap, source, CDPATH, a quoted name, a function) can
+// change where it runs.
+var ownCharset = regexp.MustCompile(`^[A-Za-z0-9_./=:@,+^~ -]+$`)
 
-// ownGitCwd reports whether every directory git may run in is the lane's own
-// workbench: the live cwd, the directory after any -C, and the target of every
-// cd or pushd in the command, whether or not that cd runs (a cd after && or ||
-// may be skipped). A command the classifier cannot order is never own.
-func ownGitCwd(projectRoot, liveCwd, gitCwd string, cds []string, command string, redirected bool) bool {
-	if redirected || ownUnmodelable.MatchString(command) {
-		return false
+// harmlessGitEnv are the GIT_ variables that cannot move the repository,
+// config, remote or hooks; every other GIT_ name in the gate's environment
+// refuses the disclosure.
+var harmlessGitEnv = map[string]bool{"GIT_EDITOR": true, "GIT_SEQUENCE_EDITOR": true, "GIT_PAGER": true, "GIT_TERMINAL_PROMPT": true, "GIT_MERGE_AUTOEDIT": true}
+
+var ownRefOK = regexp.MustCompile(`^[A-Za-z0-9_./@^~+-]+$`)
+
+// ownCall is the allow list for the owner's 2026-12-10 decision. It returns
+// "reset" or "push" only when the whole Bash call is exactly one
+// `git reset --hard [ref]` or `git [-c <safe credential helper>] push ...`
+// segment, optionally after `cd <absolute own path> &&`, run by a caller that
+// has the call's live cwd (OwnWorkbenchGit) inside the lane's real workbench.
+// Every other shape returns "" and keeps the floor hit.
+func ownCall(q ProtectedQuery, home string) string {
+	if !q.OwnWorkbenchGit || q.Tool != "Bash" || !inOwnWorkbench(q.ProjectRoot, q.Cwd) {
+		return ""
 	}
-	for _, d := range append([]string{liveCwd, gitCwd}, cds...) {
-		if !inOwnWorkbench(projectRoot, d) {
-			return false
+	for _, kv := range os.Environ() {
+		k, _, _ := strings.Cut(kv, "=")
+		if strings.HasPrefix(k, "GIT_") && !harmlessGitEnv[k] {
+			return "" // git's own environment can redirect the call
 		}
 	}
-	return true
+	cmd := strings.TrimSpace(q.Command)
+	cmd = strings.ReplaceAll(cmd, "credential.helper='!gh auth git-credential'", "credential.helper=GHHELPER")
+	parts := strings.Split(cmd, " && ")
+	if len(parts) > 2 {
+		return ""
+	}
+	for _, p := range parts {
+		if !ownCharset.MatchString(p) {
+			return ""
+		}
+	}
+	if len(parts) == 2 {
+		f := strings.Fields(parts[0])
+		if len(f) != 2 || f[0] != "cd" || !filepath.IsAbs(f[1]) || !inOwnWorkbench(q.ProjectRoot, f[1]) {
+			return ""
+		}
+		parts = parts[1:]
+	}
+	f := strings.Fields(parts[0])
+	if len(f) < 2 || f[0] != "git" {
+		return ""
+	}
+	if f[1] == "reset" {
+		if len(f) >= 3 && f[2] == "--hard" && (len(f) == 3 || len(f) == 4 && ownRefOK.MatchString(f[3]) && !strings.HasPrefix(f[3], "-")) {
+			return "reset"
+		}
+		return ""
+	}
+	i := 1
+	if f[i] == "-c" {
+		if i+2 >= len(f) || (f[i+1] != "credential.helper=GHHELPER" && f[i+1] != "credential.helper=osxkeychain") {
+			return ""
+		}
+		i += 2
+	}
+	if f[i] != "push" || !ownPush(q.ProjectRoot, home, f[i+1:]) {
+		return ""
+	}
+	return "push"
 }
 
 // ownRemotes returns each remote's url in the workbench's repository (its
@@ -107,8 +156,28 @@ func ownRemotes(root, home string) map[string]string {
 	if err != nil || len(cfg) > 1<<20 || rewritesRemotes(string(cfg)) {
 		return nil
 	}
+	// Every other file git reads: the worktree's own config, the user's, the
+	// XDG one and the system one. An unreadable-but-present file fails closed.
+	xdg := os.Getenv("XDG_CONFIG_HOME")
+	if xdg == "" && home != "" {
+		xdg = filepath.Join(home, ".config")
+	}
+	others := []string{filepath.Join(gd, "config.worktree"), "/etc/gitconfig"}
 	if home != "" {
-		if g, err := os.ReadFile(filepath.Join(home, ".gitconfig")); err == nil && (len(g) > 1<<20 || rewritesRemotes(string(g))) {
+		others = append(others, filepath.Join(home, ".gitconfig"))
+	}
+	if xdg != "" {
+		others = append(others, filepath.Join(xdg, "git", "config"))
+	}
+	for _, o := range others {
+		g, err := os.ReadFile(o)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return nil
+		}
+		if len(g) > 1<<20 || rewritesRemotes(string(g)) {
 			return nil
 		}
 	}
@@ -147,7 +216,12 @@ func ownRemotes(root, home string) map[string]string {
 // more configuration.
 func rewritesRemotes(cfg string) bool {
 	low := strings.ToLower(cfg)
-	return strings.Contains(low, "insteadof") || strings.Contains(low, "[include")
+	for _, bad := range []string{"insteadof", "[include", "pushurl", "pushdefault", "pushremote"} {
+		if strings.Contains(low, bad) {
+			return true
+		}
+	}
+	return false
 }
 
 // networkRemote accepts https, ssh and scp-style git@host:path urls only: no
@@ -174,7 +248,7 @@ var ownPushFlags = map[string]bool{"-u": true, "--set-upstream": true, "-q": tru
 // ownPush reports whether a git push (args after the subcommand) targets only
 // a bare remote name configured in the lane's own repository, with no option
 // outside ownPushFlags and no forced, delete or glob refspec.
-func ownPush(projectRoot, home string, rest []word) bool {
+func ownPush(projectRoot, home string, rest []string) bool {
 	root := ownWorkbenchRoot(projectRoot)
 	if root == "" {
 		return false
@@ -184,8 +258,7 @@ func ownPush(projectRoot, home string, rest []word) bool {
 		return false
 	}
 	var ops []string
-	for _, w := range rest {
-		t := w.text
+	for _, t := range rest {
 		if strings.HasPrefix(t, "-") {
 			if !ownPushFlags[t] {
 				return false
@@ -194,10 +267,11 @@ func ownPush(projectRoot, home string, rest []word) bool {
 		}
 		ops = append(ops, t)
 	}
-	remote := "origin"
-	if len(ops) > 0 {
-		remote, ops = ops[0], ops[1:]
+	if len(ops) == 0 {
+		return false // an explicit remote name is required
 	}
+	remote := ops[0]
+	ops = ops[1:]
 	if strings.ContainsAny(remote, `:/@\`) {
 		return false
 	}
