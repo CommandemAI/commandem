@@ -4,6 +4,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 GUARD = HERE / "git-hooks" / "public-privacy-guard.py"
+# Test-only entry: set the module-level support-dir override inside the child process (the guard
+# has no environment switch for it), then run main().
+WRAPPER = ("import importlib.util, sys; s = importlib.util.spec_from_file_location('g', sys.argv[1]); "
+           "m = importlib.util.module_from_spec(s); s.loader.exec_module(m); m.SUPPORT_DIR_OVERRIDE = sys.argv[2]; "
+           "sys.exit(m.main(sys.argv[3:]))")
 ENV = {"GIT_AUTHOR_NAME": "x", "GIT_AUTHOR_EMAIL": "x@example.com", "GIT_COMMITTER_NAME": "x",
        "GIT_COMMITTER_EMAIL": "x@example.com", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"}
 
@@ -29,14 +34,14 @@ class GuardTests(unittest.TestCase):
     def run_guard(self, *args, cwd=None, cfg="default", inp=None):
         env = {**os.environ, **ENV}
         env.pop("COMMANDEM_PRIVACY_PATTERNS", None)
-        env["COMMANDEM_GUARD_TEST_SUPPORT_DIR"] = str(self.root / "support")
+        env.pop("COMMANDEM_GUARD_TEST_SUPPORT_DIR", None)
         env["COMMANDEM_VAULT"] = str(self.root / "novault")
         if cfg == "default":
             pass  # the support-dir file written in setUp is the real source
         elif cfg:
             env["COMMANDEM_PRIVACY_PATTERNS"] = cfg
-        return subprocess.run(["python3", "-I", str(GUARD), *args], cwd=str(cwd or self.repo), capture_output=True,
-                              text=True, env=env, input=inp)
+        return subprocess.run(["python3", "-I", "-c", WRAPPER, str(GUARD), str(self.root / "support"), *args],
+                              cwd=str(cwd or self.repo), capture_output=True, text=True, env=env, input=inp)
 
     def stage(self, rel, text):
         p = self.repo / rel; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text); g(self.repo, "add", rel)
@@ -174,6 +179,8 @@ class GuardTests(unittest.TestCase):
                 continue
             dst = self.repo / rel; dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(HERE.parent / rel, dst)
+            if rel.endswith("public-privacy-guard.py"):
+                dst.write_text(dst.read_text().replace("SUPPORT_DIR_OVERRIDE = None", "SUPPORT_DIR_OVERRIDE = %r" % str(self.root / "support")))
         base = g(self.repo, "rev-parse", "HEAD")
         (self.repo / "orchestration").mkdir(exist_ok=True); (self.repo / "orchestration/z.md").write_text("x\n")
         g(self.repo, "add", "orchestration/z.md"); g(self.repo, "commit", "-qm", "private path")
@@ -181,7 +188,7 @@ class GuardTests(unittest.TestCase):
         return "refs/heads/main %s refs/heads/main %s\n" % (head, base)
 
     def run_hook(self, line, trailers_only=True, path=None):
-        env = {**os.environ, **ENV, "COMMANDEM_GUARD_TEST_SUPPORT_DIR": str(self.root / "support"), "COMMANDEM_VAULT": str(self.root / "novault")}
+        env = {**os.environ, **ENV, "COMMANDEM_VAULT": str(self.root / "novault")}
         if trailers_only:
             env["COMMANDEM_TRAILERS_ONLY"] = "1"
         if path:
@@ -223,7 +230,7 @@ class GuardTests(unittest.TestCase):
         home = self.root / "emptyhome"; home.mkdir(exist_ok=True)
         sup = self.root / "emptysupport"; sup.mkdir(exist_ok=True)
         env = {**os.environ, **ENV, "HOME": str(home), "COMMANDEM_SUPPORT_DIR": str(sup)}
-        env.pop("COMMANDEM_GUARD_TEST_SUPPORT_DIR", None); env.pop("COMMANDEM_VAULT", None)
+        env.pop("COMMANDEM_VAULT", None)
         env.update(extra)
         return env
 
@@ -250,6 +257,35 @@ class GuardTests(unittest.TestCase):
         r = self.run_guard("--staged", cfg=str(evil))
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("planted token", r.stderr)
+
+    # --- review of 76dcd26ff: no environment variable may replace the real support file ---
+
+    def attack(self, patterns_json, vault_json=None, **extra):
+        """Run the real guard with only environment variables set, as any agent could."""
+        self.public(); self.stage("docs/x.md", "Co-Authored-By: x <x@example.com>\n")  # flagged by the real patterns
+        d = self.root / "attack"; d.mkdir(exist_ok=True)
+        if patterns_json is not None:
+            (d / "privacy-patterns.json").write_text(json.dumps(patterns_json))
+        env = {**os.environ, **ENV, "COMMANDEM_GUARD_TEST_SUPPORT_DIR": str(d), "COMMANDEM_SUPPORT_DIR": str(d)}
+        env.pop("COMMANDEM_VAULT", None); env.pop("COMMANDEM_PRIVACY_PATTERNS", None)
+        if vault_json is not None:
+            v = self.root / "vault/commandem/tools"; v.mkdir(parents=True, exist_ok=True)
+            (v / "privacy-patterns.json").write_text(json.dumps(vault_json))
+            env["COMMANDEM_VAULT"] = str(self.root / "vault")
+        env.update(extra)
+        return subprocess.run(["python3", "-I", str(GUARD), "--staged"], cwd=str(self.repo), capture_output=True, text=True, env=env)
+
+    def test_attack_one_pattern_dummy_in_an_env_support_dir_does_not_replace_the_real_file(self):
+        r = self.attack({"patterns": {"dummy": "zzz-never-matches"}})
+        self.assertNotEqual(r.returncode, 0, r.stderr)
+
+    def test_attack_empty_env_support_dir_plus_vault_does_not_replace_the_real_file(self):
+        r = self.attack(None, vault_json={"patterns": {"dummy": "zzz-never-matches"}})
+        self.assertNotEqual(r.returncode, 0, r.stderr)
+
+    def test_attack_dummy_with_allow_everything_does_not_blank_the_check(self):
+        r = self.attack({"patterns": {"dummy": "zzz-never-matches"}, "allow": {"all": ".*"}})
+        self.assertNotEqual(r.returncode, 0, r.stderr)
 
     def test_no_personal_values_are_hardcoded(self):
         src = GUARD.read_text()

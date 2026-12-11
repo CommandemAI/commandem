@@ -6,8 +6,8 @@ naming CommandemAI/commandem. Two checks on what is being committed or pushed:
   1. no path covered by a private-companion rule (scripts/sync-private-companion.py RULES);
   2. no added line matching a privacy pattern.
 The patterns carry personal values, so they are never in this repo. They load from, in order:
-the real support dir's privacy-patterns.json (read from the account database, not from
-COMMANDEM_SUPPORT_DIR or HOME), $COMMANDEM_VAULT/commandem/tools/privacy-patterns.json and
+the real support dir's privacy-patterns.json (read from the account database; no environment
+variable can replace it), $COMMANDEM_VAULT/commandem/tools/privacy-patterns.json and
 $COMMANDEM_PRIVACY_PATTERNS. Every file that exists is merged. Allow rules come only from the support-dir file;
 an environment file can add patterns, never allow rules, and is never enough alone. An empty merged
 set or an unreadable file is a refusal. Format:
@@ -39,13 +39,17 @@ def load_rules():
     return m
 
 
+# Set ONLY by tests, inside their own process (never from the environment): the directory used in
+# place of the real support directory. Production leaves it None.
+SUPPORT_DIR_OVERRIDE = None
+
+
 def support_dir():
-    """The REAL support directory, from the account database, never from COMMANDEM_SUPPORT_DIR or
-    HOME (an environment that points them at an empty folder must not switch the check off).
-    Tests use their own flag."""
-    t = os.environ.get("COMMANDEM_GUARD_TEST_SUPPORT_DIR")
-    if t:
-        return Path(t)
+    """The REAL support directory, from the account database. No environment variable (not
+    COMMANDEM_SUPPORT_DIR, not HOME, not a test flag) can replace it, so nothing an agent can set
+    switches the guard off."""
+    if SUPPORT_DIR_OVERRIDE is not None:
+        return Path(SUPPORT_DIR_OVERRIDE)
     h = Path(pwd.getpwuid(os.getuid()).pw_dir)
     return h / "Library/Application Support/Commandem" if sys.platform == "darwin" else h / ".local/share/commandem"
 
@@ -64,13 +68,13 @@ def config_candidates():
 
 def load_patterns():
     """(patterns, allow) merged, or None when no file exists. Refuses (SystemExit) when a file is
-    unreadable or malformed, when the merged set is empty, or when only an environment file exists."""
+    unreadable or malformed, when the merged set is empty, or when the support-dir file is not among them."""
     pats, allow, found, trusted = {}, {}, False, False
     for role, p in config_candidates():
         if not p.exists():
             continue
         found = True
-        trusted = trusted or role != "env"
+        trusted = trusted or role == "support"
         try:
             d = json.loads(p.read_text())
             for k, v in d["patterns"].items():
@@ -81,8 +85,7 @@ def load_patterns():
         except (OSError, ValueError, KeyError, TypeError, AttributeError, re.error) as e:
             raise SystemExit("public-privacy-guard: REFUSED: unreadable privacy patterns file %s (%s)" % (p, type(e).__name__))
     if found and (not pats or not trusted):
-        raise SystemExit("public-privacy-guard: REFUSED: no usable patterns (the merged set is empty, or only an "
-                         "environment file exists; the support-dir file must supply them)")
+        raise SystemExit("public-privacy-guard: REFUSED: no usable patterns (the merged set is empty, or )")
     return (pats, allow) if found else None
 
 
