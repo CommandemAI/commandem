@@ -113,6 +113,8 @@ commandem roadmap <p> --set N --expect-id m-x --add-task "TITLE" --task-state as
 commandem roadmap <p> --add-campaign "TITLE" --theater <name>  # group a new Campaign under a Theater
 commandem roadmap <p> --set-campaign N --theater <name>        # move a Campaign to a Theater; --theater= clears it
 commandem roadmap <p> --set N --task-note "M=text"  # replace the note on existing task M (repair an owner step); an ask step needs a note, a decision needs an options block
+commandem roadmap migrate-store <p> --to <dir> [--apply] [--remove-in-tree] [--restamp [--from-key <old>]] [--json]  # re-tie a renamed or moved project to its store entry with --restamp; copy the in-tree split roadmap into <dir>/<project>/roadmap, keeping m-<id>.toml names and bytes (verified); dry run by default; --json key roadmap_store
+commandem roadmap store-path [<p>]  # print the active roadmap store directory (exit 1, no output when the in-tree default is in use); hooks use it
 commandem log <pattern>         # tail most recent log for a project
 commandem log --lines 200 <pat> # show more trailing lines (default 50)
 commandem log --follow <pat>    # live tail (Ctrl-C to exit)

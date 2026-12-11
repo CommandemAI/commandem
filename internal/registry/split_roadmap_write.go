@@ -27,7 +27,13 @@ func writeSplitRoadmap(repo string, before, next Roadmap) error {
 }
 
 func writeSplitRoadmapWithExtras(repo string, before, next Roadmap, extras map[string][]string) error {
-	root := splitRoadmapRoot(repo)
+	return writeSplitRoadmapAt(RoadmapStoreDir(repo), before, next, extras)
+}
+
+// writeSplitRoadmapAt writes the split roadmap under an explicit root. The
+// in-tree layout migration stages into a scratch tree and must never follow
+// a configured store, so it passes its own root.
+func writeSplitRoadmapAt(root string, before, next Roadmap, extras map[string][]string) error {
 	missions, err := planSplitChanges(filepath.Join(root, "missions"), "m-", before.Missions, next.Missions, extras,
 		func(m Mission) string { return m.Id },
 		func(meta splitRoadmapRow, m Mission) any { return splitMissionRecord{meta, m} })
