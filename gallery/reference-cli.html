@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CLI command reference · Commandem Reference</title><meta name="description" content="All 198 visible commands from man --json, grouped by purpose, with scope and execution cautions.">
+<title>CLI command reference · Commandem Reference</title><meta name="description" content="All 199 visible commands from man --json, grouped by purpose, with scope and execution cautions.">
 <link rel="canonical" href="https://commandem.ai/reference-cli"><link rel="icon" href="./favicon.svg">
-<meta property="og:type" content="website"><meta property="og:title" content="CLI command reference"><meta property="og:description" content="All 198 visible commands from man --json, grouped by purpose, with scope and execution cautions."><meta property="og:url" content="https://commandem.ai/reference-cli"><meta property="og:image" content="https://commandem.ai/og-card.png"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="website"><meta property="og:title" content="CLI command reference"><meta property="og:description" content="All 199 visible commands from man --json, grouped by purpose, with scope and execution cautions."><meta property="og:url" content="https://commandem.ai/reference-cli"><meta property="og:image" content="https://commandem.ai/og-card.png"><meta name="twitter:card" content="summary_large_image">
 <meta name="commandem-content-reviewed" content="2026-12-10"><meta name="commandem-content-source" content="2c5ac8ba714eb18db449ae1f3df254f5134925c5"><meta name="commandem-content-release" content="pre-release">
 <link rel="alternate" type="application/rss+xml" title="Commandem Journal" href="./feed.xml"><link rel="stylesheet" href="./content.css">
 <link rel="stylesheet" href="./site.css">
@@ -12,7 +12,7 @@
 <main id="main" tabindex="-1"><p class="breadcrumb"><a href="./index.html">Home</a> / <a href="./docs.html">Docs</a> / <a href="./reference.html">Reference</a> / CLI command reference</p>
 
 <header><!--LAUNCH:PRE--><p class="kicker">Feature reference · pre-release</p><!--/LAUNCH:PRE--><!--LAUNCH:LIVE--><p class="kicker">Feature reference</p><!--/LAUNCH:LIVE-->
-<h1>CLI command reference</h1><p class="lede">All 198 visible commands from man --json, grouped by purpose, with scope and execution cautions.</p>
+<h1>CLI command reference</h1><p class="lede">All 199 visible commands from man --json, grouped by purpose, with scope and execution cautions.</p>
 <!--LAUNCH:PRE--><p class="review">Reviewed November 29, 2026. This reflects the current source code, not a certified running build or a public release announcement.</p><!--/LAUNCH:PRE--><!--LAUNCH:LIVE--><p class="review">Reviewed November 29, 2026. This reflects the current source code, not a certified running build.</p><!--/LAUNCH:LIVE-->
 </header>
 <div class="layout"><article class="prose"><h2 id="contract">Installed CLI contract</h2><p>The complete visible command list comes from the existing <code>commandem man --json</code> contract used by the app. Descriptions below are the CLI’s own summaries, not a second command implementation or proof every capability is available. Use <code>commandem &lt;verb&gt; --help</code> for flags and subcommands supported by your installed version.</p>
@@ -319,6 +319,8 @@ commandem approve --run RUN_ID</code></pre><p><strong>Expected result:</strong> 
 <p><span class="label">No positional project contract</span> Inspect <code>commandem context-inspect --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-cost"><code>commandem cost</code></h3><p>Provider account reported run cost plus separately labelled Claude transcript list-price estimates.</p>
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem cost --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
+<h3 id="command-decision"><code>commandem decision</code></h3><p>Keep the owner's decisions in a local log: record one (JSON on stdin) or forget some. Refused inside an agent run.</p>
+<p><span class="label">No positional project contract</span> Inspect <code>commandem decision --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-deps"><code>commandem deps</code></h3><p>Show which registered projects depend on each other.</p>
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem deps --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-diff"><code>commandem diff</code></h3><p>Show uncommitted changes across all (or one) registered project(s).</p>
