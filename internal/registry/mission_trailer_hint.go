@@ -20,7 +20,7 @@ type MissionFileSnapshot map[string][sha256.Size]byte
 // repo. A missing directory yields an empty snapshot.
 func SnapshotMissionFiles(repo string) MissionFileSnapshot {
 	snap := MissionFileSnapshot{}
-	dir := filepath.Join(splitRoadmapRoot(repo), "missions")
+	dir := filepath.Join(RoadmapStoreDir(repo), "missions")
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return snap

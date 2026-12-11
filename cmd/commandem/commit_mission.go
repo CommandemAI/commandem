@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/CommandemAI/commandem/internal/missiontrailer"
+	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/squadron"
 	"github.com/spf13/cobra"
 )
@@ -43,6 +44,22 @@ func cmdCommitWithMessage(cmd *cobra.Command, project, dir, msg string) int {
 	if err != nil {
 		fmt.Fprint(os.Stderr, missiontrailer.Refusal(project, in, err))
 		return 1
+	}
+	// With a configured roadmap store the Mission files are not in this
+	// repository's diff, so a named id is checked against the store (and the
+	// in-tree copy). Fail closed: an id found nowhere refuses the commit. The
+	// default (no store) path is unchanged.
+	if registry.RoadmapStoreActive(dir) {
+		for _, id := range res.IDs {
+			src := registry.MissionIDSource(dir, id)
+			if src == "" {
+				fmt.Fprintf(os.Stderr, "commandem: Mission %s is in neither the roadmap store (%s) nor the in-tree roadmap; refusing to commit.\n", id, registry.RoadmapStoreDir(dir))
+				return 1
+			}
+			if src == "store" {
+				fmt.Fprintf(os.Stderr, "commandem: Mission %s resolved only through the roadmap store (%s), not the in-tree roadmap.\n", id, registry.RoadmapStoreDir(dir))
+			}
+		}
 	}
 	final := missiontrailer.Apply(msg, res.IDs)
 	if !dry {

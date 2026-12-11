@@ -41,7 +41,15 @@ func loadSplitRoadmap(repo string) (Roadmap, bool, error) {
 }
 
 func loadSplitRoadmapWithWorkers(repo string, workers int) (Roadmap, bool, error) {
-	dir := splitRoadmapRoot(repo)
+	return loadSplitRoadmapDir(RoadmapStoreDir(repo), workers)
+}
+
+// loadSplitRoadmapAt reads one explicit roadmap directory.
+func loadSplitRoadmapAt(dir string) (Roadmap, bool, error) {
+	return loadSplitRoadmapDir(dir, 1)
+}
+
+func loadSplitRoadmapDir(dir string, workers int) (Roadmap, bool, error) {
 	marker := filepath.Join(dir, "roadmap.toml")
 	var layout struct {
 		Schema int    `toml:"schema"`
