@@ -22,7 +22,7 @@
   <Identity
     Name="Scarcrux.Commandem.Windows"
     Publisher="CN=Scarcrux"
-    Version="1.0.1.0" />
+    Version="1.0.0.1" />
 
   <Properties>
     <DisplayName>Commandem</DisplayName>
