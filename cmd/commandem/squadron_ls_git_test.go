@@ -42,13 +42,23 @@ func TestSquadronLsReadsEachWorktreeOnce(t *testing.T) {
 	}
 }
 
-// Distinct worktrees are observed in a bounded pool before the views are
-// derived, so the serial cost (12 x 100 ms) collapses to about three rounds.
+// Distinct worktrees are observed concurrently, but never more than the pool
+// size at once. Peak in-flight calls make this independent of machine speed.
 func TestSquadronLsPrefetchesWorktreesInParallel(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
+	var inflight, peak atomic.Int64
 	orig := squadronObserveGit
 	squadronObserveGit = func(dir string) (squadron.GitState, bool) {
-		time.Sleep(100 * time.Millisecond)
+		n := inflight.Add(1)
+		for {
+			p := peak.Load()
+			if n <= p || peak.CompareAndSwap(p, n) {
+				break
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+		inflight.Add(-1)
 		return squadron.GitState{Branch: "agent/x"}, true
 	}
 	defer func() { squadronObserveGit = orig }()
@@ -63,9 +73,38 @@ func TestSquadronLsPrefetchesWorktreesInParallel(t *testing.T) {
 		})
 		list = append(list, sq)
 	}
-	start := time.Now()
 	squadronLsViews(list, "", false, false, 0, nil)
-	if d := time.Since(start); d > 900*time.Millisecond {
-		t.Fatalf("12 worktrees took %s; want under 900ms with a pool of 4 (serial is 1.2s plus overhead, 1.6s measured)", d)
+	if p := peak.Load(); p < 2 || p > squadronPrefetchWorkers {
+		t.Fatalf("peak concurrent observations = %d; want 2..%d", p, squadronPrefetchWorkers)
+	}
+}
+
+// The prefetch reads only what Derive reads: done members' dirs yes, outside
+// lanes only for a project with a live member.
+func TestSquadronPrefetchDirsMatchWhatDeriveReads(t *testing.T) {
+	now := time.Now()
+	mk := func(project, dir string, status squadron.Status, left bool) *squadron.Squadron {
+		sq := squadron.New("j", project, now)
+		m := squadron.Member{ID: "m", Status: status, HeartbeatAt: now, WorkbenchDir: dir}
+		if left {
+			m.LeftAt = &now
+		}
+		sq.Members = append(sq.Members, m)
+		return sq
+	}
+	list := []*squadron.Squadron{
+		mk("Live", "/wt/live", squadron.StatusRunning, false),
+		mk("Gone", "/wt/done", squadron.StatusDone, true),
+	}
+	outside := func(p string) []string { return []string{"/out/" + p} }
+	got := squadronPrefetchDirs(list, "", false, 0, nil, outside)
+	want := map[string]bool{"/wt/live": true, "/wt/done": true, "/out/Live": true}
+	if len(got) != len(want) {
+		t.Fatalf("dirs = %v; want %v", got, want)
+	}
+	for _, d := range got {
+		if !want[d] {
+			t.Fatalf("unexpected dir %q in %v", d, got)
+		}
 	}
 }
