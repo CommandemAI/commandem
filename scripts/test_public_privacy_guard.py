@@ -1,5 +1,5 @@
 """Tests for git-hooks/public-privacy-guard.py with throwaway git repos."""
-import importlib.util, json, os, subprocess, tempfile, unittest
+import importlib.util, json, os, shutil, subprocess, tempfile, unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -117,6 +117,104 @@ class GuardTests(unittest.TestCase):
         g(self.repo, "reset", "-q")
         self.stage("docs/e.md", "First bareword said hi\n")  # byline form needs the <p> and 'and' context
         self.assertNotEqual(self.run_guard("--staged").returncode, 0)
+
+    # --- review of d5393a16b: bypasses ---
+
+    def test_env_patterns_file_adds_to_the_support_file_never_replaces_it(self):
+        sup = self.root / "support"; sup.mkdir()
+        (sup / "privacy-patterns.json").write_text(json.dumps({"patterns": {"planted token": "forbidden-token-[0-9]+"}}))
+        harmless = self.root / "harmless.json"; harmless.write_text(json.dumps({"patterns": {"nothing": "zzz-never-matches"}}))
+        self.public(); self.stage("docs/y.md", "forbidden-token-9\n")
+        r = self.run_guard("--staged", cfg=str(harmless))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("planted token", r.stderr)
+
+    def test_url_match_is_case_insensitive(self):
+        base = g(self.repo, "rev-parse", "HEAD")
+        self.stage("orchestration/z.md", "fine\n"); g(self.repo, "commit", "-qm", "private path")
+        head = g(self.repo, "rev-parse", "HEAD")
+        line = "refs/heads/main %s refs/heads/main %s\n" % (head, base)
+        r = self.run_guard("--push", "origin", "git@github.com:commandemai/Commandem.git", inp=line)
+        self.assertNotEqual(r.returncode, 0)
+
+    def test_malformed_pattern_files_are_explicit_refusals_not_crashes(self):
+        self.public(); self.stage("docs/x.md", "ok\n")
+        for body in ("[]", "not json", '{"patterns": {"x": "("}}', '{"patterns": {"x": 5}}', "{}"):
+            bad = self.root / "bad.json"; bad.write_text(body)
+            r = self.run_guard("--staged", cfg=str(bad))
+            self.assertNotEqual(r.returncode, 0, body)
+            self.assertNotIn("Traceback", r.stderr, body)
+            self.assertIn("public-privacy-guard:", r.stderr, body)
+
+    def test_unreadable_pattern_file_is_a_refusal(self):
+        if os.geteuid() == 0:
+            self.skipTest("root reads everything")
+        self.public(); self.stage("docs/x.md", "ok\n")
+        self.cfg.chmod(0)
+        self.addCleanup(lambda: self.cfg.chmod(0o600))
+        r = self.run_guard("--staged")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertNotIn("Traceback", r.stderr)
+
+    def test_public_remote_fails_closed_in_a_worktree_without_patterns(self):
+        g(self.repo, "remote", "add", "origin", "https://github.com/CommandemAI/commandem.git")
+        wb = self.root / "wb"; g(self.repo, "worktree", "add", "-q", "-b", "wb", str(wb))
+        (wb / "docs").mkdir(); (wb / "docs/x.md").write_text("ok\n"); g(wb, "add", "docs/x.md")
+        r = self.run_guard("--staged", cwd=wb, cfg=str(self.root / "absent.json"))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("patterns", r.stderr)
+
+    # --- the pre-push hook block ---
+
+    def hook_repo(self, with_guard=True):
+        for rel in ("scripts/git-hooks/pre-push", "scripts/git-hooks/public-privacy-guard.py", "scripts/sync-private-companion.py"):
+            if rel.endswith("public-privacy-guard.py") and not with_guard:
+                continue
+            dst = self.repo / rel; dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(HERE.parent / rel, dst)
+        base = g(self.repo, "rev-parse", "HEAD")
+        (self.repo / "orchestration").mkdir(exist_ok=True); (self.repo / "orchestration/z.md").write_text("x\n")
+        g(self.repo, "add", "orchestration/z.md"); g(self.repo, "commit", "-qm", "private path")
+        head = g(self.repo, "rev-parse", "HEAD")
+        return "refs/heads/main %s refs/heads/main %s\n" % (head, base)
+
+    def run_hook(self, line, trailers_only=True, path=None):
+        env = {**os.environ, **ENV, "COMMANDEM_PRIVACY_PATTERNS": str(self.cfg),
+               "COMMANDEM_SUPPORT_DIR": str(self.root / "support"), "COMMANDEM_VAULT": str(self.root / "novault")}
+        if trailers_only:
+            env["COMMANDEM_TRAILERS_ONLY"] = "1"
+        if path:
+            env["PATH"] = path
+        return subprocess.run(["bash", "scripts/git-hooks/pre-push", "origin", "https://example.com/x.git"], cwd=str(self.repo),
+                              capture_output=True, text=True, env=env, input=line)
+
+    def test_pre_push_runs_the_guard_even_in_trailers_only_mode(self):
+        self.public(); line = self.hook_repo()
+        r = self.run_hook(line, trailers_only=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("orchestration/z.md", r.stderr)
+
+    def test_pre_push_refuses_when_the_guard_script_is_missing_on_a_public_repo(self):
+        self.public(); line = self.hook_repo(with_guard=False)
+        r = self.run_hook(line)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("public-privacy-guard", r.stderr)
+
+    def test_pre_push_does_not_refuse_a_non_public_repo_without_the_guard(self):
+        line = self.hook_repo(with_guard=False)
+        r = self.run_hook(line)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_pre_push_refuses_when_python3_is_missing_on_a_public_repo(self):
+        self.public(); line = self.hook_repo()
+        bindir = self.root / "bin"; bindir.mkdir()
+        for tool in ("git", "cat", "tr", "date", "mkdir", "dirname", "ps", "basename", "sed", "grep", "awk", "rm", "head", "tail", "sort", "wc", "env", "bash", "printf"):
+            w = shutil.which(tool)
+            if w:
+                os.symlink(w, bindir / tool)
+        r = self.run_hook(line, path=str(bindir))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("python3", r.stderr)
 
     def test_no_personal_values_are_hardcoded(self):
         src = GUARD.read_text()

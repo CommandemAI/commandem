@@ -6,12 +6,14 @@ naming CommandemAI/commandem. Two checks on what is being committed or pushed:
   1. no path covered by a private-companion rule (scripts/sync-private-companion.py RULES);
   2. no added line matching a privacy pattern.
 The patterns carry personal values, so they are never in this repo. They load from, in order:
-$COMMANDEM_PRIVACY_PATTERNS, <support dir>/privacy-patterns.json,
-$COMMANDEM_VAULT/commandem/tools/privacy-patterns.json. Format:
+<support dir>/privacy-patterns.json, $COMMANDEM_VAULT/commandem/tools/privacy-patterns.json and
+$COMMANDEM_PRIVACY_PATTERNS. Every file that exists is merged; the environment can add one but
+never replace the others. An unreadable file is a refusal. Format:
 {"patterns": {"<name>": "<regex>"}, "allow": {"<name>": "<regex>"}}. An allow rule names a
 public form (a domain, a repo name, a byline): matches of it are blanked from an added line
-before the patterns run, so the bare name elsewhere on the same line still fails. A missing file fails closed in the primary checkout;
-in a linked worktree the check is skipped with a notice (the primary check still runs at push).
+before the patterns run, so the bare name elsewhere on the same line still fails. A missing file fails closed in the primary
+checkout and wherever the remote names the public repo; in a linked worktree flagged public only
+by config it is skipped with a notice.
 It never prints a matched value, only the pattern name, file and line number.
 """
 import importlib.util, json, os, re, subprocess, sys
@@ -41,39 +43,52 @@ def support_dir():
 
 
 def config_candidates():
+    """Every place a patterns file may live. They are merged, so naming one more file through
+    the environment can add patterns but never replace or switch off the others."""
     c = []
     if os.environ.get("COMMANDEM_PRIVACY_PATTERNS"):
         c.append(Path(os.environ["COMMANDEM_PRIVACY_PATTERNS"]))
-    else:
-        c.append(support_dir() / "privacy-patterns.json")
-        if os.environ.get("COMMANDEM_VAULT"):
-            c.append(Path(os.environ["COMMANDEM_VAULT"]) / "commandem/tools/privacy-patterns.json")
+    c.append(support_dir() / "privacy-patterns.json")
+    if os.environ.get("COMMANDEM_VAULT"):
+        c.append(Path(os.environ["COMMANDEM_VAULT"]) / "commandem/tools/privacy-patterns.json")
     return c
 
 
 def load_patterns():
-    """(patterns, allow) compiled, or None when no file exists."""
+    """(patterns, allow) merged from every existing file, or None when none exists.
+    Any file that exists but cannot be read or parsed is an explicit refusal."""
+    pats, allow, found = {}, {}, False
     for p in config_candidates():
-        if p.is_file():
-            try:
-                d = json.loads(p.read_text())
-                return ({k: re.compile(v.encode(), re.I) for k, v in d["patterns"].items()},
-                        {k: re.compile(v.encode(), re.I) for k, v in d.get("allow", {}).items()})
-            except (ValueError, KeyError, re.error, AttributeError) as e:
-                raise SystemExit("public-privacy-guard: unreadable privacy patterns file %s (%s)" % (p, type(e).__name__))
-    return None
+        if not p.exists():
+            continue
+        found = True
+        try:
+            d = json.loads(p.read_text())
+            for k, v in d["patterns"].items():
+                pats["%s [%s]" % (k, p.name) if k in pats else k] = re.compile(v.encode(), re.I)
+            for k, v in d.get("allow", {}).items():
+                allow["%s [%s]" % (k, p.name) if k in allow else k] = re.compile(v.encode(), re.I)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, re.error) as e:
+            raise SystemExit("public-privacy-guard: REFUSED: unreadable privacy patterns file %s (%s)" % (p, type(e).__name__))
+    return (pats, allow) if found else None
 
 
 def is_primary():
     return out("rev-parse", "--git-dir") == out("rev-parse", "--git-common-dir")
 
 
+def names_public(url):
+    return PUBLIC_MARK.lower() in url.lower()
+
+
+def public_remote(url=""):
+    """The pushed-to URL, or the origin (fetch or push URL), names the public repo."""
+    return names_public(url) or names_public(out("remote", "get-url", "origin")) \
+        or names_public(out("remote", "get-url", "--push", "origin"))
+
+
 def active(url=""):
-    if PUBLIC_MARK in url:
-        return True
-    if out("config", "--get", "commandem.public-guard") == "true":
-        return True
-    return PUBLIC_MARK in out("remote", "get-url", "origin")
+    return public_remote(url) or out("config", "--get", "commandem.public-guard") == "true"
 
 
 def private_paths(paths):
@@ -106,13 +121,14 @@ def check(paths, diff, pats, allow=None):
     return bad
 
 
-def gate(paths, diff):
+def gate(paths, diff, url=""):
     loaded = load_patterns()
     pats, allow = loaded if loaded else (None, {})
     if pats is None:
-        if is_primary():
+        if is_primary() or public_remote(url):
             print("public-privacy-guard: REFUSED: no privacy patterns file found (%s); fail closed in the "
-                  "primary checkout" % ", ".join(str(c) for c in config_candidates()), file=sys.stderr)
+                  "primary checkout and wherever the remote is public" % ", ".join(str(c) for c in config_candidates()),
+                  file=sys.stderr)
             return 1
         print("public-privacy-guard: pattern check skipped in a linked worktree (no patterns file); "
               "the primary checkout still checks at push", file=sys.stderr)
@@ -147,7 +163,7 @@ def main(argv):
         rng = [local] + (["^" + remote] if set(remote) != {"0"} else ["--not", "--remotes"])
         names = git("log", "--name-only", "--diff-filter=ACMR", "--format=", "-z", *rng).stdout.decode().split("\0")
         diff = git("log", "-p", "-U0", "--no-color", "--no-ext-diff", "--format=", *rng).stdout
-        rc |= gate(sorted({n for n in names if n}), diff)
+        rc |= gate(sorted({n for n in names if n}), diff, url)
     return rc
 
 

@@ -114,3 +114,21 @@ Allow rules name public forms only (the site domain, the research and portfolio 
 research page byline). Their matches are blanked from an added line before the patterns run, so the
 bare owner name elsewhere, even on the same line as an allowed form, still fails. The owner decided
 (2026-12-11) to keep the name in the public contexts listed above; no rule allows it everywhere.
+
+## Guard limits and cutover setting
+
+- **Cutover setting:** at cutover run `git config commandem.public-guard true` in the primary
+  checkout (a workbench shares that config). Remote URLs naming the public repo also activate the
+  guard, compared without regard to case, but the explicit setting covers a renamed remote or a
+  mirror URL.
+- **Patterns files merge.** The support-dir file, the vault file and `$COMMANDEM_PRIVACY_PATTERNS`
+  are all read when they exist; the environment variable adds a file and cannot replace or turn off
+  the others. An unreadable or malformed file is an explicit refusal.
+- **Fail closed:** a missing patterns file refuses in the primary checkout and in any checkout whose
+  remote names the public repo. The pre-push hook runs the guard in every mode (including the
+  trailers-only fast path) and refuses when the repo is public and the guard script or `python3` is
+  missing.
+- **No server-side check.** The guard is local: a push that skips hooks, or a push from a machine
+  without the hook, bypasses it. Nothing on GitHub rejects a private-path file today. Follow-up
+  task: a GitHub required check that fails a pull request or push touching any private-rule path
+  (the rule list lives in `scripts/sync-private-companion.py`). NOT DONE.
