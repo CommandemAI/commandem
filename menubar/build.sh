@@ -128,6 +128,16 @@ KEYCHAIN_HELPER_SRC=".build/${CONFIG}/CommandemKeychain"
 [ -f "${KEYCHAIN_HELPER_SRC}" ] || { echo "build.sh: ${KEYCHAIN_HELPER_SRC} missing after the build; cannot bundle the Touch ID helper." >&2; exit 1; }
 mkdir -p "${APP}/Contents/Helpers"
 cp "${KEYCHAIN_HELPER_SRC}" "${APP}/Contents/Helpers/commandem-keychain"
+# commandem: the Go CLI from THIS checkout, so "Install command-line tool"
+# (CLIInstaller.bundledCLI) has something to link and the first-run card can
+# offer it. Same -ldflags version stamp as `make install`, so `setup cli
+# --status` can compare builds. Signed with the rest of the bundle below.
+GO_VERSION="$(git describe --tags --always --dirty 2>/dev/null || echo dev)"
+GO_HELPER_TMP="$(mktemp -t commandem-cli)"
+( cd .. && slot_run go build -ldflags "-X main.version=${GO_VERSION}" -o "${GO_HELPER_TMP}" ./cmd/commandem ) \
+  || { rm -f "${GO_HELPER_TMP}"; echo "build.sh: go build of the commandem CLI failed; cannot bundle it." >&2; exit 1; }
+install -m 0755 "${GO_HELPER_TMP}" "${APP}/Contents/Helpers/commandem"
+rm -f "${GO_HELPER_TMP}"
 if ! otool -l "${APP}/Contents/MacOS/Commandem" | grep -q "@executable_path/../Frameworks"; then
   install_name_tool -add_rpath "@executable_path/../Frameworks" "${APP}/Contents/MacOS/Commandem"
 fi
