@@ -66,10 +66,17 @@ final class ChatTabPersonaTests: XCTestCase {
         defaults.set(adm, forKey: AdmiralTab.namespaceKey)
         var env: [String: String] = [:]
         ChatTabPersonaPrefs.export(into: &env, project: "Commandem", preferenceKey: adm)
-        XCTAssertEqual(env["COMMANDEM_CHAT_PERSONA"], "admiral")
-        // Any other tab without a pick still gets none.
+        // The built-in template's frozen slug; "admiral" would refuse the start.
+        XCTAssertEqual(env["COMMANDEM_CHAT_PERSONA"], "commander")
+        XCTAssertEqual(env["COMMANDEM_CHAT_PERSONA_PROMPT_ONLY"], "1")
+        // Any other tab without a pick still gets none, and no prompt-only flag.
         ChatTabPersonaPrefs.export(into: &env, project: "Commandem", preferenceKey: ns)
         XCTAssertNil(env["COMMANDEM_CHAT_PERSONA"])
+        XCTAssertNil(env["COMMANDEM_CHAT_PERSONA_PROMPT_ONLY"])
+        // A persona the owner picked keeps its own limits.
+        ChatTabPersonaPrefs.setSlug("my-reviewer", project: "Commandem", preferenceKey: ns)
+        ChatTabPersonaPrefs.export(into: &env, project: "Commandem", preferenceKey: ns)
+        XCTAssertNil(env["COMMANDEM_CHAT_PERSONA_PROMPT_ONLY"])
     }
 
     // MARK: selecting a persona sets the Role

@@ -71,8 +71,13 @@ enum ChatTabPersonaPrefs {
     static func export(into env: inout [String: String], project: String, preferenceKey: String) {
         env.removeValue(forKey: envKey)
         env.removeValue(forKey: newConversationEnvKey)
-        if let s = slug(project: project, preferenceKey: preferenceKey)
-            ?? admiralDefault(project: project, preferenceKey: preferenceKey) {
+        env.removeValue(forKey: promptOnlyEnvKey)
+        let picked = slug(project: project, preferenceKey: preferenceKey)
+        let admiral = picked == nil ? admiralDefault(project: project, preferenceKey: preferenceKey) : nil
+        // The Admiral default carries the instructions only: the template's
+        // tool limit has no sub-agent tool and would strip every MCP server.
+        if admiral != nil { env[promptOnlyEnvKey] = "1" }
+        if let s = picked ?? admiral {
             env[envKey] = s
             // The owner's explicit "start a new conversation" (Antigravity fixes
             // a persona at creation): one-shot, consumed by this start.
@@ -88,8 +93,15 @@ enum ChatTabPersonaPrefs {
         let ns = preferenceKey.isEmpty ? project : preferenceKey
         guard let stored = TestPrefsOverride.defaults.string(forKey: AdmiralTab.namespaceKey),
               !stored.isEmpty, stored == ns else { return nil }
-        return "admiral"
+        // The built-in template's slug is the frozen key "commander" (the
+        // Admiral's one definition); "admiral" resolves to nothing and the Go
+        // side would refuse to start the chat.
+        return "commander"
     }
+
+    /// Go reads this (chatPersonaPromptOnlyEnv): deliver the persona's
+    /// instructions and drop its tool and MCP limits.
+    static let promptOnlyEnvKey = "COMMANDEM_CHAT_PERSONA_PROMPT_ONLY"
 
     // MARK: new-conversation choice (engines that fix a persona at creation)
 

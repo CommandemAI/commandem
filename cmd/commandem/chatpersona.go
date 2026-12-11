@@ -24,6 +24,12 @@ import (
 
 const chatPersonaEnv = "COMMANDEM_CHAT_PERSONA"
 
+// chatPersonaPromptOnlyEnv, set to "1", delivers only the persona's
+// instructions and drops its tool and MCP limits. The app sets it for the
+// Admiral chat: the commander template's tools.allow has no sub-agent tool, so
+// a limited Admiral could not start the Coordinator or any helper.
+const chatPersonaPromptOnlyEnv = "COMMANDEM_CHAT_PERSONA_PROMPT_ONLY"
+
 // resolveChatPersona loads the definition named by slug. A project definition
 // shadows a built-in template of the same slug.
 func resolveChatPersona(workingDir, slug string) (*agents.ChatPersona, error) {
@@ -84,6 +90,11 @@ func chatPersonaFromEnv(workingDir string) (*agents.ChatPersona, error) {
 	p, err := resolveChatPersona(workingDir, slug)
 	if err != nil {
 		return nil, fmt.Errorf("%w. The chat was not started so it cannot run without the persona the tab shows. Pick Persona > None in the tab menu, or restore the definition", err)
+	}
+	if p != nil && strings.TrimSpace(os.Getenv(chatPersonaPromptOnlyEnv)) == "1" {
+		p.Tools, p.Capabilities, p.BashPatterns = nil, nil, nil
+		p.LimitDeclared, p.DeclaresMCP = false, false
+		p.MCPAllowed, p.MCPConfig = nil, ""
 	}
 	return p, nil
 }
