@@ -43,6 +43,18 @@ final class MobileReviewModelTests: XCTestCase {
         XCTAssertTrue(model.statusMessage.contains("2 items waiting"))
     }
 
+    /// /api/inbox carries owner steps (kind owner_step); Your steps shows them
+    /// from /api/steps, so the review queue and the badge must not count them twice.
+    func testOwnerStepInboxItemsAreNotCountedAsReviews() async {
+        let step = RemoteInboxItem(kind: "owner_step", urgency: 80, project: "Commandem",
+                                   title: "Land?", detail: nil, ref: "t1", action: "owner-steps --done t1",
+                                   url: nil, age: nil, created: nil, node: nil, risk: nil, riskWhy: nil)
+        let model = MobileReviewModel()
+        await model.refresh(Stub(approvals: .success([approval]), inbox: .success([plan, step])))
+        XCTAssertEqual(model.visibleInbox.map(\.ref), ["r1"])
+        XCTAssertEqual(model.pendingCount, 2)
+    }
+
     func testPartialFailureKeepsApprovalVisibleAndExplainsStalePeerSource() async {
         let model = MobileReviewModel()
         let service = Stub(

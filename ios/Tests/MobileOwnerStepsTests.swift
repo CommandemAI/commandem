@@ -62,7 +62,7 @@ final class MobileOwnerStepsTests: XCTestCase {
     }
 
     func testMissingOptionalFieldsAndNullOptionsDecode() throws {
-        let json = #"{"count":1,"awaiting":1,"steps":[{"id":"s1","project":"P","task_id":"t","mission_id":"m","title":"T","options":null,"options_hash":"h","kind":"task","status":"ask"}]}"#
+        let json = #"{"count":1,"awaiting":1,"steps":[{"id":"s1","project":"P","task_id":"t","mission_id":"m","title":"T","options":null,"options_hash":"h","kind":"task","status":"pending"}]}"#
         let r = try JSONDecoder().decode(OwnerStepsResponse.self, from: Data(json.utf8))
         XCTAssertNil(r.nextId)
         XCTAssertEqual(r.steps[0].options, [])
@@ -71,7 +71,7 @@ final class MobileOwnerStepsTests: XCTestCase {
 
     private func step() -> OwnerStep {
         OwnerStep(id: "s1", project: "P", title: "T", note: "n", options: ["A", "B"], optionsHash: "hash-1",
-                  kind: "decision", status: "ask")
+                  kind: "decision", status: "asked")
     }
 
     func testAnswerSendsIndexAndHashNeverText() async throws {
@@ -147,7 +147,7 @@ final class MobileOwnerStepsTests: XCTestCase {
 
     func testModelAnswerMarksAnsweredAndCountsPending() async {
         let svc = FakeService()
-        let task = OwnerStep(id: "t1", project: "P", title: "Sign in", kind: "task", status: "ask")
+        let task = OwnerStep(id: "t1", project: "P", title: "Sign in", kind: "task", status: "pending")
         svc.response = OwnerStepsResponse(steps: [step(), task])
         let model = MobileOwnerStepsModel()
         await model.refresh(svc)
@@ -169,7 +169,7 @@ final class MobileOwnerStepsTests: XCTestCase {
         svc.response = OwnerStepsResponse(steps: [step()])
         await model.refresh(svc)
         let fresh = OwnerStep(id: "s1", project: "P", title: "T", options: ["A", "C"], optionsHash: "hash-2",
-                              kind: "decision", status: "ask")
+                              kind: "decision", status: "asked")
         svc.response = OwnerStepsResponse(steps: [fresh])
         await model.answer(step(), optionIndex: 1, service: svc)
         XCTAssertNil(model.answered["s1"], "a 409 never counts as answered")
@@ -214,5 +214,43 @@ final class MobileOwnerStepsTests: XCTestCase {
     func testNeedsYouBadgeAddsPendingSteps() {
         XCTAssertEqual(MobileRootTab.needsYouBadge(reviews: 2, steps: 3), 5)
         XCTAssertEqual(MobileRootTab.needsYouBadge(reviews: 0, steps: 0), 0)
+    }
+
+    // MARK: answered on the Mac, kind-driven action
+
+    /// The server keeps a step open after the owner answered it elsewhere
+    /// (internal/admiral/steps.go: status "answered", answered_at set).
+    private func answeredOnMac() -> OwnerStep {
+        let json = #"{"id":"s9","project":"P","task_id":"t","mission_id":"m","title":"T","note":"n","options":["A","B"],"options_hash":"h","kind":"decision","status":"answered","answered_at":"2026-12-10T10:00:00Z"}"#
+        return try! JSONDecoder().decode(OwnerStep.self, from: Data(json.utf8))
+    }
+
+    func testStepAnsweredOnTheMacIsAnsweredAndOffersNoChips() {
+        let s = answeredOnMac()
+        XCTAssertTrue(s.isAnswered)
+        XCTAssertEqual(s.action, .none)
+        let byTimestampOnly = OwnerStep(id: "x", project: "P", title: "T", options: ["A"], optionsHash: "h",
+                                        kind: "decision", status: "asked", answeredAt: "2026-12-10T10:00:00Z")
+        XCTAssertTrue(byTimestampOnly.isAnswered)
+        XCTAssertFalse(step().isAnswered)
+    }
+
+    func testPendingCountSkipsStepsAnsweredOnTheMac() async {
+        let svc = FakeService()
+        svc.response = OwnerStepsResponse(steps: [step(), answeredOnMac()])
+        let model = MobileOwnerStepsModel()
+        await model.refresh(svc)
+        XCTAssertEqual(model.steps.count, 2)
+        XCTAssertEqual(model.pendingCount, 1)
+    }
+
+    func testActionFollowsKindNotTheOptionList() {
+        XCTAssertEqual(step().action, .options)
+        let malformed = OwnerStep(id: "m", project: "P", title: "T", options: [], optionsHash: "h",
+                                  kind: "decision", status: "pending")
+        XCTAssertEqual(malformed.action, .unreadableOptions, "a decision with no readable options never gets Mark done")
+        let task = OwnerStep(id: "t", project: "P", title: "T", options: ["stray"], optionsHash: "h",
+                             kind: "task", status: "pending")
+        XCTAssertEqual(task.action, .done)
     }
 }
