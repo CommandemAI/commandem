@@ -802,6 +802,13 @@ struct AppKitTranscriptView: NSViewRepresentable {
                         traceLinkEvent("optiontoggle: i=\(i) selected=\(selected) "
                             + "actionsIsNil=\(actions == nil)")
                         actions?.onOptionsSelectionChanged?(selected)
+                        // Return can send the merged draft without using the
+                        // block's explicit Send button, so stage on each toggle.
+                        if let pick = TranscriptDoc.decisionPick(blockSpec: comps[1]) {
+                            actions?.onDecision?(pick)
+                        } else if let block = TranscriptDoc.decisionPick(forOption: i, blockSpec: comps[1]) {
+                            actions?.onDecision?(DecisionPick(options: block.options, chosen: [], multi: true))
+                        }
                     }
                     rebuild?()
                     return true

@@ -59,7 +59,13 @@ final class DecisionCapture {
     /// `session` is the chat session the tap happened in; a send in another
     /// session (a new chat, a resume) drops the pick instead of recording it.
     func stage(_ pick: DecisionPick, pane: String, session: String? = nil) {
-        guard !pick.chosen.isEmpty else { return }
+        if pick.chosen.isEmpty {
+            if pick.multi, let staged = pending[pane], staged.session == session,
+               staged.pick.multi, staged.pick.options == pick.options {
+                pending.removeValue(forKey: pane)
+            }
+            return
+        }
         if pending.count > 64 { pending.removeAll() }
         pending[pane] = (pick, session)
     }
@@ -73,11 +79,11 @@ final class DecisionCapture {
             .map { $0.trimmingCharacters(in: .whitespaces) })
         // The Admiral tab addresses a turn ("@Admiral Yes"): the owner's own
         // first line is what follows the address.
-        if sentText.hasPrefix("@"), let sp = sentText.firstIndex(of: " ") {
-            let rest = sentText[sentText.index(after: sp)...]
-            if let first = rest.split(whereSeparator: \.isNewline).first {
-                lines.insert(first.trimmingCharacters(in: .whitespaces))
-            }
+        if let first = sentText.split(maxSplits: 1, omittingEmptySubsequences: false,
+                                      whereSeparator: \.isNewline).first,
+           first.hasPrefix("@"), let separator = first.firstIndex(where: \.isWhitespace),
+           first.distance(from: first.startIndex, to: separator) > 1 {
+            lines.insert(first[first.index(after: separator)...].trimmingCharacters(in: .whitespaces))
         }
         return !picked.isEmpty && picked.allSatisfy { lines.contains($0.trimmingCharacters(in: .whitespaces)) }
     }
