@@ -5,9 +5,11 @@ extension ProcessInfo {
     /// COMMANDEM_<name> and falling back to the legacy POLARIS_<name>, so dev
     /// muscle-memory and old scripts keep working after the brand rename. These
     /// are read Swift-side (snapshot harness, render-storm watchdog, chat
-    /// timing), so they don't go through the Go core's env alias.
+    /// timing), so they don't go through the Go core's env alias. When neither is
+    /// set, a stored debug switch (DebugSwitches, Settings > System > Diagnostics)
+    /// answers, so a trace survives a normal relaunch. The environment wins.
     func commandemEnv(_ name: String) -> String? {
-        environment["COMMANDEM_\(name)"] ?? environment["POLARIS_\(name)"]
+        environment["COMMANDEM_\(name)"] ?? environment["POLARIS_\(name)"] ?? commandemStoredSwitch(name)
     }
 }
 
