@@ -9795,6 +9795,27 @@ enum ChatTrace {
     /// Test observer for decision lines (the log itself is off under XCTest).
     nonisolated(unsafe) static var sinkForTesting: ((String) -> Void)?
 
+    /// Serial queue for lines emitted from the render path (registry
+    /// eviction runs inside pane body evaluation, during layout): the
+    /// timestamp is taken now, the file write happens off main.
+    private static let offMainQueue = DispatchQueue(label: "commandem.chattrace", qos: .utility)
+
+    static func noteOffMain(_ msg: String) {
+        sinkForTesting?(msg)
+        guard enabled else { return }
+        let stamp = ISODateCache.string(from: Date())
+        offMainQueue.async { append("\(stamp)  \(msg)\n") }
+    }
+
+    private static func append(_ line: String) {
+        let path = ThemeStore.supportDir.appendingPathComponent("chat_events.log").path
+        if let h = FileHandle(forWritingAtPath: path) {
+            h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close()
+        } else {
+            try? line.write(toFile: path, atomically: false, encoding: .utf8)
+        }
+    }
+
     static func note(_ msg: String) {
         sinkForTesting?(msg)
         guard enabled else { return }
@@ -10002,8 +10023,16 @@ final class ChatRegistry: ObservableObject {
 
     private func isDisplayed(_ key: String) -> Bool {
         displayedChatsByPane.values.contains(key) || chats[key].map {
-            OpenChatTabMounts.shared.retainsController(project: $0.registryProject,
-                                                       preferenceKey: $0.registryPreferenceKey)
+            // A displayed pane's OWN chat (its tab-1 namespace) stays pinned
+            // even while another tab is selected: the pane body still looks
+            // it up on every eval (CommandemWindow primaryPane/secondaryPane).
+            // Unpinned, the count eviction removed it on every lookup miss
+            // once more than maxRetainedChats chats were running, the pane
+            // re-created it, and ChatIdentityMemo bumped chatgen -- the
+            // remount storm before the 2026-12-10 crashes.
+            displayedPanes.contains($0.registryPreferenceKey)
+                || OpenChatTabMounts.shared.retainsController(project: $0.registryProject,
+                                                              preferenceKey: $0.registryPreferenceKey)
         } == true
     }
 
@@ -10156,6 +10185,11 @@ final class ChatRegistry: ObservableObject {
     /// bodies, ChatRegistry's own @MainActor methods).
     @MainActor static func basePaneKey(_ key: String) -> String {
         ChatTabStore.currentOwner(of: key) ?? (splitChatTabKey(key)?.pane ?? key)
+    }
+
+    /// A registry key made printable for chat_events.log (\u{1} separators).
+    nonisolated static func traceKey(_ key: String) -> String {
+        key.replacingOccurrences(of: "\u{1}", with: "|")
     }
 
     private func resolvedAgent(project: String, key: String, requested: String?) -> String {
@@ -10351,6 +10385,7 @@ final class ChatRegistry: ObservableObject {
             return c.everStarted && !c.isRunning && !c.hasMessages
         }
         for k in dead {
+            ChatTrace.noteOffMain("registry-eviction key=\(Self.traceKey(k)) reason=dead-empty requested=\(Self.traceKey(key))")
             chats[k]?.endRecoveryLifetime(reason: "registry-eviction")
             chats[k]?.stop()
             chats.removeValue(forKey: k)
@@ -10376,6 +10411,7 @@ final class ChatRegistry: ObservableObject {
                 // on-screen chat blanks the pane; the 2026-08-09 field report).
                 guard k != key, !isDisplayed(k),
                       let c = chats[k], !c.isRunning else { continue }
+                ChatTrace.noteOffMain("registry-eviction key=\(Self.traceKey(k)) reason=count-cap count=\(chats.count) requested=\(Self.traceKey(key))")
                 c.endRecoveryLifetime(reason: "registry-eviction")
                 c.stop()
                 chats.removeValue(forKey: k)
