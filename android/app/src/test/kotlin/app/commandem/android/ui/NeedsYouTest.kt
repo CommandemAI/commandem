@@ -64,6 +64,7 @@ class NeedsYouTest {
                 override suspend fun sendChatTurn(
                     project: String, resume: String, message: String, idempotencyKey: String, agent: String,
                     mode: String, model: String, effort: String,
+                    approve: Boolean,
                     onEvent: suspend (app.commandem.android.data.ChatEvent) -> Unit,
                 ) = no()
                 override suspend fun approvals() = no()

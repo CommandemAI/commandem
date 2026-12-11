@@ -36,6 +36,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.commandem.android.data.AccessModes
+import app.commandem.android.data.ApprovalChoice
+import app.commandem.android.data.PendingApproval
+import app.commandem.android.data.approvalChoices
 import app.commandem.android.data.MutationAccess
 import app.commandem.android.data.OptionsBlock
 import app.commandem.android.data.parseOptionsBlock
@@ -71,6 +74,9 @@ fun ChatScreen(
     streamingAssistantText: String? = null,
     sending: Boolean = false,
     sendError: String? = null,
+    pendingApproval: PendingApproval? = null,
+    onApprovalChoice: (ApprovalChoice) -> Unit = {},
+    approvalError: String? = null,
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
     mutationAccess: MutationAccess = MutationAccess.Unknown,
@@ -96,6 +102,9 @@ fun ChatScreen(
         },
         bottomBar = {
             Column {
+                if (pendingApproval != null) {
+                    ApprovalCard(pendingApproval, approvalError, onApprovalChoice, enabled = mutationAccess.canMutate)
+                }
                 if (!mutationAccess.canMutate && mutationAccess.reason != null) {
                     Text(
                         text = mutationAccess.reason,
@@ -253,6 +262,48 @@ private fun OptionsChips(block: OptionsBlock, onSend: (String) -> Unit, enabled:
             modifier = Modifier.testTag("chat.optionsMulti.use"),
         ) {
             Text("Use ${selected.size} selected")
+        }
+    }
+}
+
+/**
+ * The in-chat approval card: the tool the running turn is waiting on and one
+ * tap per answer (once, remember for this project, remember for all
+ * projects, deny). The server binds a remembered pattern to the pending
+ * request itself, so nothing here builds a rule.
+ */
+@Composable
+private fun ApprovalCard(
+    approval: PendingApproval,
+    error: String?,
+    onChoice: (ApprovalChoice) -> Unit,
+    enabled: Boolean,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().padding(8.dp).testTag("chat.approval"),
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Approve ${approval.tool.ifBlank { "this action" }}?", style = MaterialTheme.typography.titleSmall)
+            if (approval.detail.isNotBlank()) {
+                Text(approval.detail.take(400), style = MaterialTheme.typography.bodySmall, maxLines = 6)
+            }
+            if (error != null) {
+                Text(
+                    error,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag("chat.approvalError"),
+                )
+            }
+            approvalChoices().forEach { choice ->
+                OutlinedButton(
+                    onClick = { onChoice(choice) },
+                    enabled = enabled,
+                    modifier = Modifier.fillMaxWidth().testTag("chat.approval.${choice.label}"),
+                ) { Text(choice.label) }
+            }
         }
     }
 }

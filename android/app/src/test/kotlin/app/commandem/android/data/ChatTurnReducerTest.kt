@@ -12,7 +12,46 @@ class ChatTurnReducerTest {
         text: String? = null,
         sessionId: String? = null,
         message: String? = null,
-    ) = ChatEvent(event = event, ts = "2026-10-15T00:00:00Z", text = text, sessionID = sessionId, message = message)
+        confirmId: String? = null,
+        tool: String? = null,
+        toolInput: String? = null,
+    ) = ChatEvent(
+        event = event, ts = "2026-10-15T00:00:00Z", text = text, sessionID = sessionId, message = message,
+        confirmID = confirmId, tool = tool, toolInput = toolInput,
+    )
+
+    @Test
+    fun aConfirmEventRaisesAPendingApprovalAndResolvedClearsIt() {
+        var state = ChatTurnState()
+        state = state.fold(event("confirm", confirmId = "c-1", tool = "Bash", toolInput = "rm -rf build"))
+        assertEquals(PendingApproval("c-1", "Bash", "rm -rf build"), state.pendingApproval)
+        assertFalse(state.done)
+        state = state.fold(event("confirm_resolved", confirmId = "other"))
+        assertEquals("c-1", state.pendingApproval?.confirmId)
+        state = state.fold(event("confirm_resolved", confirmId = "c-1"))
+        assertNull(state.pendingApproval)
+    }
+
+    @Test
+    fun aTerminalEventDropsAPendingApproval() {
+        val raised = ChatTurnState().fold(event("confirm", confirmId = "c-2", tool = "Edit"))
+        assertEquals("c-2", raised.pendingApproval?.confirmId)
+        assertNull(raised.fold(event("result")).pendingApproval)
+        assertNull(raised.fold(event("error", message = "boom")).pendingApproval)
+    }
+
+    @Test
+    fun approvalChoicesOfferOnceProjectAllProjectsAndDeny() {
+        assertEquals(
+            listOf(
+                ApprovalChoice("Allow once", "allow", ""),
+                ApprovalChoice("Allow for this project", "allow", "project"),
+                ApprovalChoice("Allow for all projects", "allow", "global"),
+                ApprovalChoice("Deny", "deny", ""),
+            ),
+            approvalChoices(),
+        )
+    }
 
     @Test
     fun deltasAccumulateInOrder() {

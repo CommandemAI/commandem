@@ -15,11 +15,26 @@ package app.commandem.android.data
  * ignored, never an error: the same forward-compatible contract every
  * other decoder in this app follows.
  */
+/** One tool request the running turn is waiting on: Allow or Deny it. */
+data class PendingApproval(val confirmId: String, val tool: String, val detail: String)
+
+/** One button on the in-chat approval card: what it says and what it sends. */
+data class ApprovalChoice(val label: String, val decision: String, val scope: String)
+
+/** The card's buttons, one tap each: once, remember for this project or all projects, or deny. */
+fun approvalChoices(): List<ApprovalChoice> = listOf(
+    ApprovalChoice("Allow once", "allow", ""),
+    ApprovalChoice("Allow for this project", "allow", "project"),
+    ApprovalChoice("Allow for all projects", "allow", "global"),
+    ApprovalChoice("Deny", "deny", ""),
+)
+
 data class ChatTurnState(
     val assistantText: String = "",
     val sessionId: String? = null,
     val done: Boolean = false,
     val error: String? = null,
+    val pendingApproval: PendingApproval? = null,
 )
 
 fun ChatTurnState.fold(event: ChatEvent): ChatTurnState {
@@ -33,11 +48,23 @@ fun ChatTurnState.fold(event: ChatEvent): ChatTurnState {
         // rather than append, mirroring the proxy's "a complete turn of
         // text, not a delta" semantics for this event kind.
         "assistant" -> if (!event.text.isNullOrEmpty()) next.copy(assistantText = event.text) else next
+        "confirm" -> if (!event.confirmID.isNullOrBlank()) {
+            next.copy(
+                pendingApproval = PendingApproval(
+                    confirmId = event.confirmID!!,
+                    tool = event.tool.orEmpty(),
+                    detail = event.toolInput.orEmpty(),
+                ),
+            )
+        } else next
+        "confirm_resolved" ->
+            if (next.pendingApproval?.confirmId == event.confirmID) next.copy(pendingApproval = null) else next
         "error" -> next.copy(
+            pendingApproval = null,
             done = true,
             error = event.message?.takeIf { it.isNotBlank() } ?: "The chat ended with an error.",
         )
-        "result" -> next.copy(done = true)
+        "result" -> next.copy(done = true, pendingApproval = null)
         else -> next
     }
     return next

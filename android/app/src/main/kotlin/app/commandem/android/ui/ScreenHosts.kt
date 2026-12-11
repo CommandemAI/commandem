@@ -20,7 +20,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import app.commandem.android.data.AccessModes
 import app.commandem.android.data.ApiException
+import app.commandem.android.data.PendingApproval
 import androidx.compose.runtime.collectAsState
 import app.commandem.android.data.AccessModeStore
 import app.commandem.android.data.AccessSwitchResult
@@ -642,6 +644,10 @@ fun ChatScreenHost(
     var sending by remember(sessionId) { mutableStateOf(false) }
     var sendError by remember(sessionId) { mutableStateOf<String?>(null) }
     var streamingText by remember(sessionId) { mutableStateOf<String?>(null) }
+    var pendingApproval by remember(sessionId) { mutableStateOf<PendingApproval?>(null) }
+    var approvalError by remember(sessionId) { mutableStateOf<String?>(null) }
+    // The running turn's idempotency key: it is the decision channel key.
+    var activeTurnKey by remember(sessionId) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     var retryToken by remember { mutableIntStateOf(0) }
@@ -676,6 +682,7 @@ fun ChatScreenHost(
         sending = true
         streamingText = ""
         val idempotencyKey = UUID.randomUUID().toString()
+        activeTurnKey = idempotencyKey
         val resumeId = currentSessionId
         scope.launch {
             var turn = ChatTurnState()
@@ -687,9 +694,12 @@ fun ChatScreenHost(
                     idempotencyKey = idempotencyKey,
                     agent = agent,
                     mode = accessController.mode,
+                    // The server allows interactive approval only in Ask mode.
+                    approve = accessController.mode == AccessModes.ASK,
                 ) { event ->
                     turn = turn.fold(event)
                     streamingText = turn.assistantText
+                    pendingApproval = turn.pendingApproval
                     val newSessionId = turn.sessionId
                     if (newSessionId != null && newSessionId != currentSessionId) {
                         currentSessionId = newSessionId
@@ -706,6 +716,8 @@ fun ChatScreenHost(
             }
             sending = false
             streamingText = null
+            pendingApproval = null
+            activeTurnKey = null
             if (turn.error != null) {
                 sendError = turn.error
             } else if (turn.assistantText.isNotBlank()) {
@@ -732,6 +744,23 @@ fun ChatScreenHost(
             streamingAssistantText = streamingText,
             sending = sending,
             sendError = sendError,
+            pendingApproval = pendingApproval,
+            approvalError = approvalError,
+            onApprovalChoice = { choice ->
+                val key = activeTurnKey
+                val pending = pendingApproval
+                if (key != null && pending != null) {
+                    approvalError = null
+                    scope.launch {
+                        try {
+                            api.chatDecision(key, pending.confirmId, choice.decision, choice.scope)
+                            pendingApproval = null
+                        } catch (e: Exception) {
+                            approvalError = e.userMessage("Could not send that answer.")
+                        }
+                    }
+                }
+            },
             modifier = modifier,
             onBack = onBack,
             accessAgent = agent,

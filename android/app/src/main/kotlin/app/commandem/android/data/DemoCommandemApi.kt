@@ -99,7 +99,7 @@ internal class DemoCommandemApi(private val loadStatus: suspend () -> StatusResp
     override suspend fun approvalDecision(id: String, decision: String, reason: String, scope: String) = readOnly()
     override suspend fun sendChatTurn(
         project: String, resume: String, message: String, idempotencyKey: String,
-        agent: String, mode: String, model: String, effort: String, onEvent: suspend (ChatEvent) -> Unit,
+        agent: String, mode: String, model: String, effort: String, approve: Boolean, onEvent: suspend (ChatEvent) -> Unit,
     ) = readOnly()
 
     private fun readOnly(): Nothing = throw ApiException("Demo data is read-only.", 403)
