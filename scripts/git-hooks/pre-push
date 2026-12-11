@@ -148,9 +148,21 @@ push_stdin="$(cat)"
 
 # PUBLIC PRIVACY GUARD: active only for the public repo (see the script). Rejects a push whose
 # commits touch a private-companion path or add a line matching the privacy patterns, which
-# load from an untracked file, never from this tree.
-if [ -z "$tro" ] && [ -f scripts/git-hooks/public-privacy-guard.py ] && command -v python3 >/dev/null 2>&1; then
-    printf '%s\n' "$push_stdin" | python3 -I scripts/git-hooks/public-privacy-guard.py --push "${1:-}" "${2:-}" || exit 1
+# load from untracked files, never from this tree. It runs in EVERY mode, including
+# COMMANDEM_TRAILERS_ONLY, so the shim's fast path cannot skip it. When the repo is public
+# and the guard script or python3 is missing, the push is refused, not waved through.
+_pg=scripts/git-hooks/public-privacy-guard.py
+_pg_public=0
+_pg_urls="${2:-} $(git remote get-url origin 2>/dev/null) $(git remote get-url --push origin 2>/dev/null)"
+case "$(printf '%s' "$_pg_urls" | tr '[:upper:]' '[:lower:]')" in
+    *commandemai/commandem*) _pg_public=1 ;;
+esac
+[ "$(git config --get commandem.public-guard 2>/dev/null)" = "true" ] && _pg_public=1
+if [ -f "$_pg" ] && command -v python3 >/dev/null 2>&1; then
+    printf '%s\n' "$push_stdin" | python3 -I "$_pg" --push "${1:-}" "${2:-}" || exit 1
+elif [ "$_pg_public" = 1 ]; then
+    echo "pre-push: REFUSED: this is the public repo and public-privacy-guard.py or python3 is missing" >&2
+    exit 1
 fi
 
 # PUSH AUDIT (2026-10-20): origin/main twice advanced, seconds after one of
