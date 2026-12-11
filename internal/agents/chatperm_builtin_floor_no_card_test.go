@@ -81,6 +81,7 @@ func TestBuiltinFloorShapesAndControls(t *testing.T) {
 	t.Run("armed override runs it with a disclosure", func(t *testing.T) {
 		f := fullFixture()
 		f.g.allowOverride = true
+		f.g.approvalPostureBound = true // a bound, interactive owner posture
 		d := f.ask(t, "Bash", map[string]string{"command": reset})
 		if d.Decision != "allow" || strings.HasPrefix(d.Reason, "CARD:") {
 			t.Fatalf("armed override must run the floor hit without a card: %s (%s)", d.Decision, d.Reason)
@@ -89,6 +90,15 @@ func TestBuiltinFloorShapesAndControls(t *testing.T) {
 		if !strings.Contains(string(raw), `"kind":"disclose"`) || !strings.Contains(string(raw), `"entry":"critical-rm"`) ||
 			!strings.Contains(string(raw), `"cause":"builtin_check"`) {
 			t.Errorf("no disclose audit row with cause and entry:\n%s", raw)
+		}
+	})
+	t.Run("armed override needs a bound interactive posture", func(t *testing.T) {
+		f := fullFixture()
+		f.g.allowOverride = true
+		f.g.approvalPostureBound = false // the owner's presence is unproven
+		d := f.ask(t, "Bash", map[string]string{"command": reset})
+		if d.Decision != "deny" || strings.HasPrefix(d.Reason, "CARD:") {
+			t.Errorf("an unbound posture must not run a floor hit through an armed override: %s (%s)", d.Decision, d.Reason)
 		}
 	})
 	t.Run("session allow is not consent for a floor hit", func(t *testing.T) {
@@ -212,6 +222,7 @@ func ownGateFixture(t *testing.T) (f *fullAccessFixture, main, own, other string
 	}
 	f.g.globalPin = policy.SnapshotGlobal()
 	policy.UnpinGlobal()
+	f.cwd = own
 	return f, main, own, other
 }
 
@@ -230,6 +241,7 @@ func TestOwnWorkbenchGitLiveCwdAndUnattended(t *testing.T) {
 
 	u, _, _, _ := ownGateFixture(t)
 	u.g.allowOverride = true
+	u.g.approvalPostureBound = true
 	u.g.approvalPosture.unattended = true
 	u.g.workingDir = main
 	d := u.ask(t, "Bash", map[string]string{"command": "git " + "reset --hard"})
@@ -296,5 +308,31 @@ func TestOwnWorkbenchGitRunsWithDisclosureAtTheGate(t *testing.T) {
 	}
 	if d := run("gh repo create someone/x --public"); !strings.HasPrefix(d.Reason, "CARD:") {
 		t.Errorf("going public must still card: %s (%s)", d.Decision, d.Reason)
+	}
+}
+
+// The other engines have no live cwd: the shared seam they call never
+// discloses an own-workbench reset, it keeps the floor hit (owner decision
+// 2026-12-10 covers the Claude gate only).
+func TestOtherEnginesNeverDiscloseOwnWorkbenchGit(t *testing.T) {
+	_, _, own, _ := ownGateFixture(t)
+	const reset = "git " + "reset --hard origin/main"
+	const push = "git -c credential.helper=osxkeychain push origin main"
+	eff := policy.Effective{}
+	for _, cmd := range []string{reset, push} {
+		// Codex, ACP and Antigravity call namedStopFor directly.
+		if note, disclosed := namedStopFor(eff, own, "Bash", "", cmd, false, false); note == "" || len(disclosed) != 0 {
+			t.Errorf("namedStopFor (Codex, ACP, Antigravity) must keep the floor hit for %q: note %q disclosed %v", cmd, note, disclosed)
+		}
+		// Approve-all.
+		if note := approveAllNamedBlock(cmd, nil, own); note == "" {
+			t.Errorf("approve-all must keep the floor hit for %q", cmd)
+		}
+		// Codex Full auto's disclosure list.
+		for _, h := range codexBuiltinDisclosed(eff, ChatOpts{WorkingDir: own}, "Bash", cmd, nil) {
+			if h.Entry == policy.EntryCriticalRm || h.Entry == policy.EntryProtectedPaths {
+				t.Errorf("Codex must not disclose %q: %+v", cmd, h)
+			}
+		}
 	}
 }
