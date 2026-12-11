@@ -78,27 +78,13 @@ func TestBuiltinFloorShapesAndControls(t *testing.T) {
 			t.Errorf("want a deny naming protected-paths, no card: %s (%s)", d.Decision, d.Reason)
 		}
 	})
-	t.Run("armed override runs it with a disclosure", func(t *testing.T) {
+	t.Run("armed override cards each floor hit", func(t *testing.T) {
 		f := fullFixture()
 		f.g.allowOverride = true
 		f.g.approvalPostureBound = true // a bound, interactive owner posture
 		d := f.ask(t, "Bash", map[string]string{"command": reset})
-		if d.Decision != "allow" || strings.HasPrefix(d.Reason, "CARD:") {
-			t.Fatalf("armed override must run the floor hit without a card: %s (%s)", d.Decision, d.Reason)
-		}
-		raw, _ := os.ReadFile(filepath.Join(f.state, "policy_audit.jsonl"))
-		if !strings.Contains(string(raw), `"kind":"disclose"`) || !strings.Contains(string(raw), `"entry":"critical-rm"`) ||
-			!strings.Contains(string(raw), `"cause":"builtin_check"`) {
-			t.Errorf("no disclose audit row with cause and entry:\n%s", raw)
-		}
-	})
-	t.Run("armed override needs a bound interactive posture", func(t *testing.T) {
-		f := fullFixture()
-		f.g.allowOverride = true
-		f.g.approvalPostureBound = false // the owner's presence is unproven
-		d := f.ask(t, "Bash", map[string]string{"command": reset})
-		if d.Decision != "deny" || strings.HasPrefix(d.Reason, "CARD:") {
-			t.Errorf("an unbound posture must not run a floor hit through an armed override: %s (%s)", d.Decision, d.Reason)
+		if !strings.HasPrefix(d.Reason, "CARD:") {
+			t.Fatalf("an armed override must card the floor hit, not run it: %s (%s)", d.Decision, d.Reason)
 		}
 	})
 	t.Run("armed override with a bound but non-interactive posture", func(t *testing.T) {
@@ -108,7 +94,7 @@ func TestBuiltinFloorShapesAndControls(t *testing.T) {
 		f.g.approvalPosture.interactive = false // bound, but no one is there to answer
 		d := f.ask(t, "Bash", map[string]string{"command": reset})
 		if d.Decision == "allow" {
-			t.Errorf("a non-interactive posture must not run a floor hit through an armed override: %s (%s)", d.Decision, d.Reason)
+			t.Errorf("a non-interactive posture must not run a floor hit through an armed override (it cards): %s (%s)", d.Decision, d.Reason)
 		}
 	})
 	t.Run("session allow is not consent for a floor hit", func(t *testing.T) {
