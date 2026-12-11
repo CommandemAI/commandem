@@ -75,6 +75,22 @@ final class NotificationCenterTests: XCTestCase {
         XCTAssertEqual(CommandemInbox.arguments(includePRs: true), ["inbox", "--json"])
     }
 
+    // Owner pick from busy.tsv: the open pane's 25 s tick ran the PR fan-out
+    // (11-12 s). Only the first load pays it; the tick argv carries --no-prs
+    // and keeps the PR rows already fetched.
+    func testPaneTickSkipsPRFanOutAndKeepsPRRows() throws {
+        XCTAssertFalse(NotificationCenterStore.paneTickIncludesPRs)
+        XCTAssertTrue(CommandemInbox.arguments(includePRs: NotificationCenterStore.paneTickIncludesPRs).contains("--no-prs"))
+        func item(_ ref: String, _ kind: String) throws -> CommandemInbox.Item {
+            CommandemInbox.Item(kind: kind, urgency: 1, project: "p", title: "t", detail: nil,
+                                ref: ref, action: "", url: nil, age: nil, node: nil)
+        }
+        let pr = try item("pr1", "review"), run = try item("r1", "run")
+        let kept = NotificationCenterStore.mergedInboxItems(fresh: [run], previous: [pr, try item("r0", "run")], includePRs: false)
+        XCTAssertEqual(kept.map(\.ref), ["r1", "pr1"])
+        XCTAssertEqual(NotificationCenterStore.mergedInboxItems(fresh: [run], previous: [pr], includePRs: true).map(\.ref), ["r1"])
+    }
+
     func testBackgroundCadenceIsMinutesScale() {
         XCTAssertGreaterThanOrEqual(NotificationCenterStore.backgroundPollInterval, 60)
         XCTAssertLessThan(NotificationCenterStore.pollInterval,

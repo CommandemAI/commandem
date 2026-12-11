@@ -227,6 +227,14 @@ final class NotificationCenterStore {
     /// The app-lifetime poll only badges a count; the PR fan-out runs when the
     /// pane refreshes on demand (2026-09-22 audit F1).
     nonisolated static let backgroundIncludesPRs = false
+    /// The open pane's first load includes PRs; its repeating tick must not
+    /// (busy.tsv, All Projects: `inbox --json` 11.2-12.3 s vs 0.50-0.67 s with
+    /// `--no-prs`). The tick keeps the last PR rows (`mergedInboxItems`).
+    nonisolated static let paneTickIncludesPRs = false
+    nonisolated static func mergedInboxItems(fresh: [CommandemInbox.Item], previous: [CommandemInbox.Item],
+                                             includePRs: Bool) -> [CommandemInbox.Item] {
+        includePRs ? fresh : fresh + previous.filter { $0.kind == "review" }
+    }
     private static let coalesceWindow: TimeInterval = 2
 
     init(defaults: any NotificationPreferenceStore = UserDefaults.standard) {
@@ -368,7 +376,8 @@ final class NotificationCenterStore {
         if case .report(let report) = inboxResult {
             // Approvals are sourced from the live model because those rows carry
             // the diff and always-allow pattern; drop the inbox copy to dedupe.
-            inboxItems = report.items.filter { $0.kind != "approval" }
+            inboxItems = Self.mergedInboxItems(fresh: report.items.filter { $0.kind != "approval" },
+                                               previous: inboxItems, includePRs: includePRs)
         }
         if let unread = boardResult { boardMessages = unread }
         if let blocked = blockedResult { denials = blocked }
@@ -751,7 +760,7 @@ struct NotificationCenterView: View {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: UInt64(NotificationCenterStore.pollInterval * 1_000_000_000))
                 guard !Task.isCancelled else { break }
-                await store.refresh(model: model, force: true, includePRs: true)
+                await store.refresh(model: model, force: true, includePRs: NotificationCenterStore.paneTickIncludesPRs)
             }
         }
     }
