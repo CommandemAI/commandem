@@ -1897,6 +1897,7 @@ var gitSensitiveKey = regexp.MustCompile(`^(core\.(hookspath|sshcommand|fsmonito
 func (c *classifier) git(args []word, cwd string) {
 	i := 0
 	gcwd := cwd
+	credHelper := "" // a safe credential helper set with -c, judged at the subcommand
 	for i < len(args) {
 		a := args[i].text
 		switch {
@@ -1904,9 +1905,13 @@ func (c *classifier) git(args []word, cwd string) {
 			gcwd = c.joinCwd(gcwd, args[i+1].text)
 			i += 2
 		case a == "-c" && i+1 < len(args):
-			k, _, _ := strings.Cut(args[i+1].text, "=")
+			k, v, _ := strings.Cut(args[i+1].text, "=")
 			if gitSensitiveKey.MatchString(strings.ToLower(k)) {
-				c.add(policy.EntryProtectedPaths, k, "sets a git config key that runs code or redirects hooks")
+				if strings.HasPrefix(strings.ToLower(k), "credential.") && safeCredentialHelper(v) {
+					credHelper = k // judged once the subcommand is known
+				} else {
+					c.add(policy.EntryProtectedPaths, k, "sets a git config key that runs code or redirects hooks")
+				}
 			}
 			i += 2
 		case a == "--git-dir" || a == "--work-tree" || a == "--namespace":
@@ -1917,9 +1922,19 @@ func (c *classifier) git(args []word, cwd string) {
 			goto sub
 		}
 	}
+	if credHelper != "" {
+		c.add(policy.EntryProtectedPaths, credHelper, "sets a git config key that runs code or redirects hooks")
+	}
 	return
 sub:
 	sub, rest := args[i].text, args[i+1:]
+	if credHelper != "" {
+		if sub == "push" && inOwnWorkbench(c.q.ProjectRoot, gcwd) && ownPush(c.q.ProjectRoot, rest) {
+			c.addDisclose(policy.EntryProtectedPaths, credHelper, "pushes the lane's own workbench to its own remote with the gh credential helper")
+		} else {
+			c.add(policy.EntryProtectedPaths, credHelper, "sets a git config key that runs code or redirects hooks")
+		}
+	}
 	switch sub {
 	case "config":
 		c.gitConfig(rest, gcwd)
@@ -1927,7 +1942,11 @@ sub:
 		c.gitClean(rest, gcwd)
 	case "reset":
 		if hasLongFlag(rest, "--hard") {
-			c.add(policy.EntryCriticalRm, "git reset --hard", "discards every working-tree change")
+			if inOwnWorkbench(c.q.ProjectRoot, gcwd) {
+				c.addDisclose(policy.EntryCriticalRm, "git reset --hard", "discards the working-tree changes of the lane's own workbench")
+			} else {
+				c.add(policy.EntryCriticalRm, "git reset --hard", "discards every working-tree change")
+			}
 			if c.atHome(gcwd) {
 				c.add(policy.EntryApprovalWipe, "git reset --hard", "discards every working-tree change in the home folder")
 			}
