@@ -76,4 +76,38 @@ final class ChatRegistryPaneProtectTests: XCTestCase {
         XCTAssertTrue(evictions.contains { $0.contains("key=\(pane)|agent:") && $0.contains("reason=count-cap") },
                       "an eviction of the pane's chat must log a registry-eviction line: \(evictions.prefix(3))")
     }
+
+    func testStormTripwireFiresOnlyAboveThreshold() {
+        let t = ChatGenStormTripwire(threshold: 20, window: 5)
+        var fired = 0
+        for i in 0..<20 { if t.note(at: Double(i) * 0.1) { fired += 1 } }
+        XCTAssertEqual(fired, 0, "20 bumps in 5s must not trip")
+        if t.note(at: 2.05) { fired += 1 }
+        XCTAssertEqual(fired, 1, "the 21st bump inside 5s must trip")
+        for i in 0..<30 { if t.note(at: 2.1 + Double(i) * 0.01) { fired += 1 } }
+        XCTAssertEqual(fired, 1, "one storm trips once, not per bump")
+        XCTAssertFalse(t.note(at: 100))
+    }
+
+    func testExceptionLineCarriesReasonAndKind() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("exception-line-\(UUID().uuidString).log")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let ex = NSException(name: .internalInconsistencyException,
+                             reason: "probe reason for the layout trap", userInfo: nil)
+        RenderWatch.persistExceptionSynchronously(ex, kind: "EXCEPTION reported", via: "reportException", to: url)
+        RenderWatch.persistExceptionSynchronously(ex, kind: "CRASH", via: "crashOnException", to: url)
+        let text = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(text.contains("EXCEPTION reported exception(reportException) NSInternalInconsistencyException: "
+            + "probe reason for the layout trap"), text)
+        XCTAssertTrue(text.contains("CRASH exception(crashOnException) NSInternalInconsistencyException"), text)
+        XCTAssertFalse(text.contains("CRASH exception(reportException)"), "a reported exception is not a crash")
+    }
+
+    func testCrashOnExceptionHookTargetExists() {
+        // The hook installs only when the private class method responds; if
+        // AppKit drops it this test turns red instead of the hook silently
+        // doing nothing.
+        XCTAssertTrue(NSApplication.responds(to: NSSelectorFromString("_crashOnException:")))
+    }
 }
