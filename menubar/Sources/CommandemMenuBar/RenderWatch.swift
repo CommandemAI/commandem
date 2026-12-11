@@ -746,11 +746,11 @@ enum RenderWatch {
         ExceptionHooks.install()
     }
 
-    /// One line with the exception reason, written with write(2) and fsync
-    /// before returning, because on the crash path the next step is the trap.
+    /// Write one line with the exception reason. Flush only on the crash
+    /// path, where the next step can be a trap.
     /// Takes no blocking lock: recent reassigns are read with a try-lock.
     static func persistExceptionSynchronously(_ ex: NSException, kind: String, via: String,
-                                              to dest: URL? = nil) {
+                                              to dest: URL? = nil, sync: (Int32) -> Int32 = fsync) {
         let ctx = contextForCrash()
         let reason = (ex.reason ?? "").prefix(600).replacingOccurrences(of: "\n", with: " ")
         let stack = ex.callStackSymbols.prefix(12).joined(separator: " | ")
@@ -764,7 +764,7 @@ enum RenderWatch {
         line.utf8CString.withUnsafeBufferPointer { buf in
             _ = write(fd, buf.baseAddress, buf.count - 1)
         }
-        fsync(fd)
+        if kind == "CRASH" { _ = sync(fd) }
         close(fd)
     }
 
@@ -772,12 +772,11 @@ enum RenderWatch {
     /// watch is running (tests never touch the real log); the line, the
     /// file IO and the sample request all run on eventLogQueue, never main;
     /// the sample is skipped while another capture is in flight.
-    static func reportChatGenStorm(_ desc: String) {
+    static func reportChatGenStorm(_ desc: String, recent: Int) {
         lock.lock(); let armed = started; lock.unlock()
         guard armed else { return }
         let occurredAt = Date()
         eventLogQueue.async {
-            let recent = HostReassignLog.recentWithin(seconds: 5).count
             lock.lock(); let claimed = sampleBudget.claimStorm(); lock.unlock()
             let line = "STORM chatgen >20 remounts in 5s last=\(desc) recent=\(recent) "
                 + "sample=\(claimed ? "requested" : "skipped(capture busy)")"
