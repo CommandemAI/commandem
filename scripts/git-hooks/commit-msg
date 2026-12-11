@@ -97,6 +97,46 @@ for sm in $staged_missions; do
     fi
 done
 
+# Configured roadmap store (Mission m-a402af0f): when the owner keeps the
+# roadmap outside the repository, a named Mission id has no file in this tree,
+# so it is read from the store the way the pre-push hook reads it. Only then
+# is an id checked here at all (no store: unchanged, pre-push stays the
+# backstop). `commandem roadmap store-path` names the store (the owner's
+# roadmap_store pref, or COMMANDEM_ROADMAP_STORE outside an agent run or
+# plugin; its .store-id stamp must name this repository). The binary is a
+# pinned install location, never whatever PATH finds first. An id counts when
+# it is in the store (a regular file, not a symlink, whose own id field equals
+# its name), in the index, at HEAD, or in a legacy manifest.
+cm_store=""
+cm_bin=""
+if [ -n "$named_missions" ]; then
+    for cm_cand in "${HOME:-/nonexistent}/go/bin/commandem" /opt/homebrew/bin/commandem /usr/local/bin/commandem; do
+        if [ -x "$cm_cand" ]; then cm_bin="$cm_cand"; break; fi
+    done
+    [ -n "$cm_bin" ] && cm_store="$("$cm_bin" roadmap store-path 2>/dev/null || true)"
+    [ -n "$cm_store" ] && [ -f "$cm_store/roadmap.toml" ] || cm_store=""
+fi
+if [ -n "$cm_store" ]; then
+    cm_legacy=""
+    for cm_m in commandem.toml polaris.toml; do
+        [ -f "$cm_m" ] && cm_legacy="$cm_legacy$(grep -oE '^[[:space:]]*id[[:space:]]*=[[:space:]]*"m-[0-9a-f]+"' "$cm_m" | grep -oE 'm-[0-9a-f]+')
+"
+    done
+    for cm_id in $named_missions; do
+        if git cat-file -e ":.commandem/roadmap/missions/$cm_id.toml" 2>/dev/null \
+            || git cat-file -e "HEAD:.commandem/roadmap/missions/$cm_id.toml" 2>/dev/null \
+            || printf '%s\n' "$cm_legacy" | grep -qx "$cm_id"; then
+            continue
+        fi
+        if [ -f "$cm_store/missions/$cm_id.toml" ] && [ ! -L "$cm_store/missions/$cm_id.toml" ] \
+            && grep -qE "^id[[:space:]]*=[[:space:]]*\"$cm_id\"" "$cm_store/missions/$cm_id.toml"; then
+            echo "commit-msg: Mission $cm_id resolved only through the roadmap store ($cm_store), not this tree." >&2
+            continue
+        fi
+        errors+=("rule: trailer 'Mission: $cm_id' names no Mission in the roadmap store ($cm_store) or in this tree.")
+    done
+fi
+
 if [ "${#errors[@]}" -gt 0 ]; then
     {
         echo "commit-msg REFUSED: commit message breaks the repo conventions (CLAUDE.md, Hard rules > Commits)."
