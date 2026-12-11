@@ -1,0 +1,2 @@
+# Synthetic token used by the decision-capture redaction test; not a credential.
+2fee5102d728841ec9d728955ef5421904083c80:internal/decisions/decisions_test.go:jwt:338
