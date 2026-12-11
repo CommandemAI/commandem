@@ -122,21 +122,28 @@ enum BridgeLive {
         await load(reads: .live(commandemPath: commandemPath, snapshotOverride: snapshotOverride), now: now, publish: { _ in })
     }
 
+    /// One published state of a load: `sequence` rises with every applied read.
+    struct Snapshot: Sendable { let sequence: Int; let result: Result }
+
     /// The input being built while reads arrive. A lock, not an actor, so the
     /// section tasks apply and snapshot synchronously.
     private final class Accumulator: @unchecked Sendable {
         private let lock = NSLock()
         private var result: Result
+        private var sequence = 0
         init(seed: Result?) {
             var start = seed ?? Result(input: BridgeInput(), runProjects: [:])
             // Never "0 running" before the queue read has answered.
             if seed == nil { start.input.runsState = .notRead }
             result = start
         }
-        func apply(_ change: (inout Result) -> Void) -> Result {
+        /// Applies a change and returns the snapshot with a monotonic number, so
+        /// a consumer can tell an older snapshot that arrives late.
+        func apply(_ change: (inout Result) -> Void) -> Snapshot {
             lock.lock(); defer { lock.unlock() }
             change(&result)
-            return result
+            sequence += 1
+            return Snapshot(sequence: sequence, result: result)
         }
     }
 
@@ -156,7 +163,7 @@ enum BridgeLive {
     /// after; `seed` is the last result, so a later refresh never blanks a
     /// section that has not been re-read yet.
     static func load(reads: Reads, now: Date = Date(), firstLoad: Bool = true, seed: Result? = nil,
-                     publish: @escaping @Sendable (Result) async -> Void) async -> Result {
+                     publish: @escaping @Sendable (Snapshot) async -> Void) async -> Result {
         let acc = Accumulator(seed: seed)
         await withTaskGroup(of: Void.self) { group in
             group.addTask {
@@ -186,9 +193,17 @@ enum BridgeLive {
                 let f = await timed(reads, ["squadron", "ls", "--json"], 30)
                 let list = f.ok ? decodeSquadrons(f.output) : nil
                 if list == nil && haveBrief { return }  // keep the brief rows; the next refresh retries
+                let why = "squadron ls failed or its output was unreadable"
                 await publish(acc.apply { r in
-                    r.input.squadrons = list
-                    r.input.squadronsFailure = list == nil ? "squadron ls failed or its output was unreadable" : nil
+                    if let list {
+                        r.input.squadrons = list
+                        r.input.squadronsFailure = nil
+                    } else if r.input.squadrons == nil {
+                        r.input.squadronsFailure = why
+                    } else {
+                        // A refresh that failed keeps the seeded rows and only says so.
+                        r.input.squadronsFailure = why
+                    }
                 })
             }
             group.addTask {
@@ -232,7 +247,9 @@ enum BridgeLive {
                 })
             }
         }
-        return acc.apply { _ in }
+        let final = acc.apply { _ in }
+        await publish(final)
+        return final.result
     }
 
     static func context(for input: BridgeInput, runProjects: [String: String]) -> BridgeActionContext {
@@ -264,6 +281,23 @@ final class BridgeDocCache {
     var base: BridgeLive.Result?
     var command: BridgeCommandSource?
     var profiles: [AgentProfileRow]?
+    var lastSequence = 0
+    /// Takes a snapshot unless a newer one already landed (main hops from the
+    /// section tasks are not ordered).
+    func accept(_ snapshot: BridgeLive.Snapshot) -> Bool {
+        guard snapshot.sequence > lastSequence else { return false }
+        lastSequence = snapshot.sequence
+        base = snapshot.result
+        return true
+    }
+}
+
+/// Which reload may write the pane. Reloads start from unstructured tasks, so
+/// an older reload's late partial must not overwrite a newer one.
+final class BridgeReloadGate {
+    private(set) var generation = 0
+    func begin() -> Int { generation += 1; return generation }
+    func isCurrent(_ g: Int) -> Bool { g == generation }
 }
 
 // MARK: Bridge
@@ -303,6 +337,7 @@ struct BridgePaneView: View {
 
     @State private var loaded: BridgeLive.Result?
     @State private var held: BridgeLive.Result?
+    @State private var reloadGate = BridgeReloadGate()
     @State private var hovering = false
     @State private var expandedSquadrons: Set<String> = []
     @SceneStorage("commandem.bridge.quietProjectsExpanded") private var quietProjectsExpanded = false
@@ -516,10 +551,11 @@ struct BridgePaneView: View {
         let firstLoad = loaded == nil && held == nil
         let seed = loaded ?? held
         let sections = BridgeSections()
+        let generation = reloadGate.begin()
         // Each section's read paints as it lands (a hover still holds the apply).
-        let compose: @MainActor (BridgeLive.Result?) -> Void = { partial in
-            if let partial { sections.base = partial }
-            guard var fresh = sections.base, !Task.isCancelled else { return }
+        let compose: @MainActor (BridgeLive.Snapshot?) -> Void = { partial in
+            if let partial, !sections.accept(partial) { return }
+            guard var fresh = sections.base, !Task.isCancelled, reloadGate.isCurrent(generation) else { return }
             let previousCommand = loaded?.input.command ?? held?.input.command
             if let c = sections.command {
                 fresh.input.command = BridgeCommandSource.merged(fresh: c, previous: previousCommand)
