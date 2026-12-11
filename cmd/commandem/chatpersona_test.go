@@ -234,3 +234,34 @@ func TestProjectPersonaRecordCorruptIsQuarantinedNotReadAsEmpty(t *testing.T) {
 		t.Fatalf("a corrupt record must be quarantined to .corrupt: %v", err)
 	}
 }
+
+// Owner 2026-12-11: the Admiral chat runs as the Admiral persona. The app
+// exports the built-in slug "commander" (the frozen template key; "admiral"
+// resolves to nothing and would refuse the start) with the prompt-only flag.
+func TestAdmiralChatPersonaResolvesPromptOnly(t *testing.T) {
+	t.Setenv(chatPersonaEnv, "commander")
+	t.Setenv(chatPersonaPromptOnlyEnv, "1")
+	p, err := chatPersonaFromEnv(t.TempDir())
+	if err != nil || p == nil {
+		t.Fatalf("the Admiral chat's persona slug must resolve: %v %v", p, err)
+	}
+	if !strings.Contains(strings.Join(strings.Fields(p.System), " "), "is addressed to you: do the work yourself") {
+		t.Errorf("resolved system prompt is not the Admiral persona")
+	}
+	// The template's tools.allow (read..bash) would become --tools without the
+	// sub-agent tool plus an empty strict MCP config: the Admiral could no
+	// longer start the Coordinator. Prompt-only keeps every tool.
+	if p.LimitDeclared || len(p.Tools) > 0 || len(p.BashPatterns) > 0 || p.DeclaresMCP || p.MCPConfig != "" {
+		t.Errorf("prompt-only persona still limits tools or MCP: %+v", p)
+	}
+}
+
+// Without the flag a persona keeps its declared limit (no silent widening).
+func TestChatPersonaKeepsItsLimitWithoutPromptOnly(t *testing.T) {
+	t.Setenv(chatPersonaEnv, "commander")
+	t.Setenv(chatPersonaPromptOnlyEnv, "")
+	p, err := chatPersonaFromEnv(t.TempDir())
+	if err != nil || p == nil || !p.LimitDeclared {
+		t.Fatalf("want the template's declared limit: %+v %v", p, err)
+	}
+}
