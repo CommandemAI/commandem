@@ -73,7 +73,8 @@ line is skipped and counted, and a corrupt file is quarantined to
 - Incognito sessions and plugins record nothing (`COMMANDEM_INCOGNITO` or the
   session's incognito flag checked in `Record`).
 - Redaction runs before the write with the existing secret redactor (tokens,
-  keys, emails, home paths to `~`). Free text is capped.
+  keys, emails, home paths to `~`). That is all it covers: a name or other
+  personal text typed into a question or edit is kept as written. Free text is capped.
 - `commandem decision forget [--since|--id|--all]` rewrites via
   `store.WriteAtomic` (prompts; destructive). `commandem decision off` stops capture.
 - Tests use a private support dir; a test asserts the real dir is untouched.

@@ -73,6 +73,19 @@ func TestDecisionVerb(t *testing.T) {
 	if _, _, code = c.runEnv([]string{"COMMANDEM_AGENT_RUN=1"}, "decision", "forget", "--all", "--yes"); code == 0 {
 		t.Fatal("an agent run must not forget decisions")
 	}
+	// A chat tab's agent shell inherits COMMANDEM_CHAT_* and is not the owner:
+	// forget (and record) are refused there too, and the log is untouched.
+	for _, env := range [][]string{{"COMMANDEM_CHAT_AGENT=claude"}, {"COMMANDEM_CHAT_ADDRESS=x"}} {
+		if _, stderr, code = c.runEnv(env, "decision", "forget", "--all", "--yes"); code == 0 || !strings.HasPrefix(stderr, "commandem: ") {
+			t.Fatalf("chat agent %v forget: exit %d stderr=%s", env, code, stderr)
+		}
+		if _, _, code = c.runEnvStdin(decisionRow, env, "decision", "record", "-"); code == 0 {
+			t.Fatalf("chat agent %v record must be refused", env)
+		}
+	}
+	if b, _ = os.ReadFile(logPath); strings.Count(string(b), "\n") != 1 {
+		t.Fatalf("a chat agent changed the log:\n%s", b)
+	}
 	out, _, code = c.run("decision", "forget", "--id", rec.Recorded.ID, "--yes", "--json")
 	var fg struct {
 		Forgotten int `json:"forgotten"`

@@ -1174,6 +1174,12 @@ extension ChatPaneView {
         rewindBeforeIndex = nil
     }
 
+    private func recordSentDecision(_ text: String) {
+        DecisionCapture.shared.sent(text: text, pane: chatNamespace, project: project,
+                                    sessionID: chat.sessionID, privacy: privacyMode.rawValue,
+                                    commandemPath: model.commandemPath)
+    }
+
     private func submit() {
         cancelHistoryRecallFetch()
         let text = AdmiralTab.addressed(draft.trimmingCharacters(in: .whitespacesAndNewlines), namespace: chatNamespace)
@@ -1205,11 +1211,6 @@ extension ChatPaneView {
             heldBurstOriginalRewind = nil
             heldBurstSuppressedFingerprint = ""
         }
-        // The owner sent: a staged option pick becomes a decision row now (not
-        // at the tap, which only loads the composer).
-        DecisionCapture.shared.sent(text: text, pane: chatNamespace, project: project,
-                                    sessionID: chat.sessionID, privacy: privacyMode.rawValue,
-                                    commandemPath: model.commandemPath)
         // "@admiral ..." typed in a project chat goes to the one Admiral chat
         // (the toolbar panel), tagged with this project as context.
         if chat.pendingImages.isEmpty,
@@ -1264,6 +1265,7 @@ extension ChatPaneView {
                 return
             }
             guard chat.sendMention(text, task: route.remainder, agent: agent, authorship: authorship) else { return }
+            recordSentDecision(text)
             ComposerDraftProvenance.cleared(key: chatNamespace)
             leaveSavedHistoryForOwnSend()
             draft = ""
@@ -1322,6 +1324,9 @@ extension ChatPaneView {
                                   images: chat.pendingImages, roadmapRef: roadmapRef, authorship: authorship)
             chat.pendingImages.removeAll()
         }
+        // The send was accepted above: now (not at the tap, and not on an
+        // early-returned submit) a staged option pick becomes a decision row.
+        recordSentDecision(text)
         draft = ""
         ComposerDraftProvenance.cleared(key: chatNamespace)
         // Clear the persisted draft synchronously: a crash/quit right

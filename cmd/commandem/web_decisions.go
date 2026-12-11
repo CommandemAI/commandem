@@ -66,6 +66,15 @@ func decodeWebDecision(body []byte) (decisions.Decision, error) {
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return d, errors.New("invalid decision: trailing data")
 	}
+	// The privacy mode must be stated: an absent field would read as standard
+	// and record a row for a chat that may be incognito.
+	var keys map[string]json.RawMessage
+	if json.Unmarshal(body, &keys) != nil {
+		return d, errors.New("invalid decision")
+	}
+	if _, ok := keys["privacy"]; !ok {
+		return d, errors.New("invalid decision: privacy is required (standard, incognito or strict)")
+	}
 	if d.ID != "" || d.TS != "" || d.V != 0 || d.Origin != "" {
 		return d, errors.New("invalid decision: id, ts, schema_version and origin are set by the server")
 	}
