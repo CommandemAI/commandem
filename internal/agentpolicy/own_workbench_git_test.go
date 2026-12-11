@@ -43,6 +43,7 @@ func TestOwnWorkbenchGitDisclosedElsewhereFloor(t *testing.T) {
 		write(filepath.Join(w, ".git"), "gitdir: "+admin+"\n")
 		write(filepath.Join(admin, "gitdir"), filepath.Join(w, ".git")+"\n")
 		write(filepath.Join(admin, "commondir"), "../..\n")
+		write(filepath.Join(admin, "HEAD"), "ref: refs/heads/agent/work\n")
 	}
 	if err := os.Symlink(main, filepath.Join(own, "linkmain")); err != nil {
 		t.Fatal(err)

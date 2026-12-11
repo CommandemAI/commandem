@@ -92,6 +92,11 @@ func TestOwnDisclosureMatchesWhereRealGitResolves(t *testing.T) {
 			ownWrite(t, filepath.Join(r.admin(), "config.worktree"), "[core]\n\tworktree = "+r.main+"\n")
 			return r.own
 		}, false},
+		{"common-config core.worktree with worktreeConfig", func(t *testing.T, r ownRepo) string {
+			realGit(t, r.home, r.main, "config", "extensions.worktreeConfig", "true")
+			realGit(t, r.home, r.main, "config", "core.worktree", r.main)
+			return r.own
+		}, false},
 		{"one-line core worktree", func(t *testing.T, r ownRepo) string {
 			realGit(t, r.home, r.main, "config", "extensions.worktreeConfig", "true")
 			ownWrite(t, filepath.Join(r.admin(), "config.worktree"), "[Core] worktree = "+r.main+"\n")
@@ -275,4 +280,10 @@ func TestWorkbenchGitPointerWriteIsProtected(t *testing.T) {
 			t.Errorf("%q must hit protected-paths: %+v", cmd, h)
 		}
 	}
+}
+
+// The tests run with no system git config unless a test sets one, so the
+// machine's own (Homebrew) config cannot change a result.
+func init() {
+	systemConfigRun = func() (string, string, error) { return "", "", nil }
 }

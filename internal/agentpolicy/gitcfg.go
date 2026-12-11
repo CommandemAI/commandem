@@ -1,6 +1,12 @@
 package agentpolicy
 
-import "strings"
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+)
 
 // cfgEntry is one key of a git config file: lowercased section and key, the
 // subsection as written, and the raw value.
@@ -72,7 +78,7 @@ func parseGitConfig(text string) (entries []cfgEntry, ok bool) {
 func cfgRisky(entries []cfgEntry, remotesOK bool) bool {
 	for _, e := range entries {
 		switch e.section {
-		case "include", "includeif", "url", "http", "https":
+		case "url", "http", "https", "push":
 			return true // includes, insteadOf rules, proxy/ssl/header knobs
 		case "remote":
 			if !remotesOK {
@@ -104,4 +110,123 @@ func cfgRisky(entries []cfgEntry, remotesOK bool) bool {
 		}
 	}
 	return false
+}
+
+// walkCfg reads a git config file and every file it includes (include and
+// includeIf paths; their conditions cannot be evaluated, so every included file
+// counts), handing each file's entries to check. It returns false when a file
+// is unreadable, unparseable, missing, too deep, or check refuses it.
+func walkCfg(path, home string, depth int, check func(entries []cfgEntry, top bool) bool) bool {
+	if depth > 3 {
+		return false
+	}
+	b, err := os.ReadFile(path)
+	if err != nil || len(b) > 1<<20 {
+		return false
+	}
+	entries, ok := parseGitConfig(string(b))
+	if !ok || !check(entries, depth == 0) {
+		return false
+	}
+	for _, e := range entries {
+		if (e.section == "include" || e.section == "includeif") && e.key == "path" {
+			inc := e.val
+			switch {
+			case strings.HasPrefix(inc, "~/") && home != "":
+				inc = filepath.Join(home, inc[2:])
+			case !filepath.IsAbs(inc):
+				inc = filepath.Join(filepath.Dir(path), inc)
+			}
+			if !walkCfg(inc, home, depth+1, check) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// readCfgTree is walkCfg with cfgRisky as the check ([remote] allowed only when
+// remotesOK, and then only in the top-level file). It returns the top-level
+// file's entries.
+func readCfgTree(path, home string, remotesOK bool) (top []cfgEntry, ok bool) {
+	ok = walkCfg(path, home, 0, func(es []cfgEntry, isTop bool) bool {
+		if isTop {
+			top = es
+		}
+		return !cfgRisky(es, remotesOK && isTop)
+	})
+	return top, ok
+}
+
+// cfgFilesGitReads lists the config files git reads for a workbench: the common
+// config, the worktree config, the user's, the XDG one, and the system files
+// (found from git itself, since Homebrew keeps them outside /etc). ok is false
+// when the system config cannot be determined.
+func cfgFilesGitReads(admin, common, home string) (files []string, ok bool) {
+	files = []string{filepath.Join(common, "config"), filepath.Join(admin, "config.worktree")}
+	if home != "" {
+		files = append(files, filepath.Join(home, ".gitconfig"))
+	}
+	xdg := os.Getenv("XDG_CONFIG_HOME")
+	if xdg == "" && home != "" {
+		xdg = filepath.Join(home, ".config")
+	}
+	if xdg != "" {
+		files = append(files, filepath.Join(xdg, "git", "config"))
+	}
+	sys, ok := systemConfigFiles()
+	if !ok {
+		return nil, false
+	}
+	return append(files, sys...), true
+}
+
+// systemConfigRun runs `git config --system --show-origin --list` with a clean
+// environment. A test replaces it.
+var systemConfigRun = func() (stdout, stderr string, err error) {
+	cmd := exec.Command("git", "config", "--system", "--show-origin", "--list")
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "GIT_TERMINAL_PROMPT=0"}
+	var so, se strings.Builder
+	cmd.Stdout, cmd.Stderr = &so, &se
+	if err = cmd.Start(); err != nil {
+		return "", "", err
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err = <-done:
+	case <-time.After(3 * time.Second):
+		_ = cmd.Process.Kill()
+		return "", "", os.ErrDeadlineExceeded
+	}
+	return so.String(), se.String(), err
+}
+
+// systemConfigFiles returns the files git reads as its system config (read from
+// git itself: Homebrew puts it at /opt/homebrew/etc/gitconfig, not /etc). ok is
+// false when it cannot be determined; no system config at all is (nil, true).
+func systemConfigFiles() (files []string, ok bool) {
+	so, se, err := systemConfigRun()
+	if err != nil {
+		if strings.Contains(se, "No such file or directory") && !strings.Contains(se, "not found") {
+			return nil, true
+		}
+		return nil, false
+	}
+	seen := map[string]bool{}
+	for _, line := range strings.Split(so, "\n") {
+		origin, _, found := strings.Cut(line, "\t")
+		f, isFile := strings.CutPrefix(origin, "file:")
+		if !found || !isFile {
+			if found {
+				return nil, false // a non-file origin (command line, blob)
+			}
+			continue
+		}
+		if !seen[f] {
+			seen[f] = true
+			files = append(files, f)
+		}
+	}
+	return files, true
 }
