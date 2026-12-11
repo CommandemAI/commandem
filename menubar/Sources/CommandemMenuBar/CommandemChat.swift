@@ -11205,24 +11205,50 @@ extension CommandemChat {
         Task { @MainActor [weak self] in
             let wait = countdown.deadline.timeIntervalSinceNow
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
-            self?.fireRelaunchResume(session: session, generation: ownerGeneration)
+            await self?.runRelaunchResumeFire(session: session, generation: ownerGeneration)
         }
         return true
     }
 
-    func fireRelaunchResume(session: String, generation expected: Int, now: Date = Date()) {
-        guard var countdown = relaunchResumeCountdown, generation == expected else { return }
+    static let relaunchFireMaxRetries = 3
+    static let relaunchFireMargin: TimeInterval = 0.25
+
+    /// Fires the countdown, and when the wake-up lands a hair before the deadline (`.notYet`) waits the
+    /// remaining time plus a small margin and fires again, up to `relaunchFireMaxRetries` times. If it still
+    /// cannot fire, the pending state is cleared and the one-tap Continue is offered, so a "Continuing in
+    /// N s" banner can never be orphaned (chat_events.log 2026-12-11 17:16:52Z: notYet, then nothing).
+    func runRelaunchResumeFire(session: String, generation expected: Int, now: () -> Date = { Date() },
+                               sleep: (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }) async {
+        var retries = 0
+        while true {
+            guard let outcome = fireRelaunchResume(session: session, generation: expected, now: now()),
+                  outcome == .notYet, let countdown = relaunchResumeCountdown, countdown.state == .pending
+            else { return }
+            guard retries < Self.relaunchFireMaxRetries else { break }
+            retries += 1
+            let remaining = max(0, countdown.deadline.timeIntervalSince(now()))
+            await sleep(remaining + Self.relaunchFireMargin)
+            guard generation == expected else { return }
+        }
+        ChatTrace.note("RELAUNCH-RESTORE step=fire-gave-up project=\(traceProject) retries=\(retries)")
+        relaunchResumeCountdown = nil
+        offerRelaunchContinue()
+    }
+
+    @discardableResult
+    func fireRelaunchResume(session: String, generation expected: Int, now: Date = Date()) -> RelaunchResumeCountdown.FireOutcome? {
+        guard var countdown = relaunchResumeCountdown, generation == expected else { return nil }
         let outcome = countdown.fire(now: now, facts: relaunchResumeFacts(interrupted: true, enabled: true))
-        ChatTrace.note("RELAUNCH-RESTORE step=fire project=\(traceProject) outcome=\(outcome)")
+        ChatTrace.note("RELAUNCH-RESTORE step=fire project=\(traceProject) outcome=\(outcome)\(outcome == .notYet ? " remaining=\(String(format: "%.3f", max(0, countdown.deadline.timeIntervalSince(now))))s" : "")")
         relaunchResumeCountdown = countdown
         switch outcome {
-        case .notYet: return
+        case .notYet: break
         case .skip:
             relaunchResume = nil; interruptedNotice = false
         case .send:
             guard !busy, canAcceptNamedAnnounce,
                   exactResumedSessionReady(session) || (unplannedResumeGeneration == generation && (sessionID ?? session) == session) else {
-                relaunchResume = nil; interruptedNotice = false; return
+                relaunchResume = nil; interruptedNotice = false; return outcome
             }
             relaunchResume = .sent
             probeLog("sent", .restartContinue)
@@ -11231,7 +11257,7 @@ extension CommandemChat {
             if AdmiralTab.isTab(namespace: registryPreferenceKey) {
                 relaunchResume = nil
                 interruptedNotice = false
-                return
+                return outcome
             }
             interruptedNotice = true // send() clears the notice; the Stop affordance stays for a moment
             Task { @MainActor [weak self] in
@@ -11240,6 +11266,7 @@ extension CommandemChat {
                 self.relaunchResume = nil; self.interruptedNotice = false
             }
         }
+        return outcome
     }
 
     /// Undo while pending cancels the send; after it was sent the same button stops the turn.

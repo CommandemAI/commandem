@@ -124,3 +124,56 @@ final class RelaunchResumeTests: XCTestCase {
         XCTAssertEqual(Set(lines).count, names.count, "each condition reads differently")
     }
 }
+
+/// Convicted 2026-12-11 (chat_events.log 17:16:52Z, `RELAUNCH-RESTORE step=fire ... outcome=notYet`, then
+/// nothing): the wake-up fired a hair before the deadline, `.notYet` returned with no reschedule, and the
+/// banner sat at "0 s" forever. Both the unplanned and the planned schedulers share this firing driver.
+@MainActor
+final class RelaunchResumeNotYetTests: XCTestCase {
+    private var old: UserDefaults?
+    override func setUp() {
+        old = TestPrefsOverride.active
+        TestPrefsOverride.active = ScratchDefaults(suiteName: "relaunch-notyet-" + UUID().uuidString)!
+    }
+    override func tearDown() { TestPrefsOverride.active = old }
+
+    private func pendingChat(planned: Bool, started: Date) -> (CommandemChat, RelaunchResumeCountdown) {
+        let chat = CommandemChat()
+        chat.registryProject = "fixture-\(planned ? "planned" : "unplanned")"
+        chat.registryPreferenceKey = "fixture-key-\(planned)"
+        chat.setLastStartArgsForTesting(project: chat.registryProject ?? "fixture", agent: "codex")
+        let countdown = RelaunchResumeCountdown(startedAt: started)
+        chat.relaunchResumeCountdown = countdown
+        chat.relaunchResume = .pending(deadline: countdown.deadline)
+        chat.interruptedNotice = true
+        return (chat, countdown)
+    }
+
+    func testWakingAHairEarlyRetriesAndLeavesNoOrphanedBanner() async {
+        for planned in [false, true] {
+            let started = Date(timeIntervalSince1970: 1_000_000)
+            let (chat, countdown) = pendingChat(planned: planned, started: started)
+            var clock = countdown.deadline.addingTimeInterval(-0.01)
+            var slept: [TimeInterval] = []
+            await chat.runRelaunchResumeFire(session: "s1", generation: chat.generation, now: { clock },
+                                             sleep: { slept.append($0); clock = clock.addingTimeInterval($0) })
+            XCTAssertEqual(slept.count, 1, "planned=\(planned): one retry after the early wake")
+            XCTAssertEqual(slept.first ?? 0, 0.26, accuracy: 0.001, "remaining 0.01 s plus the 0.25 s margin")
+            XCTAssertNotEqual(chat.relaunchResume, .pending(deadline: countdown.deadline),
+                              "planned=\(planned): the banner must not stay pending")
+            XCTAssertNotEqual(chat.relaunchResumeCountdown?.state, .pending)
+        }
+    }
+
+    func testAnEndlessEarlyClockEndsInTheManualContinueNotAStuckBanner() async {
+        let started = Date(timeIntervalSince1970: 2_000_000)
+        let (chat, countdown) = pendingChat(planned: false, started: started)
+        let frozen = countdown.deadline.addingTimeInterval(-5)
+        var sleeps = 0
+        await chat.runRelaunchResumeFire(session: "s1", generation: chat.generation, now: { frozen },
+                                         sleep: { _ in sleeps += 1 })
+        XCTAssertEqual(sleeps, 3, "bounded retries")
+        XCTAssertEqual(chat.relaunchResume, .manualOffer)
+        XCTAssertTrue(chat.interruptedNotice)
+    }
+}

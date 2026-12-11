@@ -307,7 +307,7 @@ enum UnplannedResumePolicy {
         Task { @MainActor [weak self] in
             let wait = countdown.deadline.timeIntervalSinceNow
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
-            self?.fireRelaunchResume(session: session, generation: ownerGeneration)
+            await self?.runRelaunchResumeFire(session: session, generation: ownerGeneration)
         }
         return outcome
     }
