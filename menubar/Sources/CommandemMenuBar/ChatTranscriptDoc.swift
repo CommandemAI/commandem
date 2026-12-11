@@ -128,23 +128,17 @@ enum TranscriptDoc {
         return copyPayloads[i]
     }
 
-    /// Option id -> the ordered ids of the block it belongs to, so a tap can
-    /// report the whole question (DecisionCapture). Same hash keys and lock as
-    /// copyPayloads; cleared with them, bounded by the same session content.
-    private static var optionBlockIDs: [Int: [Int]] = [:]
-    private static var optionBlockMulti = Set<Int>()
-
-    static func registerOptionBlock(_ ids: [Int], multi: Bool) {
+    /// The decision a tap on option `i` (single-select) stages. The block's
+    /// ordered ids travel in the link itself (`option/<id>/<spec>`), so two
+    /// blocks that share an option text (two panes, or two questions in one
+    /// pane) can never answer for each other; there is no shared registry.
+    static func decisionPick(forOption i: Int, blockSpec: String) -> DecisionPick? {
+        let ids = blockSpec.split(separator: ",").compactMap { Int($0) }
         copyLock.lock(); defer { copyLock.unlock() }
-        if optionBlockIDs.count > 4096 { optionBlockIDs.removeAll(); optionBlockMulti.removeAll() }
-        for id in ids { optionBlockIDs[id] = ids; if multi { optionBlockMulti.insert(id) } }
-    }
-
-    /// The decision a tap on option `i` (single-select) records, or nil.
-    static func decisionPick(forOption i: Int) -> DecisionPick? {
-        copyLock.lock(); defer { copyLock.unlock() }
-        guard let ids = optionBlockIDs[i], let pos = ids.firstIndex(of: i) else { return nil }
-        return DecisionPick(options: ids.compactMap { copyPayloads[$0] }, chosen: [pos], multi: false)
+        guard let pos = ids.firstIndex(of: i) else { return nil }
+        let opts = ids.compactMap { copyPayloads[$0] }
+        guard opts.count == ids.count else { return nil }
+        return DecisionPick(options: opts, chosen: [pos], multi: false)
     }
 
     /// The decision "Use N selected" records for a multi-select block spec.
@@ -2020,14 +2014,13 @@ enum TranscriptDoc {
         // OptionDraftMerge-backed pane handler), not only the explicit
         // "Send N selected" tap.
         let ids = opts.map { registerCopyPayload($0) }
-        registerOptionBlock(ids, multi: multi)
         let blockSpec = ids.map(String.init).joined(separator: ",")
         for (i, o) in opts.enumerated() {
             let idx = ids[i]
             // multi: a toggle that checks the box; single: load it straight in.
             let link = URL(string: multi
                 ? "commandem-chat://optiontoggle/\(idx)/\(blockSpec)"
-                : "commandem-chat://option/\(idx)")!
+                : "commandem-chat://option/\(idx)/\(blockSpec)")!
             let row = NSMutableAttributedString()
             let marker = multi
                 ? (optionIsChecked(idx) ? "\u{2611} " : "\u{2610} ")

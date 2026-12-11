@@ -11,6 +11,16 @@ struct DecisionPick: Equatable {
     var multi: Bool
 }
 
+/// Wire vocabulary for a decision row (contract/vocab.json decision_sources,
+/// decision_shells); DecisionCaptureTests compares every case to the file.
+enum DecisionSourceVocab: String, CaseIterable {
+    case chatOption = "chat_option", chatOptionMulti = "chat_option_multi"
+    case ownerStep = "owner_step", inbox, approvalCard = "approval_card", correction
+}
+enum DecisionShellVocab: String, CaseIterable {
+    case macos, ios, android, web, cli
+}
+
 @MainActor
 final class DecisionCapture {
     static let shared = DecisionCapture()
@@ -24,8 +34,8 @@ final class DecisionCapture {
     /// Pure so a test pins the wire shape without a process.
     nonisolated static func rowJSON(_ pick: DecisionPick, project: String, sessionID: String?) -> String {
         var row: [String: Any] = [
-            "source": pick.multi ? "chat_option_multi" : "chat_option",
-            "shell": "macos",
+            "source": (pick.multi ? DecisionSourceVocab.chatOptionMulti : .chatOption).rawValue,
+            "shell": DecisionShellVocab.macos.rawValue,
             "options": pick.options,
             "chosen": pick.chosen,
         ]
@@ -39,6 +49,35 @@ final class DecisionCapture {
 
     nonisolated static func arguments(privacy: String) -> [String] {
         ["decision", "record", "--privacy", privacy, "--json", "-"]
+    }
+
+    /// The tapped pick waits here, per pane, until the owner SENDS: a tap only
+    /// loads the composer, so recording it would log options the owner never
+    /// sent. A newer tap in the same pane replaces the older one.
+    private var pending: [String: DecisionPick] = [:]
+
+    func stage(_ pick: DecisionPick, pane: String) {
+        guard !pick.chosen.isEmpty else { return }
+        if pending.count > 64 { pending.removeAll() }
+        pending[pane] = pick
+    }
+
+    /// Pure: the pick is confirmed only if the sent text still carries every
+    /// chosen option's text (an owner who cleared or rewrote it chose something else).
+    nonisolated static func confirms(_ pick: DecisionPick, sentText: String) -> Bool {
+        let picked = pick.chosen.compactMap { pick.options.indices.contains($0) ? pick.options[$0] : nil }
+        return !picked.isEmpty && picked.allSatisfy { sentText.contains($0) }
+    }
+
+    /// Called from the send path. Always clears the pane's staged pick; records
+    /// it only when the sent text confirms it.
+    @discardableResult
+    func sent(text: String, pane: String, project: String, sessionID: String?,
+              privacy: String, commandemPath: String?) -> Bool {
+        guard let pick = pending.removeValue(forKey: pane) else { return false }
+        guard Self.confirms(pick, sentText: text) else { return false }
+        record(pick, project: project, sessionID: sessionID, privacy: privacy, commandemPath: commandemPath)
+        return true
     }
 
     /// Fire and forget, off the main thread; a failure is never shown (the

@@ -2692,10 +2692,7 @@ extension ChatPaneView {
             },
             resumeLatest: chatNamespace == project ? nil : { resumeLatestSession() },
             onOptionsSelectionChanged: { applyOptionsSelection($0) },
-            onDecision: { pick in
-                DecisionCapture.shared.record(pick, project: project, sessionID: chat.sessionID,
-                                              privacy: privacyMode.rawValue, commandemPath: model.commandemPath)
-            },
+            onDecision: { pick in DecisionCapture.shared.stage(pick, pane: chatNamespace) },
             openSenderTab: { openSenderTab($0) },
             openFileRef: { ref in
                 NoteFileRefs.open(ref, project: project, model: model, paneKey: chatNamespace)

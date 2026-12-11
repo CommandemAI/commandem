@@ -1205,6 +1205,11 @@ extension ChatPaneView {
             heldBurstOriginalRewind = nil
             heldBurstSuppressedFingerprint = ""
         }
+        // The owner sent: a staged option pick becomes a decision row now (not
+        // at the tap, which only loads the composer).
+        DecisionCapture.shared.sent(text: text, pane: chatNamespace, project: project,
+                                    sessionID: chat.sessionID, privacy: privacyMode.rawValue,
+                                    commandemPath: model.commandemPath)
         // "@admiral ..." typed in a project chat goes to the one Admiral chat
         // (the toolbar panel), tagged with this project as context.
         if chat.pendingImages.isEmpty,

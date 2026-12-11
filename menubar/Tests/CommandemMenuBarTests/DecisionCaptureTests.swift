@@ -21,20 +21,69 @@ final class DecisionCaptureTests: XCTestCase {
         return found
     }
 
-    func testSingleTapReportsTheWholeBlockAndThePosition() {
-        let doc = render("Fix both\nFix one\nSkip", multi: false)
-        var urls: [URL] = []
+    /// (id, spec) per row of a single-select block, in order, from the links.
+    private func rows(_ doc: NSAttributedString) -> [(id: Int, spec: String)] {
+        var out: [(Int, String)] = []
         doc.enumerateAttribute(.link, in: NSRange(location: 0, length: doc.length)) { v, _, _ in
-            if let u = v as? URL, u.host == "option" { urls.append(u) }
+            guard let u = v as? URL, u.host == "option" else { return }
+            let c = u.pathComponents.filter { $0 != "/" }
+            // Each row links twice (marker and chevron): one entry per id.
+            if c.count == 2, let i = Int(c[0]), !out.contains(where: { $0.0 == i }) { out.append((i, c[1])) }
         }
-        // Each row links twice (marker and chevron): keep one id per row, in order.
-        var ids: [Int] = []
-        for u in urls {
-            if let i = Int(u.pathComponents.filter({ $0 != "/" }).first ?? ""), !ids.contains(i) { ids.append(i) }
-        }
-        XCTAssertEqual(ids.count, 3)
-        let pick = TranscriptDoc.decisionPick(forOption: ids[1])
+        return out
+    }
+
+    func testSingleTapReportsTheWholeBlockAndThePosition() {
+        let r = rows(render("Fix both\nFix one\nSkip", multi: false))
+        XCTAssertEqual(r.count, 3, "each option link carries its block spec")
+        let pick = TranscriptDoc.decisionPick(forOption: r[1].id, blockSpec: r[1].spec)
         XCTAssertEqual(pick, DecisionPick(options: ["Fix both", "Fix one", "Skip"], chosen: [1], multi: false))
+    }
+
+    /// Two blocks sharing an option text must not answer for each other (the
+    /// old id-keyed registry let the later block overwrite the earlier one).
+    func testSharedOptionTextStaysWithItsOwnBlock() {
+        let a = rows(render("Yes\nNo", multi: false))
+        let b = rows(render("Yes\nMaybe\nLater", multi: false))
+        XCTAssertEqual(a[0].id, b[0].id, "same text, same content id")
+        XCTAssertEqual(TranscriptDoc.decisionPick(forOption: a[0].id, blockSpec: a[0].spec)?.options, ["Yes", "No"])
+        XCTAssertEqual(TranscriptDoc.decisionPick(forOption: b[0].id, blockSpec: b[0].spec)?.options,
+                       ["Yes", "Maybe", "Later"])
+    }
+
+    func testVocabMatchesContract() throws {
+        var url = URL(fileURLWithPath: #filePath)
+        for _ in 0..<4 { url.deleteLastPathComponent() }
+        url.appendPathComponent("contract/vocab.json")
+        let o = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        XCTAssertEqual(o["decision_sources"] as? [String], DecisionSourceVocab.allCases.map(\.rawValue))
+        XCTAssertEqual(o["decision_shells"] as? [String], DecisionShellVocab.allCases.map(\.rawValue))
+    }
+
+    /// A tap only stages; the row is written when the owner sends, and only if
+    /// the sent text still carries the chosen option.
+    func testTapStagesAndSendRecords() async {
+        let cap = DecisionCapture()
+        let receipt = Receipt()
+        cap.runner = { args, stdin, _ in
+            receipt.lock.lock(); receipt.args = args; receipt.stdin = stdin; receipt.count += 1; receipt.lock.unlock()
+        }
+        let pick = DecisionPick(options: ["Fix both", "Fix one"], chosen: [1], multi: false)
+        cap.stage(pick, pane: "p1")
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(receipt.count, 0, "a tap alone records nothing")
+        XCTAssertFalse(cap.sent(text: "other", pane: "p2", project: "p", sessionID: nil,
+                                privacy: "standard", commandemPath: nil), "another pane's send does not consume it")
+        XCTAssertFalse(cap.sent(text: "something else entirely", pane: "p1", project: "p", sessionID: nil,
+                                privacy: "standard", commandemPath: nil), "rewritten text records nothing")
+        cap.stage(pick, pane: "p1")
+        XCTAssertTrue(cap.sent(text: "ok: Fix one please", pane: "p1", project: "p", sessionID: nil,
+                               privacy: "incognito", commandemPath: nil))
+        for _ in 0..<50 where receipt.count == 0 { try? await Task.sleep(nanoseconds: 100_000_000) }
+        XCTAssertEqual(receipt.count, 1)
+        XCTAssertTrue(receipt.args.contains("incognito"))
+        XCTAssertFalse(cap.sent(text: "Fix one", pane: "p1", project: "p", sessionID: nil,
+                                privacy: "standard", commandemPath: nil), "one send consumes the pick")
     }
 
     func testMultiSendReportsEveryCheckedPositionInOrder() {
@@ -64,7 +113,7 @@ final class DecisionCaptureTests: XCTestCase {
 
     private final class Receipt: @unchecked Sendable {
         let lock = NSLock()
-        var args: [String] = [], stdin = ""
+        var args: [String] = [], stdin = "", count = 0
     }
 
     func testRecordHandsRowToRunnerWithPrivacyAndNothingForEmptyPick() async {
