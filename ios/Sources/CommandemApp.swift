@@ -205,6 +205,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var reachability = ReachabilityModel()
     @StateObject private var reviews = MobileReviewModel()
+    @StateObject private var ownerSteps = MobileOwnerStepsModel()
     private static let feedOpener = ActiveMacChangeOpener()
     @StateObject private var changeFeed = MobileChangeFeed(opener: RootView.feedOpener)
     @State private var selectedTab: MobileRootTab
@@ -280,6 +281,7 @@ struct RootView: View {
         .id(api.activeProfileID ?? (api.demo ? "demo" : "unprofiled"))
         .environmentObject(reachability)
         .environmentObject(reviews)
+        .environmentObject(ownerSteps)
         .environmentObject(changeFeed)
         .task(id: api.activeProfileID) { reachability.start(api) }
         // Live change notifications run only in the foreground (an inactive
@@ -296,7 +298,10 @@ struct RootView: View {
         }
         .task(id: "\(api.activeProfileID ?? "unprofiled"):\(api.demo)") {
             reviews.reset()
+            ownerSteps.reset()
+            async let steps: Void = ownerSteps.refresh(api)
             await reviews.poll(api)
+            await steps
         }
         .environment(\.mobileGestureShortcuts, MobileGestureShortcutControls(
             drawEnabled: drawPreferenceBinding, openPanel: openShortcuts
@@ -365,6 +370,10 @@ struct RootView: View {
         }
     }
 
+    private var needsYouBadge: Int {
+        MobileRootTab.needsYouBadge(reviews: reviews.pendingCount, steps: ownerSteps.pendingCount)
+    }
+
     private var compactTabs: some View {
         TabView(selection: rootSelectionBinding) {
             ForEach(MobileRootTab.allCases) { tab in
@@ -372,7 +381,7 @@ struct RootView: View {
                     .safeAreaInset(edge: .bottom) { shortcutEntry }
                     .tabItem { Label(tab.label, systemImage: tab.symbol) }
                     .tag(tab)
-                    .badge(tab == .needsYou ? reviews.pendingCount : 0)
+                    .badge(tab == .needsYou ? needsYouBadge : 0)
             }
         }
         .accessibilityIdentifier("root.tabs")
@@ -389,8 +398,8 @@ struct RootView: View {
                             HStack {
                                 Label(tab.label, systemImage: tab.symbol)
                                 Spacer()
-                                if tab == .needsYou && reviews.pendingCount > 0 {
-                                    Text(reviews.pendingCount, format: .number)
+                                if tab == .needsYou && needsYouBadge > 0 {
+                                    Text(needsYouBadge, format: .number)
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(.white)
                                         .padding(.horizontal, 7)
