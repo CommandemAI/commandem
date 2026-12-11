@@ -201,7 +201,10 @@ constantly and so conflicts often.
   staged manifest's Campaigns and Missions from the store (its shrink check
   compares only in-tree layouts), `land-small.sh` refuses a carried id found in
   the branch, main or the store, and the ticket stamp reads `now` Missions from
-  the store. `roadmap port` refuses with a store active (there is no in-tree
+  the store only when the repository has no in-tree `.commandem/roadmap/roadmap.toml`
+  (it never starts `commandem` in a normal repo), so for that one reader a
+  present in-tree roadmap wins over a configured store, unlike the Go readers,
+  where the store wins. `roadmap port` refuses with a store active (there is no in-tree
   roadmap to port into) and `roadmap resolve` says where the roadmap lives; it
   still resolves only in-tree conflicts. Staged-Mission detection in
   `commandem commit` needs no store read: store files are never staged in the
