@@ -149,9 +149,14 @@ RELEASE_API_URL = "https://api.github.com/repos/CommandemAI/commandem/releases/l
 SHA256_PLACEHOLDER = "__RELEASE_SHA256_"  # prefix of __RELEASE_SHA256_DESKTOP__ and __RELEASE_SHA256_CLI__
 
 
-# Desktop archive as scripts/package-app.sh names it. The CLI zip is lowercase
-# (commandem-cli-...) and must not satisfy this.
+# Desktop archive as scripts/package-app.sh names it (the updater archive in-app
+# updates use) and the disk image scripts/make-dmg.sh names (the download). The
+# CLI zip is lowercase (commandem-cli-...) and must not satisfy either.
 DESKTOP_ZIP = re.compile(r"Commandem-.+-macos-(?:arm64|universal)\.zip")
+DESKTOP_DMG = re.compile(r"Commandem-.+-macos-(?:arm64|universal)\.dmg")
+# A release carries checksums either as one file per artifact (<name>.sha256) or
+# as one SHA256SUMS.txt listing every artifact.
+CHECKSUM_LIST = "SHA256SUMS.txt"
 
 
 def fetch_url(url):
@@ -169,8 +174,9 @@ def fetch_url(url):
 
 def verify_download_target(url, fetch=fetch_url, api_url=RELEASE_API_URL):
     """Refuse a LIVE build unless the Download target resolves to a published,
-    regular (not prerelease, not draft) release that carries the Desktop zip
-    and its .sha256, named as scripts/package-app.sh writes them.
+    regular (not prerelease, not draft) release that carries the Desktop disk
+    image (the download), the Desktop zip (the updater archive) and a checksum
+    source for the disk image (<dmg>.sha256 or SHA256SUMS.txt).
     `fetch(url)` returns (status, body bytes). Raises ValueError on any failure."""
     status, _ = fetch(url)
     if status != 200:
@@ -185,11 +191,13 @@ def verify_download_target(url, fetch=fetch_url, api_url=RELEASE_API_URL):
     if release.get("prerelease") or release.get("draft"):
         raise ValueError("latest release is a prerelease or draft; publish it as a regular release")
     names = {str(a.get("name", "")) for a in release.get("assets", [])}
-    zips = sorted(n for n in names if DESKTOP_ZIP.fullmatch(n))
-    if not zips:
-        raise ValueError("latest release has no Commandem Desktop zip (Commandem-<version>-b<build>-macos-arm64|universal.zip)")
-    if not any(z + ".sha256" in names for z in zips):
-        raise ValueError("latest release has no .sha256 file for the Commandem Desktop zip")
+    dmgs = sorted(n for n in names if DESKTOP_DMG.fullmatch(n))
+    if not dmgs:
+        raise ValueError("latest release has no Commandem Desktop disk image (Commandem-<version>-b<build>-macos-arm64|universal.dmg)")
+    if not any(d + ".sha256" in names for d in dmgs) and CHECKSUM_LIST not in names:
+        raise ValueError("latest release has no checksum for the Commandem Desktop disk image (<dmg>.sha256 or SHA256SUMS.txt)")
+    if not any(DESKTOP_ZIP.fullmatch(n) for n in names):
+        raise ValueError("latest release has no Commandem Desktop zip, the updater archive (Commandem-<version>-b<build>-macos-arm64|universal.zip)")
 
 
 def live_gate(root: Path, fetch=fetch_url):
