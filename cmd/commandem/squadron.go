@@ -259,6 +259,37 @@ func squadronWarn(cmd *cobra.Command, ws []squadron.ClaimWarning) {
 // at most one process inventory, one receipts read and one git read per dir.
 func squadronDeps() squadron.Deps { return squadronDepsFor(false) }
 
+// gitEntry is one dir's cached git observation.
+type gitEntry struct {
+	once  sync.Once
+	state squadron.GitState
+	ok    bool
+}
+
+// squadronPrefetchWorkers bounds the concurrent git observations of one list.
+const squadronPrefetchWorkers = 4
+
+// squadronPrefetchGit observes the distinct dirs in a bounded pool so the
+// serial derivation that follows reads only warm cache entries.
+func squadronPrefetchGit(git func(string) (squadron.GitState, bool), dirs []string) {
+	work := make(chan string)
+	var wg sync.WaitGroup
+	for i := 0; i < min(squadronPrefetchWorkers, len(dirs)); i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for d := range work {
+				git(d)
+			}
+		}()
+	}
+	for _, d := range dirs {
+		work <- d
+	}
+	close(work)
+	wg.Wait()
+}
+
 // squadronObserveGit is the git observer behind the squadron views; tests
 // swap it to count calls.
 var squadronObserveGit = squadron.ObserveGit
@@ -275,7 +306,7 @@ func squadronDepsFor(brief bool) squadron.Deps {
 		cwds     []string
 		cwdsOK   bool
 		gitMu    sync.Mutex
-		gitCache = map[string]*squadron.GitState{}
+		gitCache = map[string]*gitEntry{}
 		waitOnce sync.Once
 		waiters  []squadron.Waiter
 		rcptOnce sync.Once
@@ -285,21 +316,17 @@ func squadronDepsFor(brief bool) squadron.Deps {
 		if brief {
 			return squadron.GitState{}, false
 		}
+		// One entry per dir, so distinct dirs observe concurrently and the
+		// same dir is read once.
 		gitMu.Lock()
-		defer gitMu.Unlock()
-		if g, ok := gitCache[dir]; ok {
-			if g == nil {
-				return squadron.GitState{}, false
-			}
-			return *g, true
-		}
-		g, ok := squadronObserveGit(dir)
+		e, ok := gitCache[dir]
 		if !ok {
-			gitCache[dir] = nil
-			return squadron.GitState{}, false
+			e = &gitEntry{}
+			gitCache[dir] = e
 		}
-		gitCache[dir] = &g
-		return g, true
+		gitMu.Unlock()
+		e.once.Do(func() { e.state, e.ok = squadronObserveGit(dir) })
+		return e.state, e.ok
 	}
 	readLanes := func() {
 		laneOnce.Do(func() {
@@ -1991,6 +2018,35 @@ func squadronCoordinatorBeat() {
 func squadronLsViews(list []*squadron.Squadron, base string, all, brief bool, closedLimit int, recentClosed map[string]bool) []squadron.View {
 	views := []squadron.View{}
 	deps := squadronDepsFor(brief)
+	if !brief {
+		seen := map[string]bool{}
+		var dirs []string
+		add := func(d string) {
+			if d != "" && !seen[d] {
+				seen[d] = true
+				dirs = append(dirs, d)
+			}
+		}
+		projects := map[string]bool{}
+		for _, sq := range list {
+			if base != "" && sq.Project != base {
+				continue
+			}
+			if sq.Closed() && (!all || (closedLimit > 0 && !recentClosed[sq.ID])) {
+				continue
+			}
+			for _, m := range sq.Members {
+				add(m.WorkbenchDir)
+			}
+			projects[sq.Project] = true
+		}
+		for project := range projects {
+			for _, d := range outsideLaneDirs(project)[:min(maxOutsideLanes, len(outsideLaneDirs(project)))] {
+				add(d)
+			}
+		}
+		squadronPrefetchGit(deps.Git, dirs)
+	}
 	for _, sq := range list {
 		if base != "" && sq.Project != base {
 			continue
