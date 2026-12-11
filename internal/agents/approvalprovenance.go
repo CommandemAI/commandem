@@ -123,8 +123,12 @@ func observeEngineApprovalCard(card ChatEvent, opts ChatOpts, agent string) Chat
 	card = approvalCard(card, source, reason)
 	preview := firstNonEmpty(card.approvalAuditInput, card.ToolInput)
 	card.approvalAuditInput, card.approvalPolicyNote = "", ""
-	return journalPresentedApproval(card, journalRow{
+	row := journalRow{
 		Project: opts.Project, Agent: agent, Mode: opts.Mode, Kind: kind, Cause: cause,
 		Preview: preview, Incognito: opts.Incognito,
-	})
+	}
+	if tr, ok := takeEngineCardTrace(card.ConfirmID); ok {
+		row.Branch, row.Detail, row.CmdSHA, row.CmdLen = tr.Branch, tr.Detail, tr.CmdSHA, tr.CmdLen
+	}
+	return journalPresentedApproval(card, row)
 }

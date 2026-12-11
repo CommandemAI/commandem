@@ -122,6 +122,12 @@ type journalRow struct {
 	Rule       string
 	RuleSource string
 	Account    string
+
+	// Engine card trace; see auditEntry.Branch.
+	Branch string
+	Detail string
+	CmdSHA string
+	CmdLen int
 }
 
 // redactAuditPreview masks secrets in the whole text first (so a cut can
@@ -156,6 +162,7 @@ func approvalJournalEntry(j journalRow) auditEntry {
 		Resolution: j.Resolution, Decider: j.Decider,
 		Stage: j.Stage, ApprovalSource: j.ApprovalSource, ApprovalReason: j.ApprovalReason,
 		Rule: j.Rule, RuleSource: j.RuleSource, Account: j.Account,
+		Branch: j.Branch, Detail: j.Detail, CmdSHA: j.CmdSHA, CmdLen: j.CmdLen,
 		EvalMS: j.Eval.Milliseconds(), WaitMS: j.Wait.Milliseconds(),
 	}
 	if j.Incognito {
