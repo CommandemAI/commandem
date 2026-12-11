@@ -13,6 +13,7 @@ import (
 )
 
 func TestLandingGateConfinesCandidateAndPreservesArgv(t *testing.T) {
+	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
 	if !sandbox.Available() {
 		t.Skip("macOS Seatbelt is unavailable")
 	}

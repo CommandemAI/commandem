@@ -24,6 +24,11 @@ const (
 	maxRequestBytes = 512 << 10
 )
 
+// errInvalid marks content that can never become valid (bad shape, bad
+// schema, not a bounded regular file). I/O errors do not carry it, so callers
+// quarantine only what is permanently bad and retry the rest.
+var errInvalid = errors.New("invalid landing state")
+
 var (
 	requestID = regexp.MustCompile(`^[a-f0-9]{32}$`)
 	commitID  = regexp.MustCompile(`^([a-f0-9]{40}|[a-f0-9]{64})$`)
@@ -83,7 +88,7 @@ func ReadRegular(path string, limit int64) ([]byte, error) {
 		return nil, err
 	}
 	if !before.Mode().IsRegular() || before.Size() > limit {
-		return nil, errors.New("expected a bounded regular file")
+		return nil, fmt.Errorf("%w: expected a bounded regular file", errInvalid)
 	}
 	file, err := os.Open(path)
 	if err != nil {
@@ -99,7 +104,7 @@ func ReadRegular(path string, limit int64) ([]byte, error) {
 	}
 	data, err := io.ReadAll(io.LimitReader(file, limit+1))
 	if err == nil && int64(len(data)) > limit {
-		return nil, errors.New("file exceeds size limit")
+		return nil, fmt.Errorf("%w: file exceeds size limit", errInvalid)
 	}
 	return data, err
 }
@@ -135,10 +140,13 @@ func Requests(queue, id string) ([]Request, error) {
 		}
 		var request Request
 		if err := json.Unmarshal(data, &request); err != nil {
-			return nil, fmt.Errorf("decode landing request %s: %w", name, err)
+			return nil, fmt.Errorf("decode landing request %s: %w: %v", name, errInvalid, err)
+		}
+		if request.Schema > Schema {
+			return nil, fmt.Errorf("read landing request %s: %w", name, errNewerSchema)
 		}
 		if request.ID+".json" != name || request.validate() != nil {
-			return nil, fmt.Errorf("invalid landing request %s", name)
+			return nil, fmt.Errorf("%w: landing request %s", errInvalid, name)
 		}
 		requests = append(requests, request)
 	}
