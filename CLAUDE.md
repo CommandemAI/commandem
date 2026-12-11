@@ -53,7 +53,7 @@ Commits
 Workbenches (concurrent lanes)
 - Do not change files in the primary checkout while other lanes are active.
   Take a pool slot: `commandem workbench take <provider> Commandem` (at most
-  eight for Codex, four for every other provider; reuse them, never one per task).
+  eight for Codex and Claude, four for every other provider; reuse them, never one per task).
 - Commit in the slot; the coordinator merges batches. Remove a workbench only
   with `commandem workbench rm` or `prune`, never by deleting the folder.
 - Never `git stash` in a workbench (stashes are shared across worktrees). Use
