@@ -285,19 +285,20 @@ struct ComposerProviderPill: View {
                 labels[alias] = ClaudeModelCatalog.label(alias, account: account)
             }
             let layout = ClaudeModelMenu.layout(choices: choices, selected: model, aliasLabels: labels)
-            func claudeRow(_ choice: ClaudeModelMenu.Choice) -> DeferredMenu.Item {
+            func prefixedClaudeRow(_ choice: ClaudeModelMenu.Choice, prefix: String) -> DeferredMenu.Item {
                 if let cross = crossByModel[choice.id.lowercased()] {
-                    return modelItem(choice.id, title: cross.menuTitle, crossAccount: cross.account)
+                    return modelItem(choice.id, title: prefix + cross.menuTitle, crossAccount: cross.account)
                 }
-                return modelItem(choice.id, title: choice.title)
+                return modelItem(choice.id, title: prefix + choice.title)
             }
+            func claudeRow(_ choice: ClaudeModelMenu.Choice) -> DeferredMenu.Item { prefixedClaudeRow(choice, prefix: "") }
             items += layout.latest.map(claudeRow)
             // A selected pinned or custom model stays visible and checked here.
             let later = layout.pinned.flatMap(\.rows) + layout.unknown
             // The shortcut row gets its own label so it never repeats the row
             // of the same model inside "Pinned versions".
             if let current = later.first(where: { $0.checked }) {
-                items.append(claudeRow(.init(id: current.id, title: "Current: " + current.title, checked: current.checked)))
+                items.append(prefixedClaudeRow(current, prefix: "Current: "))
             }
             var pinned: [DeferredMenu.Item] = []
             for group in layout.pinned {
