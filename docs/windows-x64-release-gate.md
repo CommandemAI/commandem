@@ -12,7 +12,7 @@ Do not describe it as Commandem for Windows.
 
 | Item | State |
 | --- | --- |
-| ARM64 | One self-signed MSIX (`CN=Scarcrux`, version 1.0.0.0). It installs only after an administrator imports the certificate, so it is limited to the owner's own PCs. |
+| ARM64 | One self-signed MSIX (`CN=Scarcrux`, version 1.0.0.0 when that run was built; the current MSIX version scheme is in windows/README.md). It installs only after an administrator imports the certificate, so it is limited to the owner's own PCs. |
 | x64 | Not accepted. Evidence so far is a cross-build and an emulated, disconnected smoke on the ARM64 VM. A native x64 host has not run it. |
 | Trust | No publicly trusted signature, no timestamp, no update channel. |
 | Public statement | The download page says Windows is not a supported build. That stays true. |
