@@ -241,7 +241,7 @@ func TestWorkbenchTakeUsesProviderPoolCap(t *testing.T) {
 	if code, out := execVerb(t, "prefs", "--set", "workbench_pool_size", "12"); code != 0 {
 		t.Fatalf("prefs: %d %s", code, out)
 	}
-	for provider, want := range map[string]float64{"codex": 8, "claude": 4} {
+	for provider, want := range map[string]float64{"codex": 8, "claude": 8} {
 		code, result := takeJSON(t, provider, "provider-pool")
 		if code != 0 || result["pool_size"] != want {
 			t.Errorf("%s take exit=%d output=%+v, want pool size %g", provider, code, result, want)
