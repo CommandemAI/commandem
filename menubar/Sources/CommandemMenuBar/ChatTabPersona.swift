@@ -71,12 +71,24 @@ enum ChatTabPersonaPrefs {
     static func export(into env: inout [String: String], project: String, preferenceKey: String) {
         env.removeValue(forKey: envKey)
         env.removeValue(forKey: newConversationEnvKey)
-        if let s = slug(project: project, preferenceKey: preferenceKey) {
+        if let s = slug(project: project, preferenceKey: preferenceKey)
+            ?? admiralDefault(project: project, preferenceKey: preferenceKey) {
             env[envKey] = s
             // The owner's explicit "start a new conversation" (Antigravity fixes
             // a persona at creation): one-shot, consumed by this start.
             if consumeNewConversation(project: project, preferenceKey: preferenceKey) { env[newConversationEnvKey] = "1" }
         }
+    }
+
+    /// The Admiral chat always runs as the Admiral persona, even with no pick
+    /// stored: without this its process started as a plain claude session and
+    /// the persona was only a sub-agent the session might spawn (owner
+    /// 2026-12-11: third-person self-reference, missed persona rules).
+    static func admiralDefault(project: String, preferenceKey: String) -> String? {
+        let ns = preferenceKey.isEmpty ? project : preferenceKey
+        guard let stored = TestPrefsOverride.defaults.string(forKey: AdmiralTab.namespaceKey),
+              !stored.isEmpty, stored == ns else { return nil }
+        return "admiral"
     }
 
     // MARK: new-conversation choice (engines that fix a persona at creation)

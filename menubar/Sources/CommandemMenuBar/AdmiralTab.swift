@@ -371,9 +371,9 @@ enum AdmiralWakeWiring {
         guard chat.canAcceptNamedAnnounce else { return .failed("the \(AdmiralBranding.name) chat is not running") }
         guard LiveChatRelaunchRecovery.active?.ownsAdmiralLaunchWake(for: chat) != true,
               !chat.admiralLaunchWakePending else { return .failed("the Admiral launch wake is pending") }
-        let task = CommanderSummon.parse(text, agentName: AdmiralBranding.name) ?? text
-        let wire = CommanderSummon.delegationPrompt(task: task, agentName: AgentIdentityPrefs.name)
-        // (slash rule lives in delegationPrompt)
+        // The Admiral chat runs as the Admiral persona (ChatTabPersonaPrefs
+        // .admiralDefault), so the turn goes bare, never "use the admiral subagent".
+        let wire = CommanderSummon.parse(text, agentName: AdmiralBranding.name) ?? text
         return await withCheckedContinuation { (cont: CheckedContinuation<AdmiralSendOutcome, Never>) in
             let gate = ReceiptGate()
             chat.sendNamedAnnounce(text, wire: wire) { accepted in

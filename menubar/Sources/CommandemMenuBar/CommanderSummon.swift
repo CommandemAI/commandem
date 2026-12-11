@@ -116,9 +116,12 @@ enum CommanderSummon {
     /// summon delegation when `typed` names the agent, else `typed` itself.
     /// One path for the composer and the Admiral relay, so a rule here holds
     /// for both.
-    static func outgoing(typed: String, agentName: String) -> String {
+    /// In the Admiral's own chat (`inAdmiralTab`) the session already runs as
+    /// the Admiral persona, so the task goes bare: a delegation lead there
+    /// made the model address the Admiral as a third party.
+    static func outgoing(typed: String, agentName: String, inAdmiralTab: Bool = false) -> String {
         if let task = parse(typed, agentName: agentName) {
-            return delegationPrompt(task: task, agentName: agentName)
+            return inAdmiralTab ? task : delegationPrompt(task: task, agentName: agentName)
         }
         return typed
     }

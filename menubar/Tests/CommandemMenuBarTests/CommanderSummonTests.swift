@@ -52,6 +52,16 @@ final class CommanderSummonTests: XCTestCase {
         XCTAssertEqual(CommanderSummon.slug("HAL 9000"), "hal-9000")
     }
 
+    /// In the Admiral's own chat the session IS the Admiral persona, so the
+    /// wire carries the owner's words bare: "Use the admiral subagent" there
+    /// told the model to treat the Admiral as someone else (third person).
+    func testAdmiralTabWireIsTheBareTask() {
+        XCTAssertEqual(CommanderSummon.outgoing(typed: "@Admiral run health", agentName: "Admiral", inAdmiralTab: true), "run health")
+        XCTAssertEqual(CommanderSummon.outgoing(typed: "hello", agentName: "Admiral", inAdmiralTab: true), "hello")
+        XCTAssertTrue(CommanderSummon.outgoing(typed: "@Admiral run health", agentName: "Admiral").contains("admiral subagent"),
+                      "a summon from another project chat still delegates")
+    }
+
     // Stage 6 (Mission m-004f079c): @admiral and @commander are one agent.
     func testAdmiralAndCommanderResolveToTheSameTarget() {
         for typed in ["@admiral", "@Admiral", "@commander", "@Commander"] {
