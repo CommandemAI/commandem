@@ -95,6 +95,16 @@ final class DecisionCaptureTests: XCTestCase {
         XCTAssertTrue(DecisionCapture.confirms(pick, sentText: "  Yes  "))
     }
 
+    /// The Admiral tab addresses the text ("@Admiral Yes"); the tapped "Yes" must
+    /// still confirm, and a longer sentence must still not.
+    func testAddressedAdmiralTurnStillConfirms() {
+        let pick = DecisionPick(options: ["Yes", "No"], chosen: [0], multi: false)
+        XCTAssertTrue(DecisionCapture.confirms(pick, sentText: "@Admiral Yes"))
+        XCTAssertTrue(DecisionCapture.confirms(pick, sentText: "@Admiral Context\nYes"))
+        XCTAssertFalse(DecisionCapture.confirms(pick, sentText: "@Admiral Yes, but later"))
+        XCTAssertFalse(DecisionCapture.confirms(pick, sentText: "@Admiral No"))
+    }
+
     /// A pick staged in one chat session is dropped by a send in another.
     func testSessionChangeDropsTheStagedPick() async {
         let cap = DecisionCapture()
@@ -123,7 +133,7 @@ final class DecisionCaptureTests: XCTestCase {
         let end = try XCTUnwrap(src.range(of: "private func askOnSide()", range: start.upperBound..<src.endIndex))
         let body = String(src[start.upperBound..<end.lowerBound])
         XCTAssertFalse(body.contains("DecisionCapture.shared"), "submit() calls the helper only")
-        let calls = body.ranges(of: "recordSentDecision(text)").map { body.distance(from: body.startIndex, to: $0.lowerBound) }
+        let calls = body.ranges(of: "recordSentDecision(typedDraft)").map { body.distance(from: body.startIndex, to: $0.lowerBound) }
         XCTAssertEqual(calls.count, 2)
         let mention = try XCTUnwrap(body.range(of: "guard chat.sendMention("))
         let normal = try XCTUnwrap(body.range(of: "chat.sendOwnerMessage(UltracodeKeyword.outgoing", options: .backwards))

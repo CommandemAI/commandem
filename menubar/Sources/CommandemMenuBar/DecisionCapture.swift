@@ -69,8 +69,16 @@ final class DecisionCapture {
     /// a rewritten option, is a different choice).
     nonisolated static func confirms(_ pick: DecisionPick, sentText: String) -> Bool {
         let picked = pick.chosen.compactMap { pick.options.indices.contains($0) ? pick.options[$0] : nil }
-        let lines = Set(sentText.split(whereSeparator: \.isNewline)
+        var lines = Set(sentText.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) })
+        // The Admiral tab addresses a turn ("@Admiral Yes"): the owner's own
+        // first line is what follows the address.
+        if sentText.hasPrefix("@"), let sp = sentText.firstIndex(of: " ") {
+            let rest = sentText[sentText.index(after: sp)...]
+            if let first = rest.split(whereSeparator: \.isNewline).first {
+                lines.insert(first.trimmingCharacters(in: .whitespaces))
+            }
+        }
         return !picked.isEmpty && picked.allSatisfy { lines.contains($0.trimmingCharacters(in: .whitespaces)) }
     }
 

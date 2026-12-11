@@ -1182,7 +1182,8 @@ extension ChatPaneView {
 
     private func submit() {
         cancelHistoryRecallFetch()
-        let text = AdmiralTab.addressed(draft.trimmingCharacters(in: .whitespacesAndNewlines), namespace: chatNamespace)
+        let typedDraft = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = AdmiralTab.addressed(typedDraft, namespace: chatNamespace)
         guard ComposerSubmissionPolicy.canSubmit(
             trimmedText: text,
             imageCount: chat.pendingImages.count,
@@ -1265,7 +1266,7 @@ extension ChatPaneView {
                 return
             }
             guard chat.sendMention(text, task: route.remainder, agent: agent, authorship: authorship) else { return }
-            recordSentDecision(text)
+            recordSentDecision(typedDraft)
             ComposerDraftProvenance.cleared(key: chatNamespace)
             leaveSavedHistoryForOwnSend()
             draft = ""
@@ -1326,7 +1327,7 @@ extension ChatPaneView {
         }
         // The send was accepted above: now (not at the tap, and not on an
         // early-returned submit) a staged option pick becomes a decision row.
-        recordSentDecision(text)
+        recordSentDecision(typedDraft)
         draft = ""
         ComposerDraftProvenance.cleared(key: chatNamespace)
         // Clear the persisted draft synchronously: a crash/quit right
