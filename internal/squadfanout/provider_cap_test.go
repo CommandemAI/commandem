@@ -15,7 +15,7 @@ func TestPlanValidatesProviderPoolSizes(t *testing.T) {
 	}{
 		{"codex", 0, 8, 8},
 		{"codex", 12, 9, 8},
-		{"claude", 12, 5, 4},
+		{"claude", 12, 9, 8},
 		{"codex", 2, 3, 2},
 	} {
 		t.Run(fmt.Sprintf("%s/%d/%d", tc.provider, tc.configured, tc.slices), func(t *testing.T) {
