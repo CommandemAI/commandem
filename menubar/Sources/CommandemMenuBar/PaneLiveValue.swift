@@ -278,14 +278,23 @@ final class ChatGenStormTripwire {
         self.window = window
     }
 
-    /// Record one bump at `now`; true exactly when this bump starts a storm.
-    func note(at now: TimeInterval) -> Bool {
+    #if DEBUG
+    var retainedCountForTesting: Int {
+        lock.lock(); defer { lock.unlock() }
+        return stamps.count
+    }
+    #endif
+
+    /// Record one bump at `now`. Return the window count when a storm starts.
+    func note(at now: TimeInterval) -> Int? {
         lock.lock(); defer { lock.unlock() }
         if let last = stamps.last, now - last > window { tripped = false }
-        stamps.append(now)
         stamps.removeAll { now - $0 > window }
-        guard stamps.count > threshold, !tripped else { return false }
+        // Only the newest threshold + 1 stamps can affect the trip decision.
+        if stamps.count > threshold { stamps.removeFirst() }
+        stamps.append(now)
+        guard stamps.count > threshold, !tripped else { return nil }
         tripped = true
-        return true
+        return stamps.count
     }
 }

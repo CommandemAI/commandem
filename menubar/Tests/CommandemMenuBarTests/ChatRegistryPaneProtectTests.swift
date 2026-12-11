@@ -79,14 +79,18 @@ final class ChatRegistryPaneProtectTests: XCTestCase {
 
     func testStormTripwireFiresOnlyAboveThreshold() {
         let t = ChatGenStormTripwire(threshold: 20, window: 5)
-        var fired = 0
-        for i in 0..<20 { if t.note(at: Double(i) * 0.1) { fired += 1 } }
-        XCTAssertEqual(fired, 0, "20 bumps in 5s must not trip")
-        if t.note(at: 2.05) { fired += 1 }
-        XCTAssertEqual(fired, 1, "the 21st bump inside 5s must trip")
-        for i in 0..<30 { if t.note(at: 2.1 + Double(i) * 0.01) { fired += 1 } }
-        XCTAssertEqual(fired, 1, "one storm trips once, not per bump")
-        XCTAssertFalse(t.note(at: 100))
+        for i in 0..<20 {
+            XCTAssertNil(t.note(at: Double(i) * 0.1), "20 bumps in 5s must not trip")
+        }
+        XCTAssertEqual(t.note(at: 2.05), 21, "report the count that triggered the storm")
+        for i in 0..<1000 {
+            XCTAssertNil(t.note(at: 2.1 + Double(i) * 0.001), "each storm trips once")
+        }
+        XCTAssertEqual(t.retainedCountForTesting, 21, "retain at most threshold + 1 stamps")
+        for i in 0..<20 {
+            XCTAssertNil(t.note(at: 100 + Double(i) * 0.1))
+        }
+        XCTAssertEqual(t.note(at: 102.05), 21, "a quiet gap rearms the tripwire")
     }
 
     func testExceptionLineCarriesReasonAndKind() throws {
@@ -95,8 +99,14 @@ final class ChatRegistryPaneProtectTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: url) }
         let ex = NSException(name: .internalInconsistencyException,
                              reason: "probe reason for the layout trap", userInfo: nil)
-        RenderWatch.persistExceptionSynchronously(ex, kind: "EXCEPTION reported", via: "reportException", to: url)
-        RenderWatch.persistExceptionSynchronously(ex, kind: "CRASH", via: "crashOnException", to: url)
+        var syncCalls = 0
+        let sync: (Int32) -> Int32 = { _ in syncCalls += 1; return 0 }
+        RenderWatch.persistExceptionSynchronously(ex, kind: "EXCEPTION reported", via: "reportException",
+                                                    to: url, sync: sync)
+        XCTAssertEqual(syncCalls, 0, "ordinary reports must not flush storage synchronously")
+        RenderWatch.persistExceptionSynchronously(ex, kind: "CRASH", via: "crashOnException",
+                                                    to: url, sync: sync)
+        XCTAssertEqual(syncCalls, 1, "crashes must still flush before the trap")
         let text = try String(contentsOf: url, encoding: .utf8)
         XCTAssertTrue(text.contains("EXCEPTION reported exception(reportException) NSInternalInconsistencyException: "
             + "probe reason for the layout trap"), text)
