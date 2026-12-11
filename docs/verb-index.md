@@ -1088,12 +1088,23 @@ commandem web --token-file F    # mobile web dashboard: status + dispatch
   and checks whether each commit is already on its registered project's
   `main` branch.
 - `commandem land hold --reason <text>` pauses new landing requests after
-  the current job. `commandem land resume` clears the hold. A corrupt control
-  ledger is kept as `control.json.corrupt` and replaced by a held one; the
-  `resume` that finds it refuses and names the file, so a second `resume` is
-  the deliberate one. Invalid queue entries are kept as
+  the current job. `commandem land resume` clears the hold. `land cancel`
+  writes a terminal refused result (reason `canceled`) outside the control
+  ledger, so a lost or torn ledger cannot bring a canceled request back. A
+  corrupt control ledger is kept as `control.json.corrupt` and replaced by a
+  held one that records the file in its `recovered` field. Whichever caller
+  finds the damage (the runner, `hold`, `cancel`, `reorder`, `resume`, or an
+  interrupted recovery that left only the `.corrupt` file) leaves the same
+  state: `hold` keeps the field and the verbs print the notice on stderr. The
+  first `resume` after that refuses and names the file; the next `resume` is
+  the acknowledgment that clears it. Only a cancel recorded as a result
+  survives a lost ledger; a hold or reorder lost with it is not recovered.
+  Invalid queue entries are kept as
   `quarantine/<id>.json.corrupt`; a request from a newer Commandem is skipped
-  and left in place.
+  and left in place, and `land status` lists it as `skipped`. Nothing in the
+  tree runs a queued landing yet: `RunNext` and `PrepareMergeTree` in
+  `internal/landing` have no non-test caller, so no code path updates main
+  from the queue.
   `commandem land reorder <id> --first` and `commandem land cancel <id>`
   apply to pending requests.
 - `commandem land <sha> --message <text>` merges an exact commit into a clean

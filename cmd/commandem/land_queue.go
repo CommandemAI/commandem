@@ -95,7 +95,14 @@ func landStatusCommand() *cobra.Command {
 			if queue == "" {
 				return errors.New("Commandem support directory is unavailable")
 			}
-			requests, err := landing.Requests(queue, id)
+			var requests []landing.Request
+			var skipped []string
+			var err error
+			if id == "" {
+				requests, skipped, err = landing.ListRequests(queue)
+			} else {
+				requests, err = landing.Requests(queue, id)
+			}
 			if err != nil && id != "" && errors.Is(err, fs.ErrNotExist) {
 				// A quarantined or finished request leaves the queue; its
 				// result is the record.
@@ -126,6 +133,9 @@ func landStatusCommand() *cobra.Command {
 				if err == nil {
 					row.State, row.Project, row.SHA = outcome.State, outcome.Project, outcome.SHA
 					row.Log, row.Reason = outcome.Log, outcome.Reason
+					if outcome.State == "refused" && outcome.Reason == "canceled" {
+						row.State = "canceled" // keeps the status shape from before cancel wrote a result
+					}
 					if outcome.State != "gating" {
 						row.Exit = &outcome.Exit
 					}
@@ -139,6 +149,9 @@ func landStatusCommand() *cobra.Command {
 					}
 				}
 				rows = append(rows, row)
+			}
+			for _, skip := range skipped {
+				rows = append(rows, landingQueueStatus{ID: skip, State: "skipped", Reason: "written by a newer Commandem; left in place"})
 			}
 			if asJSON {
 				encoder := json.NewEncoder(cmd.OutOrStdout())

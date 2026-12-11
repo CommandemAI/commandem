@@ -264,6 +264,10 @@ func TestCorruptControlQuarantinedAndHeld(t *testing.T) {
 	if err != nil || control.Hold == "" {
 		t.Fatalf("must come back held: %+v %v", control, err)
 	}
+	// The runner did the recovery, so the owner's first resume still refuses.
+	if err := UpdateControl(path, ResumeAction, ""); !errors.Is(err, errRecovered) {
+		t.Fatalf("first resume after a runner recovery must refuse: %v", err)
+	}
 	if err := UpdateControl(path, ResumeAction, ""); err != nil {
 		t.Fatal(err)
 	}
