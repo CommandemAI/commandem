@@ -739,6 +739,20 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	if namedStop && !isPolicyAsk {
 		askNote, isPolicyAsk, builtinAsk = namedNote, true, true
 	}
+	if builtinAsk && !g.askMode() && namedNoteIsFloor(namedNote) {
+		// Owner rule 2026-12-09: a built-in heuristic cards only in Ask mode.
+		// A floor-tier hit still standing here is a hard-floor class the owner
+		// has not lifted (Disclose hits already ran above), so it is refused
+		// with a one-line reason instead of becoming a card. Approval-tier
+		// entries (wipe, policy files, gate config) keep their card. A rule the user wrote
+		// sets isPolicyAsk and never reaches this branch.
+		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+		reason := "Blocked by built-in " + namedNote + ". Not asked outside Ask mode; lift the entry with `commandem policy` or use Ask mode."
+		g.audit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339), Project: g.project, Tool: p.ToolName,
+			Preview: policyQuery, Kind: "gate", Decision: "deny", Reason: reason})
+		writeDecision(conn, permDecision{Decision: "deny", Reason: reason})
+		return
+	}
 	if namedStop && (g.approvalPosture.unattended || os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "") {
 		// No owner can answer here: refuse, and name the entry.
 		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
@@ -1994,6 +2008,17 @@ func namedStopFor(eff policy.Effective, workingDir, tool, filePath, command stri
 		return "going public: " + hits[0].Name, disclosed
 	}
 	return "", disclosed
+}
+
+// namedNoteIsFloor reports whether a namedStopFor note names a floor-tier
+// entry (critical-rm, protected-paths). Publishing notes name no entry.
+func namedNoteIsFloor(note string) bool {
+	rest, ok := strings.CutPrefix(note, "protected entry ")
+	if !ok {
+		return false
+	}
+	name, _, _ := strings.Cut(rest, " ")
+	return policy.NamedTier(name) == policy.TierFloor
 }
 
 // discloseBuiltin logs and shows each built-in hit that ran without a card
