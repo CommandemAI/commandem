@@ -136,6 +136,25 @@ final class MobileChangeFeedTests: XCTestCase {
         feed.stop()
     }
 
+    /// Your steps ride the needs_you topic: no new wire topic, one more tick.
+    func testStepsRefreshOnNeedsYouAndNotOnOtherTopics() async {
+        let opener = FakeOpener(), log = Log()
+        let feed = make(opener, log)
+        feed.start()
+        await wait("open") { opener.openCount == 1 }
+        opener.send(.hello(schemaVersion: 1, epoch: "e1"))
+        await wait("hello refreshes all") { log.sets.contains(Set(EventTopic.allCases)) }
+        XCTAssertEqual(feed.stepsTick, 1, "hello refetches everything, steps included")
+        let before = log.count
+        opener.send(.changed(.bridge, seq: 1))
+        await wait("bridge refresh") { log.count == before + 1 }
+        XCTAssertEqual(feed.stepsTick, 1, "a bridge change leaves steps alone")
+        opener.send(.changed(.needsYou, seq: 2))
+        await wait("needs_you refresh") { log.count == before + 2 }
+        XCTAssertEqual(feed.stepsTick, 2)
+        feed.stop()
+    }
+
     func testA404FallsBackToQuietPollingWithNoStreamRetries() async {
         let opener = FakeOpener(), log = Log()
         opener.failures = [ChangeStreamError.notFound]

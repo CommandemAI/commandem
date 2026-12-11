@@ -201,6 +201,8 @@ final class MobileChangeFeed: ObservableObject {
     @Published private(set) var needsYouTick = 0
     @Published private(set) var lanesTick = 0
     @Published private(set) var statusTick = 0
+    /// Owner steps ride the needs_you topic (no wire topic of their own): one tick per needs_you delivery.
+    @Published private(set) var stepsTick = 0
     private(set) var lastEpoch: String?
 
     /// Quiet text for the degraded case only. Unsupported (404) is silent.
@@ -260,7 +262,7 @@ final class MobileChangeFeed: ObservableObject {
     private func deliver(_ topics: Set<EventTopic>) {
         sincePoll = 0
         if topics.contains(.bridge) { bridgeTick += 1 }
-        if topics.contains(.needsYou) { needsYouTick += 1 }
+        if topics.contains(.needsYou) { needsYouTick += 1; stepsTick += 1 }
         if topics.contains(.lanes) { lanesTick += 1 }
         // One trigger for the Status read however many of its topics moved.
         if topics.contains(.needsYou) || topics.contains(.lanes) { statusTick += 1 }
