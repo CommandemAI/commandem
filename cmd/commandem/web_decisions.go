@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/CommandemAI/commandem/internal/decisions"
 )
@@ -72,7 +73,9 @@ func decodeWebDecision(body []byte) (decisions.Decision, error) {
 	if json.Unmarshal(body, &keys) != nil {
 		return d, errors.New("invalid decision")
 	}
-	if _, ok := keys["privacy"]; !ok {
+	// Present, a string and not empty: null or "" would read as standard.
+	var priv string
+	if raw, ok := keys["privacy"]; !ok || json.Unmarshal(raw, &priv) != nil || strings.TrimSpace(priv) == "" {
 		return d, errors.New("invalid decision: privacy is required (standard, incognito or strict)")
 	}
 	if d.ID != "" || d.TS != "" || d.V != 0 || d.Origin != "" {
