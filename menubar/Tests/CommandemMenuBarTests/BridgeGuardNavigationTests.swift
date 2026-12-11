@@ -53,8 +53,9 @@ final class BridgeGuardNavigationTests: XCTestCase {
         let sq = try squadron([("b1", "builder", nil, nil)])
         var ctx = BridgeActionContext()
         ctx.register(sq)
-        XCTAssertEqual(BridgeActionMap.effect(verb: .focusGuardMember, id: "sq-g/b1", context: ctx),
-                       .flash(GuardNavigation.noTabNotice))
+        guard case .focusGuardMember = BridgeActionMap.effect(verb: .focusGuardMember, id: "sq-g/b1", context: ctx) else {
+            return XCTFail("a member with no chat opens its details, never a flash-only dead click")
+        }
         XCTAssertNil(GuardNavigation.tabKey(chatAddress: "claude@gone", sessionID: nil) { _ in nil })
         XCTAssertFalse(GuardNavigation.noTabNotice.contains("\u{2014}"))
     }
@@ -192,6 +193,47 @@ final class AdmiralPanelHideTests: XCTestCase {
             with: "Sources/CommandemMenuBar/BridgeGuardNavigation.swift"), encoding: .utf8)
         XCTAssertFalse(nav.contains(".popover(isPresented: $showDetails"), "a hover popover swallows the first click")
         let m = BridgeGuardMember(id: "b1", roleLabel: "Builder", state: "running", tone: .neutral, duty: .active, lastResult: nil)
-        XCTAssertTrue(GuardNavigation.clickHelp(m).hasSuffix("Click to open its chat tab."))
+        XCTAssertTrue(GuardNavigation.clickHelp(m).hasSuffix("Click to open its chat tab, or its details when it has none."))
+    }
+}
+
+/// Owner report 2026-12-11: clicking an idle, standby or stopped Guard member did nothing.
+/// Recorded addresses go stale on relaunch, so the click must also match the session id,
+/// and idle (not running) chats count; with no chat at all it opens the details sheet.
+final class GuardClickDestinationTests: XCTestCase {
+    private let lanes = [
+        GuardChatLane(address: "claude@new-after-relaunch", sessionID: "sess-builder", namespace: "Commandem\u{01}tab:7"),
+        GuardChatLane(address: "codex@idle-lane", sessionID: "sess-codex", namespace: "Commandem\u{01}tab:9"),
+    ]
+
+    func testStaleAddressFallsBackToTheSessionsTab() {
+        XCTAssertEqual(GuardNavigation.destination(chatAddress: "claude@old-before-relaunch", sessionID: "sess-builder",
+                                                   inProcess: false, lanes: lanes), .tab("Commandem\u{01}tab:7"))
+    }
+
+    func testAddressMatchWinsAndIdleLanesCount() {
+        XCTAssertEqual(GuardNavigation.destination(chatAddress: "codex@idle-lane", sessionID: nil,
+                                                   inProcess: false, lanes: lanes), .tab("Commandem\u{01}tab:9"))
+    }
+
+    func testNoChatOpensDetailsNeverNothing() {
+        XCTAssertEqual(GuardNavigation.destination(chatAddress: "claude@gone", sessionID: "sess-gone",
+                                                   inProcess: false, lanes: lanes), .details)
+        XCTAssertEqual(GuardNavigation.destination(chatAddress: nil, sessionID: nil, inProcess: false, lanes: []), .details)
+    }
+
+    func testInProcessMemberOpensDetailsNotItsParent() {
+        XCTAssertEqual(GuardNavigation.destination(chatAddress: nil, sessionID: "sess-builder",
+                                                   inProcess: true, lanes: lanes), .details)
+    }
+
+    func testMemberWithoutAnyAddressStillRoutesToTheHost() throws {
+        let json = "{\"id\":\"sq-g\",\"title\":\"g\",\"project\":\"Commandem\",\"open\":true,\"standing\":true,\"members\":[{\"id\":\"b1\",\"status\":\"stopped\",\"duty\":\"standby\"}]}"
+        var ctx = BridgeActionContext()
+        ctx.register(try JSONDecoder().decode(SquadronJSON.self, from: Data(json.utf8)))
+        guard case .focusGuardMember(_, let m) = BridgeActionMap.effect(verb: .focusGuardMember, id: "sq-g/b1", context: ctx) else {
+            return XCTFail("a member with no chat must still reach the host, which shows its details")
+        }
+        XCTAssertEqual(m.id, "b1")
     }
 }

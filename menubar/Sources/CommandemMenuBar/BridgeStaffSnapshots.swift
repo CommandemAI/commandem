@@ -9,6 +9,7 @@ enum BridgeStaffSnapshotCatalog {
         + ["midnight", "light"].map { "bridge-staff-compact-\($0)-360.png" }
         + ["midnight", "light"].map { "bridge-staff-focused-\($0)-760.png" }
         + ["midnight", "light"].map { "bridge-guard-details-\($0)-320.png" }
+        + ["midnight", "light"].map { "bridge-guard-member-sheet-\($0)-440.png" }
 
     static var fixtureBoard: BridgeStaffBoard { BridgeStaff.board(fixtureSquadron) }
 
@@ -67,6 +68,13 @@ extension Snapshot {
                     staged(dark: dark, theme: theme) {
                         BridgeGuardDetailsView(lines: BridgeStaffSnapshotCatalog.fixtureBoard.roster[1].details)
                             .overviewCardSurface()
+                    }
+                }
+                shot("bridge-guard-member-sheet-\(mode)-440", into: dir, size: CGSize(width: 480, height: 520)) {
+                    staged(dark: dark, theme: theme) {
+                        let m = BridgeStaffSnapshotCatalog.fixtureSquadron.members[2]
+                        GuardMemberDetailsSheet(title: "Builder side", lines: GuardNavigation.sheetLines(m, roleLabel: "Builder"),
+                                                canWake: false, canOpenWorkbench: false, canViewLog: false)
                     }
                 }
             }

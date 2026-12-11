@@ -10120,6 +10120,16 @@ final class ChatRegistry: ObservableObject {
         }
     }
 
+    /// Every open chat, running or idle, for the Guard click resolver.
+    func guardLanes() -> [GuardChatLane] {
+        chats.values.map { chat in
+            let namespace = chat.registryPreferenceKey
+            var id = chat.sessionID
+            if id == nil, let pick = viewStates[namespace]?.chatPick { id = ChatResumeGuard.resumeID(of: pick) }
+            return GuardChatLane(address: chat.announceAddress, sessionID: id, namespace: namespace)
+        }
+    }
+
     func allChats() -> [(id: String, project: String, chat: CommandemChat)] {
         chats.map { (id: $0.key, project: $0.value.registryProject, chat: $0.value) }
             .sorted { ($0.project, $0.id) < ($1.project, $1.id) }
