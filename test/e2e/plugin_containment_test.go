@@ -1,3 +1,5 @@
+//go:build darwin || linux
+
 // Plugin containment: a hung plugin must not hang its caller, a timeout kills
 // the whole process group, and repeated failures disable the plugin visibly.
 package e2e
