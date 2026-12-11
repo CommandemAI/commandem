@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// RenderWatch is an opt-in SwiftUI render-storm detector, gated by
@@ -591,6 +592,13 @@ enum RenderWatch {
 
         var lastOnsetAt: Date?
         /// Harness onset claim: one capture at a time, and not within 5 s of the last onset one.
+        /// Storm-tripwire claim: one capture at a time; skipped when busy.
+        mutating func claimStorm() -> Bool {
+            guard !captureActive else { return false }
+            captureActive = true
+            return true
+        }
+
         mutating func claimOnset(now: Date) -> Bool {
             guard !captureActive else { return false }
             if let last = lastOnsetAt, now.timeIntervalSince(last) < 5 { return false }
@@ -725,10 +733,56 @@ enum RenderWatch {
     /// aim is a diagnosable crash, not a hidden one.
     static func installExceptionLogger() {
         NSSetUncaughtExceptionHandler { ex in
-            let ctx = RenderWatch.contextForCrash()
-            let reason = (ex.reason ?? "").prefix(400)
-            RenderWatch.persistFromAnyThread(
-                "CRASH exception \(ex.name.rawValue): \(reason) pane=\(ctx)")
+            RenderWatch.persistExceptionSynchronously(ex, kind: "CRASH", via: "uncaught")
+        }
+        // Both 2026-12-10 .ips files trap in +[NSApplication
+        // _crashOnException:] from the display cycle (_NSViewLayout,
+        // _NSViewUpdateConstraints); the uncaught handler above never ran,
+        // so no CRASH line and no reason. Hook that class method to write
+        // the reason first. reportException: is hooked too, but only as an
+        // "EXCEPTION reported" line: a reported exception is not a crash,
+        // and render_storms.log feeds the release bar.
+        // UNVERIFIED until seen firing in the VM.
+        ExceptionHooks.install()
+    }
+
+    /// One line with the exception reason, written with write(2) and fsync
+    /// before returning, because on the crash path the next step is the trap.
+    /// Takes no blocking lock: recent reassigns are read with a try-lock.
+    static func persistExceptionSynchronously(_ ex: NSException, kind: String, via: String,
+                                              to dest: URL? = nil) {
+        let ctx = contextForCrash()
+        let reason = (ex.reason ?? "").prefix(600).replacingOccurrences(of: "\n", with: " ")
+        let stack = ex.callStackSymbols.prefix(12).joined(separator: " | ")
+        let recent = HostReassignLog.tryRecentWithin(seconds: 2)
+            .map { $0.suffix(6).joined(separator: ";") } ?? "unknown(lock held)"
+        let line = "\(stampFormatter.string(from: Date())) \(processTag) \(kind) exception(\(via)) "
+            + "\(ex.name.rawValue): \(reason) pane=\(ctx) reassigns=\(recent) stack=\(stack)\n"
+        let target = dest ?? stormLog
+        let fd = open(target.path, O_WRONLY | O_APPEND | O_CREAT, 0o600)
+        guard fd >= 0 else { return }
+        line.utf8CString.withUnsafeBufferPointer { buf in
+            _ = write(fd, buf.baseAddress, buf.count - 1)
+        }
+        fsync(fd)
+        close(fd)
+    }
+
+    /// The chatgen storm tripwire fired (HostReassignLog). Only once the
+    /// watch is running (tests never touch the real log); the line, the
+    /// file IO and the sample request all run on eventLogQueue, never main;
+    /// the sample is skipped while another capture is in flight.
+    static func reportChatGenStorm(_ desc: String) {
+        lock.lock(); let armed = started; lock.unlock()
+        guard armed else { return }
+        let occurredAt = Date()
+        eventLogQueue.async {
+            let recent = HostReassignLog.recentWithin(seconds: 5).count
+            lock.lock(); let claimed = sampleBudget.claimStorm(); lock.unlock()
+            let line = "STORM chatgen >20 remounts in 5s last=\(desc) recent=\(recent) "
+                + "sample=\(claimed ? "requested" : "skipped(capture busy)")"
+            log(line); persist(line + loadNote(), occurredAt: occurredAt)
+            if claimed { captureSelfSample(context: "storm-chatgen") }
         }
     }
 
@@ -2392,5 +2446,40 @@ enum RenderWatch {
     /// falls back to osascript on its own, so we never go silent.
     private static func postNotification(title: String, body: String) {
         NotificationManager.shared.post(kind: .system, title: title, body: body)
+    }
+}
+
+/// Exception hooks for the crash-reason line. +[NSApplication
+/// _crashOnException:] is private: hooked on the METACLASS only when it
+/// responds, with the original IMP read before it is replaced. The original
+/// always runs.
+enum ExceptionHooks {
+    private static var installed = false
+    private static var originalCrash: IMP?
+    private static var originalReport: IMP?
+    typealias Fn = @convention(c) (AnyObject, Selector, NSException) -> Void
+
+    static func install() {
+        guard !installed else { return }
+        installed = true
+        let crashSel = NSSelectorFromString("_crashOnException:")
+        if NSApplication.responds(to: crashSel),
+           let method = class_getClassMethod(NSApplication.self, crashSel) {
+            originalCrash = method_getImplementation(method)
+            let block: @convention(block) (AnyObject, NSException) -> Void = { cls, ex in
+                RenderWatch.persistExceptionSynchronously(ex, kind: "CRASH", via: "crashOnException")
+                if let imp = ExceptionHooks.originalCrash { unsafeBitCast(imp, to: Fn.self)(cls, crashSel, ex) }
+            }
+            method_setImplementation(method, imp_implementationWithBlock(block))
+        }
+        let reportSel = #selector(NSApplication.reportException(_:))
+        if let method = class_getInstanceMethod(NSApplication.self, reportSel) {
+            originalReport = method_getImplementation(method)
+            let block: @convention(block) (AnyObject, NSException) -> Void = { app, ex in
+                RenderWatch.persistExceptionSynchronously(ex, kind: "EXCEPTION reported", via: "reportException")
+                if let imp = ExceptionHooks.originalReport { unsafeBitCast(imp, to: Fn.self)(app, reportSel, ex) }
+            }
+            method_setImplementation(method, imp_implementationWithBlock(block))
+        }
     }
 }

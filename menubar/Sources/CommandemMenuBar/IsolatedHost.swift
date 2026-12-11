@@ -269,6 +269,23 @@ enum HostReassignLog {
         if recent.count > recentCap { recent.removeFirst(recent.count - recentCap) }
         lock.unlock()
         RenderWatch.noteHostReassign(desc)
+        if changed.contains("chatgen"),
+           chatGenTripwire.note(at: now.timeIntervalSinceReferenceDate) {
+            RenderWatch.reportChatGenStorm(desc)
+        }
+    }
+
+    /// More than 20 chatgen remounts in 5s is the storm that preceded both
+    /// 2026-12-10 crashes; it logs STORM once and takes one sample.
+    private static let chatGenTripwire = ChatGenStormTripwire(threshold: 20, window: 5)
+
+    /// recentWithin for the crash path: nil instead of blocking when the
+    /// lock is held (the trap may have interrupted a holder).
+    static func tryRecentWithin(seconds: TimeInterval, now: Date = Date()) -> [String]? {
+        guard lock.try() else { return nil }
+        defer { lock.unlock() }
+        let cutoff = now.addingTimeInterval(-seconds)
+        return recent.filter { $0.date >= cutoff }.map { $0.desc }
     }
 
     /// Descriptions of every reassign within `seconds` of now, oldest first.

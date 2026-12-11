@@ -260,3 +260,32 @@ struct PaneRoot<Content: View>: View {
         content(Self.liveValue(boxed: box.project, initial: initial))
     }
 }
+
+// Chat-generation storm tripwire (crash fix, 2026-12-10). A chatgen bump is a
+// full pane remount; before both of that night's crashes the log shows 11-66
+// per second for minutes. More than `threshold` bumps inside `window` seconds
+// is a storm: the caller logs STORM once and takes one main-thread sample.
+// Re-arms only after a quiet window, so one storm trips once.
+final class ChatGenStormTripwire {
+    let threshold: Int
+    let window: TimeInterval
+    private var stamps: [TimeInterval] = []
+    private var tripped = false
+    private let lock = NSLock()
+
+    init(threshold: Int = 20, window: TimeInterval = 5) {
+        self.threshold = threshold
+        self.window = window
+    }
+
+    /// Record one bump at `now`; true exactly when this bump starts a storm.
+    func note(at now: TimeInterval) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        if let last = stamps.last, now - last > window { tripped = false }
+        stamps.append(now)
+        stamps.removeAll { now - $0 > window }
+        guard stamps.count > threshold, !tripped else { return false }
+        tripped = true
+        return true
+    }
+}
