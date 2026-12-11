@@ -121,14 +121,19 @@ enum ComposerPaste {
             .contains(where: isImageFile)
         let hasRaw = rawTypes.contains { pb.availableType(from: [$0.0]) != nil }
         if hasFiles { return true }
-        if let s = pb.string(forType: .string) {
-            if tempImagePath(fromText: s) != nil { return true }
-            // A screenshot file name beside image bytes is still an attachment.
-            // Any other copied text with an image stays a text paste (see handle).
-            if bareImageFileName(s), hasRaw { return true }
-            if !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
-        }
+        if let s = pb.string(forType: .string), tempImagePath(fromText: s) != nil { return true }
         return hasRaw
+    }
+
+    /// The text to paste beside an attached image, or nil when the text is
+    /// only the image's own name (a screenshot file name, a path, an image
+    /// URL) or blank. Copied prose, a caption or a link stays meaningful.
+    static func companionText(_ pb: NSPasteboard) -> String? {
+        guard let s = pb.string(forType: .string) else { return nil }
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty || bareImageFileName(t) || tempImagePath(fromText: t) != nil { return nil }
+        if !t.contains("\n"), !t.contains(" "), let u = URL(string: t), u.scheme != nil, isImageFile(u) { return nil }
+        return s
     }
 
     /// Attach image files or raw image data, preferring the files when both
@@ -144,11 +149,11 @@ enum ComposerPaste {
             return supportsImages ? .readTempImage(url) : .unsupported
         }
         guard !files.isEmpty || !promises.isEmpty || raw != nil else { return .notAttachment }
-        // Copied text with an image (a web page, a document) stays a text paste.
-        // A screenshot file name is not that text: the bytes beside it attach.
-        if files.isEmpty, promises.isEmpty, let s = pb.string(forType: .string),
-           !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-           !bareImageFileName(s) { return .notAttachment }
+        // Text beside an image no longer vetoes the image (owner 2026-12-10,
+        // chat_events.log COMPOSER-ATTACH tiff=true text=true fell through to
+        // paste-text). The caller also pastes `companionText`. A chat that
+        // cannot take images keeps the old behavior: the text pastes.
+        if !supportsImages, companionText(pb) != nil { return .notAttachment }
         guard supportsImages else { return .unsupported }
 
         if !files.isEmpty {

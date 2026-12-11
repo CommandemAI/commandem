@@ -83,16 +83,65 @@ final class ComposerPasteTests: XCTestCase {
         XCTAssertEqual(added.count, 1)
     }
 
-    func testTextWithAnImageStaysATextPaste() {
+    func testTextOnlyStillPastesText() {
+        let text = pasteboard()
+        text.setString("hello", forType: .string)
+        XCTAssertEqual(run(text).0, .notAttachment)
+        XCTAssertFalse(ComposerPaste.hasAttachment(text))
+        XCTAssertEqual(ComposerPaste.companionText(text), "hello")
+    }
+
+    /// chat_events.log 2026-12-10T22:45:22Z: tiff=true text=true fell through to paste-text.
+    func testTIFFPlusTextAttachesTheImageAndKeepsTheText() {
+        let pb = pasteboard()
+        pb.declareTypes([.string, .tiff], owner: nil)
+        pb.setString("a caption worth keeping", forType: .string)
+        pb.setData(tiff(), forType: .tiff)
+        XCTAssertTrue(ComposerPaste.hasAttachment(pb))
+        let (outcome, added) = run(pb)
+        XCTAssertEqual(outcome, .attached(1))
+        XCTAssertEqual(added.count, 1)
+        XCTAssertEqual(ComposerPaste.companionText(pb), "a caption worth keeping")
+    }
+
+    func testPNGPlusTextAttachesTheImageAndAnImageURLIsNotMeaningful() {
         let pb = pasteboard()
         pb.declareTypes([.string, .png], owner: nil)
         pb.setString("https://example.com/pic.png", forType: .string)
         pb.setData(png(), forType: .png)
-        XCTAssertEqual(run(pb).0, .notAttachment)
-        XCTAssertFalse(ComposerPaste.hasAttachment(pb), "a URL beside image bytes stays text")
-        let text = pasteboard()
-        text.setString("hello", forType: .string)
-        XCTAssertEqual(run(text).0, .notAttachment)
+        XCTAssertTrue(ComposerPaste.hasAttachment(pb))
+        XCTAssertEqual(run(pb).0, .attached(1))
+        XCTAssertNil(ComposerPaste.companionText(pb), "an image URL is just the image's name")
+        let prose = pasteboard()
+        prose.declareTypes([.string, .png], owner: nil)
+        prose.setString("see https://example.com/page", forType: .string)
+        prose.setData(png(), forType: .png)
+        XCTAssertEqual(run(prose).0, .attached(1))
+        XCTAssertEqual(ComposerPaste.companionText(prose), "see https://example.com/page")
+    }
+
+    func testImageWithTextForAChatThatCannotTakeImagesPastesTheText() {
+        let pb = pasteboard()
+        pb.declareTypes([.string, .png], owner: nil)
+        pb.setString("some words", forType: .string)
+        pb.setData(png(), forType: .png)
+        let (outcome, added) = run(pb, supports: false)
+        XCTAssertEqual(outcome, .notAttachment)
+        XCTAssertTrue(added.isEmpty)
+    }
+
+    func testFileURLPlusTextAttachesTheFileAndKeepsMeaningfulText() throws {
+        let dir = tempDir()
+        let image = dir.appendingPathComponent("shot.png")
+        try png().write(to: image)
+        let pb = pasteboard()
+        pb.writeObjects([image as NSURL])
+        pb.addTypes([.string], owner: nil)
+        pb.setString("look at this", forType: .string)
+        XCTAssertEqual(run(pb).0, .attached(1))
+        XCTAssertEqual(ComposerPaste.companionText(pb), "look at this")
+        pb.setString("shot.png", forType: .string)
+        XCTAssertNil(ComposerPaste.companionText(pb))
     }
 
     /// A screenshot copy puts the file name in public.utf8-plain-text beside
