@@ -95,10 +95,10 @@ enum BridgeActionMap {
             }
             return .openSquadronChat(project: project, member: member)
         case .focusGuardMember:
+            // Every listed member reaches the host: it focuses a tab or shows the details sheet.
             let squadronID = String(id.prefix(while: { $0 != "/" }))
-            guard let member = context.squadronMembers[id], let project = context.squadronProjects[squadronID],
-                  [member.chat_address, member.session_id].contains(where: { $0?.isEmpty == false }) else {
-                return .flash(GuardNavigation.noTabNotice)
+            guard let member = context.squadronMembers[id], let project = context.squadronProjects[squadronID] else {
+                return .flash("That squadron is no longer listed.")
             }
             return .focusGuardMember(project: project, member: member)
         case .openSquadronWorkbench:
@@ -178,6 +178,14 @@ struct BridgeActionHost: ViewModifier {
     @State private var pending: BridgePendingAction?
     @State private var debriefRunID: String?
     @State private var stopReport: StopReport?
+    @State private var guardDetails: GuardDetailsRequest?
+    @State private var guardLog: String?
+
+    private struct GuardDetailsRequest: Identifiable {
+        let project: String
+        let member: SquadronMemberJSON
+        var id: String { project + "/" + member.id }
+    }
 
     private struct StopReport: Identifiable {
         let id = UUID()
@@ -206,6 +214,31 @@ struct BridgeActionHost: ViewModifier {
             }
             .sheet(isPresented: Binding(get: { debriefRunID != nil }, set: { if !$0 { debriefRunID = nil } })) {
                 if let debriefRunID { DebriefView(model: model, runID: debriefRunID) }
+            }
+            .sheet(item: $guardDetails) { req in
+                let m = req.member
+                let role = (m.role ?? "").isEmpty ? "Member" : m.role!
+                let session = m.session_id ?? ""
+                GuardMemberDetailsSheet(
+                    title: "\(role) \(m.id)", lines: GuardNavigation.sheetLines(m, roleLabel: role),
+                    canWake: !session.isEmpty && m.in_process != true,
+                    canOpenWorkbench: !(m.workbench_dir ?? "").isEmpty,
+                    canViewLog: GuardNavigation.logArguments(project: req.project, member: m) != nil,
+                    log: guardLog,
+                    wake: { guardDetails = nil; openSquadronChat(project: req.project, member: m) },
+                    openWorkbench: { if let p = m.workbench_dir { FileReveal.reveal(path: p, isDirectory: true) } },
+                    viewLog: {
+                        guard let args = GuardNavigation.logArguments(project: req.project, member: m) else { return }
+                        guardLog = "Loading..."
+                        Task {
+                            let r = await CommandemExec.capture(commandemPath: model.commandemPath, args, timeout: 30)
+                            await MainActor.run {
+                                guardLog = r.ok ? String(r.output.suffix(8000))
+                                    : "commandem sessions failed: " + String(r.combined.prefix(300))
+                            }
+                        }
+                    },
+                    done: { guardDetails = nil })
             }
             .sheet(item: $stopReport) { report in
                 VStack(alignment: .leading, spacing: Space.sm) {
@@ -259,8 +292,12 @@ struct BridgeActionHost: ViewModifier {
         case .openSquadronChat(let project, let member):
             openSquadronChat(project: project, member: member)
         case .focusGuardMember(let project, let member):
-            // Focus the live tab; with none open, reopen its recorded session instead of a dead click.
-            openSquadronChat(project: project, member: member)
+            // Focus its chat tab (running or idle, matched by address then session);
+            // with none, show its details sheet. Never a dead click (owner report 2026-12-11).
+            if !focusLiveChat(project: project, member: member) {
+                guardLog = nil
+                guardDetails = GuardDetailsRequest(project: project, member: member)
+            }
         case .flash(let message):
             model.flash(message)
         case .stopSquadron(let project, let squadron, let confirm):
@@ -304,10 +341,13 @@ struct BridgeActionHost: ViewModifier {
     /// Selects the member's existing chat tab; false when it has none open.
     private func focusLiveChat(project: String, member: SquadronMemberJSON) -> Bool {
         let registry = ChatRegistry.shared
-        let key = GuardNavigation.tabKey(chatAddress: member.chat_address, sessionID: member.session_id) {
-            registry.runningChat(announceAddress: $0)?.registryPreferenceKey
+        guard case .tab(let namespace) = GuardNavigation.destination(
+            chatAddress: member.chat_address, sessionID: member.session_id,
+            inProcess: member.in_process == true, lanes: registry.guardLanes()) else { return false }
+        if AdmiralTab.isTab(namespace: namespace) {
+            model.pendingWindowCommand = AdmiralTab.windowCommand
+            return true
         }
-        guard let namespace = key else { return false }
         let pane = ChatTabStore.currentOwner(of: namespace) ?? ChatRegistry.basePaneKey(namespace)
         let tabs = ChatTabStore.state(for: pane)
         guard let tab = tabs.ids.first(where: { ChatTabStore.resolvedNamespace(forLocalID: $0, inPane: pane) == namespace }) else { return false }
