@@ -146,6 +146,13 @@ trap 'exit 143' TERM
 # from this saved copy instead of fd 0 directly.
 push_stdin="$(cat)"
 
+# PUBLIC PRIVACY GUARD: active only for the public repo (see the script). Rejects a push whose
+# commits touch a private-companion path or add a line matching the privacy patterns, which
+# load from an untracked file, never from this tree.
+if [ -z "$tro" ] && [ -f scripts/git-hooks/public-privacy-guard.py ] && command -v python3 >/dev/null 2>&1; then
+    printf '%s\n' "$push_stdin" | python3 -I scripts/git-hooks/public-privacy-guard.py --push "${1:-}" "${2:-}" || exit 1
+fi
+
 # PUSH AUDIT (2026-10-20): origin/main twice advanced, seconds after one of
 # this repo's own pushes, to a newer local main with NO "update by push" in
 # the shared reflog, and the source is unknown. Every `git push` from this

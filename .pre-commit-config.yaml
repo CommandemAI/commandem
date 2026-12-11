@@ -150,6 +150,12 @@ repos:
         files: ^(commandem\.toml|\.commandem/roadmap/)
         always_run: true
         pass_filenames: true
+      - id: public-privacy-guard
+        name: public privacy guard (no private-only paths or privacy patterns; active only for the public repo)
+        entry: python3 -I scripts/git-hooks/public-privacy-guard.py --staged
+        language: system
+        pass_filenames: false
+        always_run: true
       - id: workbench-gate
         name: workbench gate (no stray source files in the primary checkout)
         entry: scripts/git-hooks/workbench-gate.sh
