@@ -268,6 +268,14 @@ func Add(n Node) error {
 		if n.Slots < 0 {
 			return errors.New("node slots cannot be negative")
 		}
+		if n.Pin != "" {
+			if u, err := url.Parse(norm); err != nil || u.Scheme != "https" {
+				return errors.New("a certificate pin applies only to an https:// node URL")
+			}
+			if _, err := tlscert.ParsePin(n.Pin); err != nil {
+				return err
+			}
+		}
 	}
 	if n.AddedAt.IsZero() {
 		n.AddedAt = time.Now().UTC()

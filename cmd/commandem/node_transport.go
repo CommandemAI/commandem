@@ -79,6 +79,9 @@ func parseTrustedProxies(raw string) ([]netip.Prefix, error) {
 	var out []netip.Prefix
 	for _, f := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' }) {
 		if p, err := netip.ParsePrefix(f); err == nil {
+			if err := checkProxyPrefix(f, p); err != nil {
+				return nil, err
+			}
 			out = append(out, p.Masked())
 			continue
 		}
@@ -89,6 +92,31 @@ func parseTrustedProxies(raw string) ([]netip.Prefix, error) {
 		out = append(out, netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen()))
 	}
 	return out, nil
+}
+
+// Widest trusted-proxy networks. A proxy is one hop the operator runs, so a
+// network is at most a private block: /8 in IPv4 (10.0.0.0/8 is the largest
+// private range) and /32 in IPv6 (a typical provider allocation). Anything
+// wider, 0.0.0.0/0 above all, would let any peer read the bearer token over
+// plain HTTP.
+const (
+	maxProxyWideV4 = 8
+	maxProxyWideV6 = 32
+)
+
+func checkProxyPrefix(raw string, p netip.Prefix) error {
+	bits, min := p.Bits(), maxProxyWideV6
+	if a := p.Addr(); a.Is4() {
+		min = maxProxyWideV4
+	} else if a.Is4In6() {
+		// ::ffff:a.b.c.d/N is the IPv4 network a.b.c.d/(N-96).
+		bits, min = bits-96, maxProxyWideV4
+	}
+	if bits < min {
+		return fmt.Errorf("--trusted-proxies %q is too wide to trust (limit: /%d for IPv4, /%d for IPv6); name the proxy's address or its own network",
+			raw, maxProxyWideV4, maxProxyWideV6)
+	}
+	return nil
 }
 
 // nodeWideBind reports whether listen reaches beyond this machine and beyond
@@ -132,9 +160,10 @@ func (nt nodeTransport) validate(listen string) error {
 	return nil
 }
 
-// checkPrivateKeyFile refuses a key file other users can read.
+// checkPrivateKeyFile refuses a key file other users can read. A symlink is
+// followed (secret mounts are links), and the target's mode is what counts.
 func checkPrivateKeyFile(path string) error {
-	info, err := os.Lstat(path)
+	info, err := os.Stat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 {
 		return errors.New("TLS key must be a private regular file (mode 0600)")
 	}
@@ -152,11 +181,17 @@ func (nt nodeTransport) acmeManager() (*autocert.Manager, error) {
 		}
 		dir = filepath.Join(sup, "acme")
 	}
+	// Tighten the mode only on a directory this call creates. A directory
+	// that already exists is the owner's; its mode is not ours to change.
+	_, statErr := os.Stat(dir)
+	existed := statErr == nil
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("certificate cache %s: %w", dir, err)
 	}
-	if err := os.Chmod(dir, 0o700); err != nil {
-		return nil, fmt.Errorf("certificate cache %s: %w", dir, err)
+	if !existed {
+		if err := os.Chmod(dir, 0o700); err != nil {
+			return nil, fmt.Errorf("certificate cache %s: %w", dir, err)
+		}
 	}
 	m := &autocert.Manager{
 		Prompt:     autocert.AcceptTOS,
@@ -191,7 +226,8 @@ func (nt nodeTransport) tlsConfig() (*tls.Config, string, error) {
 		// TLS-ALPN-01 is answered on this same port, so the public name must
 		// reach it as port 443. HTTP-01 (port 80) is not served.
 		return m.TLSConfig(), "serving HTTPS for " + nt.acmeDomain +
-			" with an automatic certificate (TLS-ALPN-01; the public name must reach this listener on port 443)", nil
+			" with an automatic certificate (TLS-ALPN-01; the public name must reach this listener on port 443). " +
+			"By running with --acme-domain you accept the certificate authority's terms of service (Let's Encrypt by default)", nil
 	}
 	id, err := webCertStore().LoadOrCreate(nodeCertHosts())
 	if err != nil {

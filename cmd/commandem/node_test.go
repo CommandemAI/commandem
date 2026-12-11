@@ -254,7 +254,7 @@ func TestNodeContainerFilesFollowTheLoopbackDefault(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(string(entry), "--behind-proxy") || !strings.Contains(string(entry), "127.*") {
-		t.Error("entrypoint must trust the Docker bridge as a proxy only while the host side is loopback")
+	if strings.Contains(string(entry), "172.16.0.0/12") || strings.Contains(string(entry), "127.*") {
+		t.Error("entrypoint must not trust the Docker bridge range by default (see TestEntrypointTrustsNoProxyByDefault)")
 	}
 }
