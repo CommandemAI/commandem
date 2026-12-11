@@ -57,6 +57,21 @@ final class ChatTabPersonaTests: XCTestCase {
         XCTAssertEqual(env["COMMANDEM_CHAT_PERSONA"], "my-reviewer")
     }
 
+    /// The Admiral chat was launched as a plain claude session: no slug was
+    /// ever stored for its namespace, so no --append-system-prompt, and the
+    /// persona only existed as a sub-agent the session might spawn (owner
+    /// 2026-12-11, third-person replies). Its process must carry the persona.
+    func testAdmiralChatAlwaysExportsTheAdmiralPersona() {
+        let adm = "Commandem\u{1}admiral"
+        defaults.set(adm, forKey: AdmiralTab.namespaceKey)
+        var env: [String: String] = [:]
+        ChatTabPersonaPrefs.export(into: &env, project: "Commandem", preferenceKey: adm)
+        XCTAssertEqual(env["COMMANDEM_CHAT_PERSONA"], "admiral")
+        // Any other tab without a pick still gets none.
+        ChatTabPersonaPrefs.export(into: &env, project: "Commandem", preferenceKey: ns)
+        XCTAssertNil(env["COMMANDEM_CHAT_PERSONA"])
+    }
+
     // MARK: selecting a persona sets the Role
 
     func testPickingAPersonaSetsTheTabRoleSoRobotAndExportFollow() {
