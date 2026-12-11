@@ -21,6 +21,10 @@ enum HomeQuotaState: Equatable {
     case unavailable
     case unreported
     case reported(label: String, pct: Int)
+    /// A finite percentage kept from an earlier read after the latest read
+    /// failed or the cache went stale (Mission m-bd04e4a5). Never drawn as a
+    /// current quota: it carries its age, or says the age is unknown.
+    case stale(label: String, pct: Int, ageSeconds: Int?)
 
     /// The tightest reported subscription window across providers. A provider
     /// that reports no percentage (an unreported 5h window, a self-hosted
@@ -32,7 +36,14 @@ enum HomeQuotaState: Equatable {
             return (r, p)
         }
         guard let top = known.max(by: { $0.1 < $1.1 }) else { return .unreported }
-        return .reported(label: "\(top.0.provider) \(top.0.window)", pct: Int(top.1.rounded()))
+        let label = "\(top.0.provider) \(top.0.window)"
+        let pct = Int(top.1.rounded())
+        // The store already marks retained rows stale after a failed read or an
+        // old cache; `loaded` only says the source finished, so it is not read.
+        if top.0.cacheState == .stale || top.0.cacheState == .empty {
+            return .stale(label: label, pct: pct, ageSeconds: top.0.freshness)
+        }
+        return .reported(label: label, pct: pct)
     }
 
     var text: String {
@@ -41,6 +52,8 @@ enum HomeQuotaState: Equatable {
         case .unavailable: return "unavailable"
         case .unreported: return "unreported"
         case .reported(let label, let pct): return "\(label) \(pct)%"
+        case .stale(let label, let pct, let age):
+            return "\(label) \(pct)% (stale, \(AccountUsageFreshness.ageLabel(age)))"
         }
     }
 
