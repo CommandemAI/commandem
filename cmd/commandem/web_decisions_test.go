@@ -10,7 +10,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/decisions"
 )
 
-const webDecisionBody = `{"source":"chat_option","shell":"web","project":"Commandem","options":["Fix both","Fix one"],"recommended":0,"chosen":[0]}`
+const webDecisionBody = `{"source":"chat_option","shell":"web","privacy":"standard","project":"Commandem","options":["Fix both","Fix one"],"recommended":0,"chosen":[0]}`
 
 // clearDecisionEnv clears the agent markers a test run inside a chat tab inherits.
 func clearDecisionEnv(t *testing.T) {
@@ -59,7 +59,7 @@ func TestWebDecisionIncognitoWritesNothing(t *testing.T) {
 	t.Setenv("COMMANDEM_SUPPORT_DIR", dir)
 	clearDecisionEnv(t)
 	s := newTestWebServer(t)
-	body := strings.Replace(webDecisionBody, `"shell":"web"`, `"shell":"web","privacy":"incognito"`, 1)
+	body := strings.Replace(webDecisionBody, `"privacy":"standard"`, `"privacy":"incognito"`, 1)
 	w := webReq(t, s, "POST", "/api/decisions", s.cfg.Token, body)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"skipped"`) || decisionsLogLines(t, dir) != 0 {
 		t.Fatalf("incognito: %d %s", w.Code, w.Body.String())
@@ -99,6 +99,7 @@ func TestWebDecisionStrictDecodeAndOrigin(t *testing.T) {
 		"forged origin": strings.Replace(webDecisionBody, `"shell":"web"`, `"shell":"web","origin":"tty"`, 1),
 		"forged id":     strings.Replace(webDecisionBody, `"shell":"web"`, `"shell":"web","id":"d-00000000"`, 1),
 		"trailing data": webDecisionBody + `{"x":1}`,
+		"no privacy":    strings.Replace(webDecisionBody, `"privacy":"standard",`, ``, 1),
 		"wrong type":    strings.Replace(webDecisionBody, `"chosen":[0]`, `"chosen":"0"`, 1),
 	} {
 		if w := webReq(t, s, "POST", "/api/decisions", s.cfg.Token, body); w.Code != http.StatusBadRequest {
