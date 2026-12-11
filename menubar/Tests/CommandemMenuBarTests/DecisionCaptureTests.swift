@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import CommandemMenuBar
 
@@ -100,6 +101,9 @@ final class DecisionCaptureTests: XCTestCase {
     func testAddressedAdmiralTurnStillConfirms() {
         let pick = DecisionPick(options: ["Yes", "No"], chosen: [0], multi: false)
         XCTAssertTrue(DecisionCapture.confirms(pick, sentText: "@Admiral Yes"))
+        XCTAssertTrue(DecisionCapture.confirms(pick, sentText: "@codex Yes"))
+        XCTAssertFalse(DecisionCapture.confirms(pick, sentText: "@Admiral\nnot Yes"))
+        XCTAssertFalse(DecisionCapture.confirms(pick, sentText: "@Admiral \nnot Yes"))
         XCTAssertTrue(DecisionCapture.confirms(pick, sentText: "@Admiral Context\nYes"))
         XCTAssertFalse(DecisionCapture.confirms(pick, sentText: "@Admiral Yes, but later"))
         XCTAssertFalse(DecisionCapture.confirms(pick, sentText: "@Admiral No"))
@@ -155,6 +159,42 @@ final class DecisionCaptureTests: XCTestCase {
         XCTAssertEqual(pick, DecisionPick(options: ["Tests", "Docs", "Bump"], chosen: [0, 2], multi: true))
         TranscriptDoc.clearOptionChecks()
         XCTAssertNil(TranscriptDoc.decisionPick(blockSpec: spec), "nothing checked records nothing")
+    }
+
+    func testReturnRecordsTheOptionsAlreadyMergedByCheckboxTaps() throws {
+        let doc = render("Tests\nDocs\nBump", multi: true)
+        let first = try XCTUnwrap(firstLink(host: "optiontoggle", in: doc, after: ""))
+        let spec = try XCTUnwrap(first.pathComponents.last)
+        let ids = spec.split(separator: ",")
+        let third = try XCTUnwrap(URL(string: "commandem-chat://optiontoggle/\(ids[2])/\(spec)"))
+        let coordinator = AppKitTranscriptView.Coordinator()
+        let cap = DecisionCapture()
+        cap.runner = { _, _, _ in }
+        var draft = ""
+        var staged: DecisionPick?
+        coordinator.actions = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            toggleTool: { _ in }, openFile: { _ in },
+            onOptionsSelectionChanged: { draft = $0.joined(separator: "\n") },
+            onDecision: {
+                staged = $0
+                cap.stage($0, pane: "p")
+            })
+        TranscriptDoc.clearOptionChecks()
+        defer { TranscriptDoc.clearOptionChecks() }
+        let view = NSTextView()
+        XCTAssertTrue(coordinator.textView(view, clickedOnLink: first, at: 0))
+        XCTAssertTrue(coordinator.textView(view, clickedOnLink: third, at: 0))
+        XCTAssertEqual(draft, "Tests\nBump")
+        XCTAssertEqual(staged, DecisionPick(options: ["Tests", "Docs", "Bump"], chosen: [0, 2], multi: true))
+        XCTAssertTrue(cap.sent(text: draft, pane: "p", project: "p", sessionID: nil,
+                               privacy: "standard", commandemPath: nil))
+        XCTAssertTrue(coordinator.textView(view, clickedOnLink: first, at: 0))
+        XCTAssertTrue(coordinator.textView(view, clickedOnLink: third, at: 0))
+        XCTAssertEqual(draft, "")
+        XCTAssertFalse(cap.sent(text: "Bump", pane: "p", project: "p", sessionID: nil,
+                                privacy: "standard", commandemPath: nil))
     }
 
     func testRowJSONShapeAndArguments() throws {
