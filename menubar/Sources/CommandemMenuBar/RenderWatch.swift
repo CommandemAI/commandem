@@ -1841,7 +1841,7 @@ enum RenderWatch {
     private static var chatGenCount = 0
     private static var chatGenDropped = 0
 
-    static func noteChatGen(_ desc: String) {
+    static func noteChatGen(_ desc: @autoclosure () -> String) {
         lock.lock()
         let armed = started
         let now = Date()
@@ -1857,9 +1857,10 @@ enum RenderWatch {
         if !keep { chatGenDropped += 1 }
         lock.unlock()
         guard armed, keep else { return }
+        let text = desc()
         eventLogQueue.async {
-            log("CHATGEN \(desc)")
-            persist("CHATGEN \(desc)" + loadNote(), occurredAt: now)
+            log("CHATGEN \(text)")
+            persist("CHATGEN \(text)" + loadNote(), occurredAt: now)
         }
     }
 
