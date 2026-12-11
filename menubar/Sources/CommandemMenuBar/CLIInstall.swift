@@ -13,6 +13,9 @@ struct CLIInstallState: Decodable, Equatable {
     var shadow: String?
     var detail: String?
     var on_path: Bool?
+    /// Decided in Go (`setup cli --status`): not_bundled | older_build | missing, else empty.
+    var drift: String?
+    var advice: String?
 
     static let unknown = CLIInstallState(state: "unknown", path: nil, shadow: nil,
                                          detail: "Checking...", on_path: nil)
@@ -27,6 +30,8 @@ struct CLIInstallState: Decodable, Equatable {
         }
     }
     var isInstalled: Bool { state == "installed" || state == "shadowed" }
+    /// The commandem on PATH is not this app's, or is another build.
+    var hasDrift: Bool { !(drift ?? "").isEmpty && !(advice ?? "").isEmpty }
 }
 
 @MainActor
@@ -49,6 +54,8 @@ final class CLIInstaller: ObservableObject {
         var shadow: String?
         var detail: String?
         var on_path: Bool?
+        var drift: String?
+        var advice: String?
         var action: String?
         var shell_line: String?
         var removed: Bool?
@@ -73,7 +80,8 @@ final class CLIInstaller: ObservableObject {
         let (p, err) = await run(["--status"])
         if let p, let s = p.state {
             state = CLIInstallState(state: s, path: p.path, shadow: p.shadow,
-                                    detail: p.detail, on_path: p.on_path)
+                                    detail: p.detail, on_path: p.on_path,
+                                    drift: p.drift, advice: p.advice)
         } else {
             state = CLIInstallState(state: "unavailable", path: nil, shadow: nil,
                                     detail: err, on_path: nil)
@@ -164,12 +172,50 @@ struct CLIInstallSettingsSection: View {
             Text("Puts a `commandem` command on your PATH so Terminal can run it. It is a link to the copy inside this app, in a folder you own.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if shown.hasDrift, let advice = shown.advice {
+                Label(advice, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(StatusPalette.warn)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if shown.state == "shadowed" {
                 Text("Another commandem comes first on your PATH, so Terminal runs that one instead.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
         .task { if fixture == nil { await installer.refresh() } }
+    }
+}
+
+/// First-run step: offers the same install flow as Settings. No logic here;
+/// `commandem setup cli` decides everything. Hidden once installed, or when
+/// this build carries no CLI (developer build).
+struct FirstRunCLIInstallRow: View {
+    @ObservedObject private var installer = CLIInstaller.shared
+    var fixture: CLIInstallState?
+
+    private var shown: CLIInstallState { fixture ?? installer.state }
+    static func isOffered(state: CLIInstallState, hasBundledCLI: Bool) -> Bool {
+        hasBundledCLI && (!state.isInstalled || state.hasDrift)
+    }
+
+    var body: some View {
+        if Self.isOffered(state: shown, hasBundledCLI: fixture != nil || CLIInstaller.bundledCLI != nil) {
+            VStack(alignment: .leading, spacing: Space.xs) {
+                HStack(spacing: Space.sm) {
+                    Image(systemName: "terminal").foregroundStyle(.secondary).accessibilityHidden(true)
+                    Text("Install command-line tool").font(.callout)
+                    Text("Recommended").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Install…") { Task { await installer.install() } }
+                        .buttonStyle(.bordered)
+                        .disabled(installer.busy || fixture != nil)
+                }
+                Text(shown.advice ?? "Lets Terminal run `commandem`. No administrator rights needed.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .task { if fixture == nil { await installer.refresh() } }
+        }
     }
 }
 
@@ -182,6 +228,9 @@ extension Snapshot {
             ("not-installed", .init(state: "not_installed")),
             ("shadowed", .init(state: "shadowed", path: "/Users/me/.local/bin/commandem",
                                shadow: "/Users/me/go/bin/commandem")),
+            ("older-build", .init(state: "installed", path: "/Users/me/.local/bin/commandem",
+                                  drift: "older_build",
+                                  advice: "The commandem on PATH is build v1.2.0-3, not v1.2.0-9.")),
         ]
         for (name, value) in cases {
             for dark in [false, true] {

@@ -10927,6 +10927,17 @@ enum Snapshot {
                 }
             }
         }
+        // First run offers "Install command-line tool" (recommended) when the
+        // app carries a CLI; an installed, current CLI hides the row (control).
+        for (name, cli) in [("cli-offered", CLIInstallState(state: "not_installed")),
+                            ("cli-installed", CLIInstallState(state: "installed", path: "/Users/me/.local/bin/commandem"))] {
+            shot("86a-first-run-\(name)", into: dir, size: CGSize(width: 540, height: 400)) {
+                OverviewAppearanceBoundary(appearanceOverride: nil) {
+                    FirstRunAgentSetupCard(commandemPath: nil, previewPhase: .fresh, previewCLI: cli, addProject: {})
+                        .padding(Space.md)
+                }
+            }
+        }
         // The empty first window names the next step (2026-12-07); a populated
         // registry keeps the ordinary placeholder (control).
         for (name, firstRun) in [("empty", true), ("with-projects", false)] {

@@ -3,6 +3,7 @@ import SwiftUI
 /// One owner-initiated batch. The CLI supplies install plans and current status.
 struct FirstRunAgentSetupCard: View {
     let addProject: () -> Void
+    private let previewCLI: CLIInstallState?
     private let preview: Bool
     private let previewWaitingForPath: Bool
     private let onInstalled: (([AgentInstallWire.Row]) -> Void)?
@@ -78,13 +79,14 @@ struct FirstRunAgentSetupCard: View {
 
     let commandemPath: String?
 
-    init(commandemPath: String?, previewPhase: Phase? = nil, previewRowStates: [RowState] = [], previewWaitingForPath: Bool = false,
+    init(commandemPath: String?, previewPhase: Phase? = nil, previewRowStates: [RowState] = [], previewWaitingForPath: Bool = false, previewCLI: CLIInstallState? = nil,
          onInstalled: (([AgentInstallWire.Row]) -> Void)? = nil, addProject: @escaping () -> Void) {
         self.commandemPath = commandemPath
         self.previewRowStates = previewRowStates
         self.addProject = addProject
         self.onInstalled = onInstalled
         preview = previewPhase != nil
+        self.previewCLI = previewCLI
         self.previewWaitingForPath = previewWaitingForPath
         _phase = State(initialValue: previewPhase ?? .fresh)
         _wizard = State(initialValue: AgentInstallModel(commandemPath: commandemPath))
@@ -125,6 +127,7 @@ struct FirstRunAgentSetupCard: View {
                     FirstRunAgentSelectionRow(label: ChatAgentPrefs.label("gemini"), installMethod: "npm",
                                               installed: false, skipped: false, selected: .constant(false))
                 }
+                FirstRunCLIInstallRow(fixture: previewCLI)
                 if let need = missingPrerequisite {
                     Text(FirstRunPrerequisites.message(for: need)).font(.caption).foregroundStyle(.secondary)
                 }
