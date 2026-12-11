@@ -77,6 +77,8 @@ fun ChatScreen(
     pendingApproval: PendingApproval? = null,
     onApprovalChoice: (ApprovalChoice) -> Unit = {},
     approvalError: String? = null,
+    approvalBusy: Boolean = false,
+    approvalNote: String? = null,
     canSteer: Boolean = false,
     steerError: String? = null,
     modifier: Modifier = Modifier,
@@ -105,7 +107,13 @@ fun ChatScreen(
         bottomBar = {
             Column {
                 if (pendingApproval != null) {
-                    ApprovalCard(pendingApproval, approvalError, onApprovalChoice, enabled = mutationAccess.canMutate)
+                    ApprovalCard(pendingApproval, approvalError, onApprovalChoice, enabled = mutationAccess.canMutate && !approvalBusy)
+                } else if (approvalNote != null) {
+                    Text(
+                        text = approvalNote,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("chat.approvalNote"),
+                    )
                 }
                 if (!mutationAccess.canMutate && mutationAccess.reason != null) {
                     Text(
@@ -314,6 +322,12 @@ private fun ApprovalCard(
                     modifier = Modifier.fillMaxWidth().testTag("chat.approval.${choice.label}"),
                 ) { Text(choice.label) }
             }
+            Text(
+                "Allow for this project or all projects remembers this kind of request (${approval.tool.ifBlank { "this tool" }}) " +
+                    "in that scope, so it is not asked again. The server picks the exact pattern.",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("chat.approvalScopeHelp"),
+            )
         }
     }
 }

@@ -128,4 +128,51 @@ class ChatTurnReducerTest {
         assertEquals("unchanged", state.assistantText)
         assertFalse(state.done)
     }
+
+    @Test
+    fun aSecondConfirmQueuesBehindTheFirstAndBothStayAnswerable() {
+        var state = ChatTurnState()
+        state = state.fold(event("confirm", confirmId = "c-1", tool = "Bash"))
+        state = state.fold(event("confirm", confirmId = "c-2", tool = "Edit"))
+        assertEquals("c-1", state.visibleApproval(emptySet())?.confirmId)
+        assertEquals("c-2", state.visibleApproval(setOf("c-1"))?.confirmId)
+        state = state.fold(event("confirm_resolved", confirmId = "c-1"))
+        assertEquals("c-2", state.pendingApproval?.confirmId)
+        assertNull(state.fold(event("confirm_resolved", confirmId = "c-2")).pendingApproval)
+    }
+
+    @Test
+    fun anAnsweredConfirmIsNotShownAgainBeforeItsResolvedEventArrives() {
+        val state = ChatTurnState().fold(event("confirm", confirmId = "c-1", tool = "Bash"))
+        val answered = setOf("c-1")
+        assertNull(state.visibleApproval(answered))
+        // A later stream event re-folds the same state; the card must stay hidden.
+        assertNull(state.fold(event("delta", text = "x")).visibleApproval(answered))
+        // A replayed confirm for the same id is also hidden.
+        assertNull(state.fold(event("confirm", confirmId = "c-1", tool = "Bash")).visibleApproval(answered))
+    }
+
+    @Test
+    fun steerIdIsReusedForARetryOfTheSameTextOnly() {
+        var n = 0
+        val ids = SteerIdMemory(mint = { "id-${++n}" })
+        val first = ids.idFor("use the other branch")
+        assertEquals(first, ids.idFor("use the other branch"))
+        assertTrue(first != ids.idFor("something else"))
+        val third = ids.idFor("something else")
+        ids.succeeded()
+        assertTrue(third != ids.idFor("something else"))
+    }
+
+    @Test
+    fun onlyAnAskModeClaudeOrCodexTurnAsksForApprovalAndSteering() {
+        assertEquals(ChatTurnFlags(approve = true, steering = true), chatTurnFlags("claude", AccessModes.ASK))
+        assertEquals(ChatTurnFlags(approve = true, steering = true), chatTurnFlags("", AccessModes.ASK))
+        assertEquals(ChatTurnFlags(approve = true, steering = true), chatTurnFlags("Codex", AccessModes.ASK))
+        for (mode in listOf(AccessModes.PLAN, AccessModes.ACCEPT_EDITS, AccessModes.AUTO, AccessModes.FULL)) {
+            assertEquals(mode, ChatTurnFlags(approve = false, steering = false), chatTurnFlags("claude", mode))
+        }
+        // Approval is offered on other agents, but the server refuses steering for them.
+        assertEquals(ChatTurnFlags(approve = true, steering = false), chatTurnFlags("gemini", AccessModes.ASK))
+    }
 }

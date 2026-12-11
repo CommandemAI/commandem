@@ -34,12 +34,58 @@ data class ChatTurnState(
     val sessionId: String? = null,
     val done: Boolean = false,
     val error: String? = null,
-    val pendingApproval: PendingApproval? = null,
+    /** Open tool requests, oldest first; a second confirm queues behind the first. */
+    val pendingApprovals: List<PendingApproval> = emptyList(),
     /** True once the server advertised `mobile_steer`: a correction can be sent mid-turn. */
     val canSteer: Boolean = false,
     /** The reason the last correction was refused, or null. */
     val steerError: String? = null,
 )
+
+/** The oldest open request. */
+val ChatTurnState.pendingApproval: PendingApproval? get() = pendingApprovals.firstOrNull()
+
+/**
+ * The request the card should show: the oldest open one the owner has not
+ * already answered. [answered] holds ids answered but whose confirm_resolved
+ * event has not arrived yet, so a later stream event cannot bring the card back.
+ */
+fun ChatTurnState.visibleApproval(answered: Set<String>): PendingApproval? =
+    pendingApprovals.firstOrNull { it.confirmId !in answered }
+
+/** What a turn asks the server for. The server refuses steering unless approve is on. */
+data class ChatTurnFlags(val approve: Boolean, val steering: Boolean)
+
+/**
+ * Mirrors the server's rule (cmd/commandem/web_chat.go): approval only in Ask
+ * (default) mode; steering only with approval on a Claude or Codex chat. A blank
+ * agent means Claude.
+ */
+fun chatTurnFlags(agent: String, mode: String): ChatTurnFlags {
+    val approve = mode == AccessModes.ASK
+    val name = agent.trim().lowercase().ifEmpty { "claude" }
+    return ChatTurnFlags(approve = approve, steering = approve && (name == "claude" || name == "codex"))
+}
+
+/**
+ * Keeps one correction id per distinct text so a retry of the SAME text after a
+ * failure reuses its id (the server then does not apply it twice); a different
+ * text, or a success, gets a fresh id.
+ */
+class SteerIdMemory(private val mint: () -> String = { java.util.UUID.randomUUID().toString() }) {
+    private var text: String? = null
+    private var id: String? = null
+
+    fun idFor(correction: String): String {
+        if (correction == text) return id!!
+        return mint().also { text = correction; id = it }
+    }
+
+    fun succeeded() {
+        text = null
+        id = null
+    }
+}
 
 fun ChatTurnState.fold(event: ChatEvent): ChatTurnState {
     var next = this
@@ -56,24 +102,23 @@ fun ChatTurnState.fold(event: ChatEvent): ChatTurnState {
         "steer_failed" -> next.copy(
             steerError = event.message?.takeIf { it.isNotBlank() } ?: "The agent could not take that correction.",
         )
-        "confirm" -> if (!event.confirmID.isNullOrBlank()) {
+        "confirm" -> if (!event.confirmID.isNullOrBlank() && next.pendingApprovals.none { it.confirmId == event.confirmID }) {
             next.copy(
-                pendingApproval = PendingApproval(
+                pendingApprovals = next.pendingApprovals + PendingApproval(
                     confirmId = event.confirmID!!,
                     tool = event.tool.orEmpty(),
                     detail = event.toolInput.orEmpty(),
                 ),
             )
         } else next
-        "confirm_resolved" ->
-            if (next.pendingApproval?.confirmId == event.confirmID) next.copy(pendingApproval = null) else next
+        "confirm_resolved" -> next.copy(pendingApprovals = next.pendingApprovals.filter { it.confirmId != event.confirmID })
         "error" -> next.copy(
-            pendingApproval = null,
+            pendingApprovals = emptyList(),
             canSteer = false,
             done = true,
             error = event.message?.takeIf { it.isNotBlank() } ?: "The chat ended with an error.",
         )
-        "result" -> next.copy(done = true, pendingApproval = null, canSteer = false)
+        "result" -> next.copy(done = true, pendingApprovals = emptyList(), canSteer = false)
         else -> next
     }
     return next

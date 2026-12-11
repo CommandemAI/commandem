@@ -23,6 +23,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import app.commandem.android.data.AccessModes
 import app.commandem.android.data.ApiException
 import app.commandem.android.data.PendingApproval
+import app.commandem.android.data.SteerIdMemory
+import app.commandem.android.data.chatTurnFlags
+import app.commandem.android.data.visibleApproval
 import androidx.compose.runtime.collectAsState
 import app.commandem.android.data.AccessModeStore
 import app.commandem.android.data.AccessSwitchResult
@@ -648,6 +651,11 @@ fun ChatScreenHost(
     var approvalError by remember(sessionId) { mutableStateOf<String?>(null) }
     // The running turn's idempotency key: it is the decision channel key.
     var activeTurnKey by remember(sessionId) { mutableStateOf<String?>(null) }
+    var approvalBusy by remember(sessionId) { mutableStateOf(false) }
+    var approvalNote by remember(sessionId) { mutableStateOf<String?>(null) }
+    // Ids answered whose confirm_resolved has not arrived: never show them again.
+    val answeredApprovals = remember(sessionId) { mutableSetOf<String>() }
+    val steerIds = remember(sessionId) { SteerIdMemory() }
     var canSteer by remember(sessionId) { mutableStateOf(false) }
     var steerError by remember(sessionId) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -682,7 +690,8 @@ fun ChatScreenHost(
         draft = ""
         scope.launch {
             try {
-                api.chatSteer(key, UUID.randomUUID().toString(), trimmed)
+                api.chatSteer(key, steerIds.idFor(trimmed), trimmed)
+                steerIds.succeeded()
             } catch (e: Exception) {
                 draft = trimmed
                 steerError = e.userMessage("Could not send that correction.")
@@ -708,7 +717,12 @@ fun ChatScreenHost(
         streamingText = ""
         val idempotencyKey = UUID.randomUUID().toString()
         activeTurnKey = idempotencyKey
+        answeredApprovals.clear()
+        approvalError = null
+        approvalNote = null
+        steerError = null
         val resumeId = currentSessionId
+        val flags = chatTurnFlags(agent, accessController.mode)
         scope.launch {
             var turn = ChatTurnState()
             try {
@@ -719,13 +733,18 @@ fun ChatScreenHost(
                     idempotencyKey = idempotencyKey,
                     agent = agent,
                     mode = accessController.mode,
-                    // The server allows interactive approval only in Ask mode.
-                    approve = accessController.mode == AccessModes.ASK,
-                    steering = true,
+                    // Mirrors the server: approval in Ask mode, steering with it on Claude or Codex.
+                    approve = flags.approve,
+                    steering = flags.steering,
                 ) { event ->
                     turn = turn.fold(event)
                     streamingText = turn.assistantText
-                    pendingApproval = turn.pendingApproval
+                    val shown = turn.visibleApproval(answeredApprovals)
+                    if (shown?.confirmId != pendingApproval?.confirmId) {
+                        approvalError = null
+                        approvalNote = null
+                    }
+                    pendingApproval = shown
                     canSteer = turn.canSteer
                     turn.steerError?.let { steerError = it }
                     val newSessionId = turn.sessionId
@@ -745,6 +764,10 @@ fun ChatScreenHost(
             sending = false
             streamingText = null
             pendingApproval = null
+            approvalError = null
+            approvalNote = null
+            approvalBusy = false
+            steerError = null
             canSteer = false
             activeTurnKey = null
             if (turn.error != null) {
@@ -775,20 +798,27 @@ fun ChatScreenHost(
             sendError = sendError,
             pendingApproval = pendingApproval,
             approvalError = approvalError,
+            approvalBusy = approvalBusy,
+            approvalNote = approvalNote,
             canSteer = canSteer,
             steerError = steerError,
             onApprovalChoice = { choice ->
                 val key = activeTurnKey
                 val pending = pendingApproval
-                if (key != null && pending != null) {
+                if (key != null && pending != null && !approvalBusy) {
                     approvalError = null
+                    approvalBusy = true
                     scope.launch {
                         try {
                             api.chatDecision(key, pending.confirmId, choice.decision, choice.scope)
+                            answeredApprovals.add(pending.confirmId)
                             pendingApproval = null
+                            // "Sent": the server only confirms the answer reached the turn.
+                            approvalNote = "Sent: ${choice.label}."
                         } catch (e: Exception) {
                             approvalError = e.userMessage("Could not send that answer.")
                         }
+                        approvalBusy = false
                     }
                 }
             },
