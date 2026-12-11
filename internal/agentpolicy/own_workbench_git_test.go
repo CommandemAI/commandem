@@ -50,7 +50,7 @@ func TestOwnWorkbenchGitDisclosedElsewhereFloor(t *testing.T) {
 	classify := func(root, cwd, cmd string) []Hit {
 		return ClassifyProtected(ProtectedQuery{
 			PostureQuery: PostureQuery{SupportDir: filepath.Join(home, "support"), Home: home, Cwd: cwd, Tool: "Bash", Command: cmd},
-			ProjectRoot:  root,
+			ProjectRoot:  root, OwnWorkbenchGit: true,
 		})
 	}
 	const cred = "git -c credential.helper='!gh auth git-credential' "
