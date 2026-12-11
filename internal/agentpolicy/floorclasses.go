@@ -177,6 +177,8 @@ func NamedVerdictMode(eff policy.Effective, q ProtectedQuery, askMode bool) (str
 }
 
 type classifier struct {
+	cds      []string // every cd/pushd target seen, run or not (ownGitCwd)
+	redirect bool     // git was pointed elsewhere by flag or -c core.worktree
 	q        ProtectedQuery
 	m        matcher
 	hits     map[string]Hit
@@ -695,6 +697,7 @@ func (c *classifier) segment(seg []word, cwd *string, depth int) {
 		default:
 			*cwd = c.joinCwd(local, args[0].text)
 		}
+		c.cds = append(c.cds, *cwd)
 		return
 	case "export", "unset", "declare", "typeset", "readonly", "local", "launchctl", "setenv":
 		for _, a := range args {
@@ -1906,6 +1909,9 @@ func (c *classifier) git(args []word, cwd string) {
 			i += 2
 		case a == "-c" && i+1 < len(args):
 			k, v, _ := strings.Cut(args[i+1].text, "=")
+			if lk := strings.ToLower(k); lk == "core.worktree" || lk == "core.bare" {
+				c.redirect = true
+			}
 			if gitSensitiveKey.MatchString(strings.ToLower(k)) {
 				if strings.HasPrefix(strings.ToLower(k), "credential.") && safeCredentialHelper(v) {
 					credHelper = k // judged once the subcommand is known
@@ -1915,7 +1921,11 @@ func (c *classifier) git(args []word, cwd string) {
 			}
 			i += 2
 		case a == "--git-dir" || a == "--work-tree" || a == "--namespace":
+			c.redirect = true
 			i += 2
+		case strings.HasPrefix(a, "--git-dir=") || strings.HasPrefix(a, "--work-tree="):
+			c.redirect = true
+			i++
 		case strings.HasPrefix(a, "-"):
 			i++
 		default:
@@ -1929,7 +1939,7 @@ func (c *classifier) git(args []word, cwd string) {
 sub:
 	sub, rest := args[i].text, args[i+1:]
 	if credHelper != "" {
-		if sub == "push" && inOwnWorkbench(c.q.ProjectRoot, gcwd) && ownPush(c.q.ProjectRoot, rest) {
+		if sub == "push" && c.ownGit(gcwd) && ownPush(c.q.ProjectRoot, c.m.home, rest) {
 			c.addDisclose(policy.EntryProtectedPaths, credHelper, "pushes the lane's own workbench to its own remote with the gh credential helper")
 		} else {
 			c.add(policy.EntryProtectedPaths, credHelper, "sets a git config key that runs code or redirects hooks")
@@ -1942,7 +1952,7 @@ sub:
 		c.gitClean(rest, gcwd)
 	case "reset":
 		if hasLongFlag(rest, "--hard") {
-			if inOwnWorkbench(c.q.ProjectRoot, gcwd) {
+			if c.ownGit(gcwd) {
 				c.addDisclose(policy.EntryCriticalRm, "git reset --hard", "discards the working-tree changes of the lane's own workbench")
 			} else {
 				c.add(policy.EntryCriticalRm, "git reset --hard", "discards every working-tree change")
@@ -2249,4 +2259,10 @@ func (c *classifier) code(text, cwd string, depth int) {
 			}
 		}
 	}
+}
+
+// ownGit reports whether this git call provably runs in the lane's own
+// workbench (see ownGitCwd).
+func (c *classifier) ownGit(gcwd string) bool {
+	return ownGitCwd(c.q.ProjectRoot, c.q.Cwd, gcwd, c.cds, c.q.Command, c.redirect)
 }
