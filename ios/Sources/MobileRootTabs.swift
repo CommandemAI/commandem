@@ -14,6 +14,10 @@ enum MobileRootTab: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// The Needs you badge: pending reviews and approvals plus the owner steps
+    /// still waiting. Counts come from the Mac; this only adds them.
+    static func needsYouBadge(reviews: Int, steps: Int) -> Int { reviews + steps }
+
     var label: String {
         switch self {
         case .needsYou: "Needs you"
