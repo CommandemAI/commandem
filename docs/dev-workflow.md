@@ -496,6 +496,20 @@ exists in the public repo. Steps (owner machine, main HEAD committed):
    rewrites the checksum. It refuses without the approval variable. The first real notarization needs the
    owner's explicit approval; run it with `PACKAGE_ARGS=--dry-run` first.
 
+4. `make dmg DMG_ARGS=--dry-run` builds the release disk image from the
+   stapled staged app: `Commandem.app` plus an `/Applications` symlink,
+   `Commandem-<version>-b<build>-macos-<arch>.dmg` and a `.sha256` beside the
+   ZIP. Dry run signs ad-hoc, never calls `notarytool` or `stapler`, and prints
+   the identity selector, notary profile and artifact paths plus the "release
+   artifacts" list (ZIP and DMG checksum lines). Release day:
+   `COMMANDEM_NOTARIZE_APPROVED=1 COMMANDEM_NOTARY_PROFILE=<profile> make dmg DMG_ARGS=--notarize`
+   signs with the Developer ID identity (`menubar/signing-identity.sh`),
+   submits the DMG, staples and validates it, and rewrites the checksum. It
+   refuses without the approval variable and the profile, before building.
+   Sparkle's enclosure stays the ZIP: the appcast is unchanged and the DMG must
+   not be copied into the appcast archive directory. Nothing is uploaded;
+   publishing both files is a separate owner-approved step.
+
 After notarizing, `make verify-package VERIFY_ARGS="--zip <the zip>"` is the
 release gate: it unzips the shipped zip and fails unless the app is stapled
 (`stapler validate`), Gatekeeper accepts it as Notarized Developer ID, the feed
