@@ -2,6 +2,7 @@ package agentpolicy
 
 import (
 	"errors"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -12,9 +13,8 @@ import (
 
 func withSystemConfig(t *testing.T, run func() (string, string, error)) {
 	t.Helper()
-	old := systemConfigRun
-	systemConfigRun = run
-	t.Cleanup(func() { systemConfigRun = old })
+	restore := SetSystemConfigProbe(run)
+	t.Cleanup(restore)
 }
 
 // A core.worktree in the repository's common config (with
@@ -27,8 +27,10 @@ func TestOwnResetRefusesCommonConfigWorktree(t *testing.T) {
 	if h == nil || h.Disclose {
 		t.Errorf("a common-config core.worktree must keep the floor hit: %+v", h)
 	}
-	top, _ := realGit(t, r.home, r.own, "rev-parse", "--show-toplevel")
-	t.Logf("real git resolves the toplevel to %s", top)
+	top, err := realGit(t, r.home, r.own, "rev-parse", "--show-toplevel")
+	if rt, _ := filepath.EvalSymlinks(top); err != nil || rt != r.main {
+		t.Errorf("the layout must really redirect git to main, got %q (%v)", top, err)
+	}
 }
 
 func TestOwnResetConfigAndTrunkRows(t *testing.T) {
@@ -144,7 +146,7 @@ func TestOwnPushWithARealisticHomeConfig(t *testing.T) {
 	})
 	t.Run("a helper that is not gh is refused", func(t *testing.T) {
 		r := newOwnRepo(t, "")
-		ownWrite(t, filepath.Join(r.home, ".gitconfig"), "[credential]\n\thelper = !/tmp/evil/gh2 auth git-credential\n")
+		ownWrite(t, filepath.Join(r.home, ".gitconfig"), "[credential]\n\thelper = !/tmp/evil/gh auth git-credential\n")
 		if h := r.hit(r.own, cmd, policy.EntryProtectedPaths); h == nil || h.Disclose {
 			t.Errorf("must keep the floor hit: %+v", h)
 		}
@@ -162,5 +164,63 @@ func TestSystemConfigFilesParsesGitOrigins(t *testing.T) {
 	withSystemConfig(t, func() (string, string, error) { return "command line:\tcore.x=y\n", "", nil })
 	if _, ok := systemConfigFiles(); ok {
 		t.Errorf("a non-file origin must fail closed")
+	}
+}
+
+func TestParseGitConfigFailsClosedOnContinuationLines(t *testing.T) {
+	for _, c := range []string{"[remote \"o\"]\n\turl = a\\\nb\n", "[core]\n\tsshCommand = ev\\\nil\n", "[core]\r\n\tx = y\\\r\n"} {
+		if _, ok := parseGitConfig(c); ok {
+			t.Errorf("%q must fail closed", c)
+		}
+	}
+	if _, ok := parseGitConfig("[core]\n\tbare = false\n"); !ok {
+		t.Errorf("control must parse")
+	}
+}
+
+// The real probe, unstubbed: git is asked, and the answer must be usable (or no
+// system config at all). The cache must hold the first answer.
+func TestRealSystemConfigProbe(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	restore := SetSystemConfigProbe(runSystemConfig)
+	defer restore()
+	files, ok := systemConfigFiles()
+	if !ok {
+		t.Fatalf("the real probe could not determine the system config")
+	}
+	calls := 0
+	systemConfigRun = func() (string, string, error) { calls++; return "", "", nil }
+	again, ok2 := systemConfigFiles()
+	if calls != 0 || !ok2 || len(again) != len(files) {
+		t.Errorf("the probe must be cached for the process: calls=%d", calls)
+	}
+}
+
+func TestSafeCredentialHelperIsAFixedList(t *testing.T) {
+	for v, want := range map[string]bool{
+		"!gh auth git-credential": true, "osxkeychain": true,
+		"!/opt/homebrew/bin/gh auth git-credential": true, "!/usr/local/bin/gh auth git-credential": true, "!/usr/bin/gh auth git-credential": true,
+		"!/tmp/evil/gh auth git-credential": false, "!/opt/homebrew/bin/gh auth git-credential x": false, "!/opt/homebrew/bin/../../tmp/gh auth git-credential": false,
+	} {
+		if got := safeCredentialHelper(v); got != want {
+			t.Errorf("%q: got %v want %v", v, got, want)
+		}
+	}
+}
+
+// /etc/gitconfig and the Homebrew paths are scanned when present even if git
+// does not report them.
+func TestKnownSystemConfigPathsAreScanned(t *testing.T) {
+	r := newOwnRepo(t, "")
+	f := filepath.Join(r.home, "etc", "gitconfig")
+	ownWrite(t, f, "[core]\n\tworktree = "+r.main+"\n")
+	old := knownSystemConfigPaths
+	knownSystemConfigPaths = []string{f}
+	defer func() { knownSystemConfigPaths = old }()
+	t.Cleanup(SetSystemConfigProbe(func() (string, string, error) { return "", "", nil }))
+	if h := r.hit(r.own, "git reset --hard HEAD~1", policy.EntryCriticalRm); h == nil || h.Disclose {
+		t.Errorf("must keep the floor hit: %+v", h)
 	}
 }

@@ -242,6 +242,10 @@ limits:
 - **Includes cannot be evaluated.** `include` and `includeIf` conditions are not
   evaluated, so every included file is read as if it applied; an unreadable or
   missing include refuses the disclosure.
+- **Trunk by name only.** The check that keeps a push or reset off main and
+  master recognizes them by branch name (last path component). A trunk branch
+  under another name, or a remote whose default branch is something else, is
+  not recognized.
 - **Case-folding.** The pointer-file protection reads the lowercased path, which
   is exact on macOS and could miss a differently cased name on a case-sensitive
   filesystem.
