@@ -43,7 +43,7 @@ func TestSquadronFanoutPreview(t *testing.T) {
 
 func TestSquadronFanoutRefusesConflictsCapacityAndLanded(t *testing.T) {
 	c, repo, base := fanoutFixture(t)
-	tooMany := make([]map[string]any, 5)
+	tooMany := make([]map[string]any, 9) // one past the eight-slot Claude pool cap
 	for i := range tooMany {
 		id := fmt.Sprintf("worker-%d", i)
 		tooMany[i] = fanoutSlice(id, "internal/"+id)
