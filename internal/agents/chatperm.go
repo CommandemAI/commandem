@@ -628,7 +628,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	namedNote := ""
 	if p.ToolName == "Bash" || namedWriteTools[p.ToolName] {
 		var disclosed []agentpolicy.Hit
-		namedNote, disclosed = namedStopFor(currentPolicy, g.workingDir, p.ToolName, toolFilePath(p.ToolName, p.ToolInput),
+		namedNote, disclosed = namedStopForCwd(currentPolicy, g.workingDir, p.Cwd, p.ToolName, toolFilePath(p.ToolName, p.ToolInput),
 			bashCommand(p.ToolName, p.ToolInput), len(postureFiles) > 0, g.askMode())
 		g.discloseBuiltin(p.ToolName, policyQuery, disclosed)
 	}
@@ -752,10 +752,13 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// session "always allow" is NOT consent here: it is a token prefix
 		// (allowing "git" would cover "git reset --hard"), and audit C3 keeps
 		// the floor out of every standing grant.
-		if g.allowOverride {
-			g.discloseBuiltin(p.ToolName, policyQuery, []agentpolicy.Hit{{Entry: entry, Why: "the owner armed one-time floor overrides"}})
+		// The armed override never reaches an unattended run: that refusal
+		// stands below, so the allow is skipped here and the deny row is kept.
+		unattendedRun := g.approvalPosture.unattended || os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != ""
+		if g.allowOverride && !unattendedRun {
+			g.discloseBuiltin(p.ToolName, policyQuery, []agentpolicy.Hit{{Entry: entry, Why: "floor overrides are armed for this chat and stand for the whole session, so this built-in floor check ran without asking"}})
 			recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
-			writeDecision(conn, permDecision{Decision: "allow", Reason: "Built-in " + entry + " check disclosed; floor overrides are armed."})
+			writeDecision(conn, permDecision{Decision: "allow", Reason: "Built-in " + entry + " check disclosed; floor overrides are armed for this session."})
 			return
 		}
 		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
@@ -1995,10 +1998,20 @@ func fullNamedStop(eff policy.Effective, workingDir, tool, filePath, command str
 // gate can log and show it (owner rule 2026-12-09: prompt only in Ask mode or
 // when a rule the user set trips).
 func namedStopFor(eff policy.Effective, workingDir, tool, filePath, command string, postureHandled, askMode bool) (string, []agentpolicy.Hit) {
+	return namedStopForCwd(eff, workingDir, "", tool, filePath, command, postureHandled, askMode)
+}
+
+// namedStopForCwd is namedStopFor with the directory the tool call really runs
+// in (the hook payload's cwd, which a previous call's cd may have moved off the
+// workspace). Empty means the workspace.
+func namedStopForCwd(eff policy.Effective, workingDir, liveCwd, tool, filePath, command string, postureHandled, askMode bool) (string, []agentpolicy.Hit) {
 	home, _ := os.UserHomeDir()
+	if liveCwd == "" {
+		liveCwd = workingDir
+	}
 	q := agentpolicy.ProtectedQuery{
 		PostureQuery: agentpolicy.PostureQuery{
-			SupportDir: support.Dir(), Home: home, Cwd: workingDir, Tool: tool, FilePath: filePath, Command: command,
+			SupportDir: support.Dir(), Home: home, Cwd: liveCwd, Tool: tool, FilePath: filePath, Command: command,
 		},
 		ProjectRoot: workingDir,
 	}

@@ -25,6 +25,7 @@ type fullAccessFixture struct {
 	state  string
 	root   string
 	seen   []ChatEvent // every event observed, in order
+	cwd    string      // the hook payload's live cwd, when a test sets it
 }
 
 func newFullAccessFixture(t *testing.T, tier AutonomyTier, fullOrdinary bool, projectToml string) *fullAccessFixture {
@@ -76,7 +77,7 @@ func (f *fullAccessFixture) ask(t *testing.T, tool string, input map[string]stri
 // the owner approving it).
 func (f *fullAccessFixture) askWith(t *testing.T, tool string, input map[string]string, answer string) permDecision {
 	t.Helper()
-	payload, err := json.Marshal(map[string]any{"tool_name": tool, "tool_input": input, "tool_use_id": "id-" + tool + "-" + input["command"]})
+	payload, err := json.Marshal(map[string]any{"tool_name": tool, "tool_input": input, "tool_use_id": "id-" + tool + "-" + input["command"], "cwd": f.cwd})
 	if err != nil {
 		t.Fatal(err)
 	}
