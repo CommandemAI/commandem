@@ -213,7 +213,7 @@ struct SessionGraphCanvas: View {
     nonisolated static func layout(nodes: [SessionGraphNode], edges: [SessionGraphEdge], size: CGSize) -> [String: CGPoint] {
         let n = nodes.count
         guard n > 0 else { return [:] }
-        let idx = Dictionary(uniqueKeysWithValues: nodes.enumerated().map { ($1.id, $0) })
+        let idx = Dictionary(nodes.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
         let w = Double(size.width), h = Double(size.height)
         let k = (w * h / Double(n)).squareRoot() * 0.62   // ideal edge length
         var px = [Double](repeating: 0, count: n)

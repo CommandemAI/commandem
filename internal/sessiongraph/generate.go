@@ -203,6 +203,7 @@ func GenerateWithOptions(project string, data []SessionData, recorded []Branch,
 func generate(project string, data []SessionData, recorded []Branch,
 	embed func(string) ([]float32, error), scorer *ScorerProvenance) Graph {
 	g := Graph{Scorer: scorer, Nodes: []Node{}, Edges: []Edge{}}
+	data = firstPerNodeID(project, data)
 	nodeKeys := make([]string, len(data))
 	for i, sd := range data {
 		p := sd.Project // per-session project wins (cross-project graph); else the arg
@@ -508,3 +509,25 @@ var sessionStop = map[string]bool{
 }
 
 func round2(f float64) float64 { return math.Round(f*100) / 100 }
+
+// firstPerNodeID keeps the first session for each node id. The same provider
+// session can be discovered under two accounts; in a per-project graph the node
+// id is the raw session id, so both copies would emit one id twice and the app
+// graph view would trap building its id index (crash report
+// Commandem-2026-12-11-133231.ips). Input order (newest first) decides.
+func firstPerNodeID(project string, data []SessionData) []SessionData {
+	seen := make(map[string]bool, len(data))
+	out := make([]SessionData, 0, len(data))
+	for _, sd := range data {
+		id := sd.ID
+		if project == "" && (sd.Source != "" || sd.Account != "") {
+			id = MatrixNodeID(sd.Source, sd.Account, sd.ID)
+		}
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, sd)
+	}
+	return out
+}
