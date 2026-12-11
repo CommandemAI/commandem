@@ -65,6 +65,7 @@ class NeedsYouTest {
                     project: String, resume: String, message: String, idempotencyKey: String, agent: String,
                     mode: String, model: String, effort: String,
                     approve: Boolean,
+                    steering: Boolean,
                     onEvent: suspend (app.commandem.android.data.ChatEvent) -> Unit,
                 ) = no()
                 override suspend fun approvals() = no()
