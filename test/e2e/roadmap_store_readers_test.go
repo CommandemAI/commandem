@@ -236,6 +236,19 @@ func TestLandSmallResolvesCarriedMissionThroughStore(t *testing.T) {
 	if code == 0 || !strings.Contains(out, "land-small: Mission m-eeeeeeee") {
 		t.Fatalf("an unresolvable carried Mission was not refused (exit %d):\n%s", code, out)
 	}
+	// A trailer with trailing text, or several ids on one line, is checked id
+	// by id the way commit-msg reads it.
+	for _, trailer := range []string{"m-eeeeeeee (see notes)", "m-dddddddd, m-eeeeeeee"} {
+		home3 := t.TempDir()
+		work3 := landSmallRepo(t, home3, trailer)
+		store3, _ := newReaderStore(t, home3, work3, "landproj", map[string]string{
+			"m-dddddddd": missionToml("m-dddddddd", "now"),
+		})
+		out, code := runLandSmall(t, home3, work3, hookStoreEnv(t, home3, "COMMANDEM_ROADMAP_STORE="+store3))
+		if code == 0 || !strings.Contains(out, "land-small: Mission m-eeeeeeee") {
+			t.Fatalf("trailer %q hid an unresolvable id (exit %d):\n%s", trailer, code, out)
+		}
+	}
 	// Default unchanged: no store configured, no preflight line at all.
 	out, _ = runLandSmall(t, home, work, hookStoreEnv(t, home))
 	if strings.Contains(out, "PASS 8") || strings.Contains(out, "FAIL 8") {
@@ -272,5 +285,34 @@ func TestRoadmapPortAndResolveNameTheStore(t *testing.T) {
 	c2.gitRepo("beta")
 	if out, _, code := storeRun(t, c2, nil, "resolve", "beta", "--primary"); code != 0 || strings.Contains(out, "roadmap store") {
 		t.Fatalf("resolve with no store changed: exit %d %s", code, out)
+	}
+}
+
+// A normal repo (in-tree roadmap present) must never start a commandem process
+// from the ticket-stamp hook: the hook stays dependency-free there. The pinned
+// binary is a fake that records any call.
+func TestTicketStampSpawnsNoCommandemWithInTreeRoadmap(t *testing.T) {
+	home := t.TempDir()
+	work := newHookRepo(t, home, "stampproj", "name = \"stampproj\"\n")
+	seedSplitHookRoadmap(t, home, work)
+	installTicketStamp(t, work)
+	calls := filepath.Join(home, "fake-commandem-calls")
+	pin := filepath.Join(home, "go", "bin")
+	if err := os.MkdirAll(pin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeF(t, filepath.Join(pin, "commandem"), "#!/bin/sh\necho \"$@\" >> "+calls+"\nexit 1\n")
+	if err := os.Chmod(filepath.Join(pin, "commandem"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, errb, code := hookGit(t, home, work, nil, "commit", "-q", "--allow-empty", "-m", "feat: in-tree stamp")
+	if code != 0 {
+		t.Fatalf("commit: %s", errb)
+	}
+	if msg := lastMessage(t, home, work); !strings.Contains(msg, "#12") {
+		t.Fatalf("in-tree Mission not stamped #12:\n%s", msg)
+	}
+	if data, err := os.ReadFile(calls); err == nil {
+		t.Fatalf("the hook started commandem with an in-tree roadmap: %s", data)
 	}
 }

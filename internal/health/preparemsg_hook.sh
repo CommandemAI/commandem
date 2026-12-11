@@ -52,12 +52,16 @@ for m in commandem.toml polaris.toml; do
     break
 done
 
+# Only a repository with no in-tree roadmap asks commandem where a store is, so a
+# normal repo never starts a commandem process from this hook.
 ts_store=""
 ts_bin=""
-for ts_cand in "${HOME:-/nonexistent}/go/bin/commandem" /opt/homebrew/bin/commandem /usr/local/bin/commandem; do
-    if [ -x "$ts_cand" ]; then ts_bin="$ts_cand"; break; fi
-done
-[ -n "$ts_bin" ] && ts_store="$("$ts_bin" roadmap store-path 2>/dev/null || true)"
+if [ ! -f .commandem/roadmap/roadmap.toml ]; then
+    for ts_cand in "${HOME:-/nonexistent}/go/bin/commandem" /opt/homebrew/bin/commandem /usr/local/bin/commandem; do
+        if [ -x "$ts_cand" ]; then ts_bin="$ts_cand"; break; fi
+    done
+    [ -n "$ts_bin" ] && ts_store="$("$ts_bin" roadmap store-path 2>/dev/null || true)"
+fi
 [ -n "$ts_store" ] && [ -f "$ts_store/roadmap.toml" ] || ts_store=""
 ts_files=""
 if [ -n "$ts_store" ]; then
