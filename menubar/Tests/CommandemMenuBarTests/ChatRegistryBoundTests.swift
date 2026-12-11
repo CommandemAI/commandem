@@ -15,11 +15,24 @@ import XCTest
 @MainActor
 final class ChatRegistryBoundTests: XCTestCase {
 
-    func testRegistryStaysBounded() {
+    // Eviction is deferred one main-queue turn (never inside a lookup), and a
+    // pass spares keys touched since the previous pass, so the bound is
+    // reached after the second pass.
+    private func drainEviction() async {
+        await withCheckedContinuation { (k: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async { k.resume() }
+        }
+        // Past the delayed follow-up pass.
+        try? await Task.sleep(nanoseconds: 600_000_000)
+    }
+
+    func testRegistryStaysBounded() async {
         let r = ChatRegistry.shared
         for i in 0..<(ChatRegistry.maxRetainedChats + 12) {
             _ = r.chat(for: "bound-probe-\(i)")
         }
+        await drainEviction()
+        await drainEviction()
         XCTAssertLessThanOrEqual(r.liveChatCountForTesting,
                                  ChatRegistry.maxRetainedChats + 1,
                                  "registry grew without bound as projects were browsed")
@@ -53,7 +66,7 @@ final class ChatRegistryBoundTests: XCTestCase {
     // DEAD instance forever: a blank transcript under a 6-message session
     // badge. The window now reports displayed projects via setDisplayed and
     // both eviction paths spare them.
-    func testDisplayedChatSurvivesLookupChurn() {
+    func testDisplayedChatSurvivesLookupChurn() async {
         let r = ChatRegistry.shared
         defer { r.setDisplayed([]) }  // never leak the pin into other tests
 
@@ -64,6 +77,8 @@ final class ChatRegistryBoundTests: XCTestCase {
         for i in 0..<(ChatRegistry.maxRetainedChats + 8) {
             _ = r.chat(for: "pin-churn-\(i)")
         }
+        await drainEviction()
+        await drainEviction()
         XCTAssertTrue(r.chat(for: "pin-displayed") === hosted, """
             the displayed pane's chat was evicted by other projects' lookups \
             -- the hosted (keyed) pane would observe a dead instance and \
@@ -77,6 +92,8 @@ final class ChatRegistryBoundTests: XCTestCase {
         for i in 0..<(ChatRegistry.maxRetainedChats + 8) {
             _ = r.chat(for: "pin-churn2-\(i)")
         }
+        await drainEviction()
+        await drainEviction()
         XCTAssertFalse(r.chat(for: "pin-unpinned") === unpinned,
                        "control failed: churn no longer evicts, the pin assertion above is vacuous")
     }

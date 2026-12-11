@@ -10383,26 +10383,38 @@ final class ChatRegistry: ObservableObject {
         await startupHistoryTask?.value
     }
 
-    func chat(for project: String, secondary: Bool = false,
-              agent: String? = nil) -> CommandemChat {
-        chat(project: project, key: Self.storageKey(for: project, secondary: secondary),
-             agent: agent)
+    // MARK: Deferred eviction
+
+    /// Keys looked up since the last eviction pass. Every one is spared by
+    /// the next pass, so a chat a pane body just asked for is never reaped
+    /// before the pane has rendered it.
+    private var touchedSinceEviction: Set<String> = []
+    private var evictionPassScheduled = false
+
+    /// Delay of the follow-up pass that finishes enforcing the cap. It must
+    /// outlast a render so the on-screen chats are touched again (and
+    /// `displayedPanes` is set) before they could be considered idle.
+    static let evictionFollowUpDelay: TimeInterval = 0.25
+
+    private func scheduleDeferredEviction(after delay: TimeInterval = 0) {
+        guard !evictionPassScheduled else { return }
+        evictionPassScheduled = true
+        let run: @Sendable () -> Void = { [weak self] in
+            MainActor.assumeIsolated { self?.runDeferredEviction() }
+        }
+        if delay > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: run)
+        } else {
+            DispatchQueue.main.async(execute: run)
+        }
     }
 
-    /// The chat for any namespace (a pane key or a chat tab). Displayed-pane
-    /// bookkeeping is by the BASE pane key, so the selected tab's chat is the
-    /// one protected from eviction while its pane is on screen.
-    func chat(project: String, key namespace: String,
-              agent: String? = nil) -> CommandemChat {
-        let provider = resolvedAgent(project: project, key: namespace, requested: agent)
-        let paneKey = Self.basePaneKey(namespace)
-        let key = Self.chatStorageKey(key: namespace, agent: provider)
-        if let c = chats[key] {
-            if displayedPanes.contains(paneKey), isSelectedNamespace(namespace) {
-                displayedChatsByPane[paneKey] = key
-            }
-            return c
-        }
+    /// The dead-empty and count-cap reap, off the lookup path. Spares every
+    /// key touched since the previous pass plus running and displayed chats.
+    private func runDeferredEviction() {
+        evictionPassScheduled = false
+        let touched = touchedSinceEviction
+        touchedSinceEviction = []
         // Reap every OTHER project's chat that is NOT currently
         // running. Never-started and stopped/exited chats hold nothing
         // unrecoverable: a revisit re-creates the chat and
@@ -10425,7 +10437,7 @@ final class ChatRegistry: ObservableObject {
         // unreferenced. Confirmed by logging ObjectIdentifier from the empty
         // overlay: a different object every frame, all with msgs=0.
         let dead = chats.keys.filter {
-            guard $0 != key, !isDisplayed($0), let c = chats[$0] else { return false }
+            guard !touched.contains($0), !isDisplayed($0), let c = chats[$0] else { return false }
             // A chat must have HAD its chance before it can be called dead.
             // A freshly-created one has not started yet (start() is async and
             // claude takes ~3s), so without `everStarted` a sibling pane's
@@ -10438,7 +10450,7 @@ final class ChatRegistry: ObservableObject {
             return c.everStarted && !c.isRunning && !c.hasMessages
         }
         for k in dead {
-            ChatTrace.noteOffMain("registry-eviction key=\(Self.traceKey(k)) reason=dead-empty requested=\(Self.traceKey(key))")
+            ChatTrace.noteOffMain("registry-eviction key=\(Self.traceKey(k)) reason=dead-empty touched=\(touched.count)")
             chats[k]?.endRecoveryLifetime(reason: "registry-eviction")
             chats[k]?.stop()
             chats.removeValue(forKey: k)
@@ -10455,22 +10467,57 @@ final class ChatRegistry: ObservableObject {
         // Keep the most recent idle chats, drop the oldest. A dropped
         // transcript is NOT lost: revisiting the project re-creates the chat
         // and resume-replays it, which is the design's own fallback.
-        idleOrder.removeAll { $0 == key }
-        idleOrder.append(key)
         if chats.count > Self.maxRetainedChats {
             for k in idleOrder where chats.count > Self.maxRetainedChats {
                 // Spare running chats, the requested project, and the chats a
                 // visible pane is hosting (see `displayedChatsByPane` -- evicting an
                 // on-screen chat blanks the pane; the 2026-08-09 field report).
-                guard k != key, !isDisplayed(k),
+                guard !touched.contains(k), !isDisplayed(k),
                       let c = chats[k], !c.isRunning else { continue }
-                ChatTrace.noteOffMain("registry-eviction key=\(Self.traceKey(k)) reason=count-cap count=\(chats.count) requested=\(Self.traceKey(key))")
+                ChatTrace.noteOffMain("registry-eviction key=\(Self.traceKey(k)) reason=count-cap count=\(chats.count) touched=\(touched.count)")
                 c.endRecoveryLifetime(reason: "registry-eviction")
                 c.stop()
                 chats.removeValue(forKey: k)
                 idleOrder.removeAll { $0 == k }
             }
         }
+        // Still over the bound only because this pass spared touched keys:
+        // run once more (touched is now empty) so the cap is eventually enforced.
+        if !touched.isEmpty, chats.count > Self.maxRetainedChats { scheduleDeferredEviction(after: Self.evictionFollowUpDelay) }
+    }
+
+    func chat(for project: String, secondary: Bool = false,
+              agent: String? = nil) -> CommandemChat {
+        chat(project: project, key: Self.storageKey(for: project, secondary: secondary),
+             agent: agent)
+    }
+
+    /// The chat for any namespace (a pane key or a chat tab). Displayed-pane
+    /// bookkeeping is by the BASE pane key, so the selected tab's chat is the
+    /// one protected from eviction while its pane is on screen.
+    func chat(project: String, key namespace: String,
+              agent: String? = nil) -> CommandemChat {
+        let provider = resolvedAgent(project: project, key: namespace, requested: agent)
+        let paneKey = Self.basePaneKey(namespace)
+        let key = Self.chatStorageKey(key: namespace, agent: provider)
+        touchedSinceEviction.insert(key)
+        if let c = chats[key] {
+            if displayedPanes.contains(paneKey), isSelectedNamespace(namespace) {
+                displayedChatsByPane[paneKey] = key
+            }
+            return c
+        }
+        // Eviction never runs inside a lookup (2026-12-11 storm: a project
+        // switch made the count cap evict the ON-SCREEN secondary chat, the
+        // second pane recreated it, and the next lookup evicted it again; the
+        // remount ping-pong bumped ChatIdentityMemo's generation 4400 times in
+        // 4 minutes and ended in an AppKit update-constraints exception).
+        // displayedPanes is only set after render, so a guard at lookup time
+        // cannot see the chat a pane is about to show. The lookup records its
+        // key and one coalesced pass runs on the next main-queue turn.
+        idleOrder.removeAll { $0 == key }
+        idleOrder.append(key)
+        scheduleDeferredEviction()
         let c = CommandemChat()
         if let recoveryInbox { c.bindPrivacyRecoveryInbox(recoveryInbox) }
         // Attribution from birth: chat_events.log lines used to print an
