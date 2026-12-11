@@ -12,7 +12,6 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/contract"
@@ -868,7 +867,7 @@ func ensureChatsDir(dir string) error {
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return fmt.Errorf("%s is not a real directory", dir)
 	}
-	if st, ok := info.Sys().(*syscall.Stat_t); ok && int(st.Uid) != os.Getuid() {
+	if !ownedByCurrentUser(info) {
 		return fmt.Errorf("%s is not owned by the current user", dir)
 	}
 	if info.Mode().Perm() != 0o700 {
