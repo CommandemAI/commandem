@@ -1105,11 +1105,15 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			card.ConfirmID = evidenceID
 			// Audit instrument (Mission m-54f50827): say which branch asked, so a
 			// presented card never reads cause "unknown" with no explanation.
-			branch, branchAsk := codexCardBranch(eff, opts, card.Tool, p.Command, nativeExpansion, grantMatch.inactiveReason != "", childAskNote, paths)
-			noteEngineCardTrace(evidenceID, codexCardTrace(branch, p.Command, p.ThreadID == sid, p.TurnID == turnID, p.ItemID != ""))
-			if branch == codexBranchPolicyAsk && card.approvalPolicyCause == "" {
-				card.approvalPolicyCause, card.approvalPolicyNote = CauseAskRule, branchAsk
-			}
+			reasons, branchAsk := codexCardReasons(eff, opts, card.Tool, p.Command, nativeExpansion, grantMatch.inactiveReason != "", childAskNote, paths)
+			noteEngineCardTrace(evidenceID, codexCardTrace(reasons, p.Command, codexCardFacts{
+				ThreadMatch: p.ThreadID == sid, TurnMatch: p.TurnID == turnID, HasItem: p.ItemID != "",
+				Autonomy: opts.Autonomy, FullAuto: fullAuto, FullLifted: fullLifted, Actions: len(actions),
+				GrantRoot: p.GrantRoot != "", EnvironmentID: p.EnvironmentID != "",
+				Net: (len(p.NetworkApprovalContext) > 0 && string(p.NetworkApprovalContext) != "null") ||
+					(len(p.ProposedNetworkPolicyAmendments) > 0 && string(p.ProposedNetworkPolicyAmendments) != "null" && string(p.ProposedNetworkPolicyAmendments) != "[]"),
+			}))
+			applyCodexCardCause(&card, reasons, branchAsk)
 			if childAskNote != "" && card.approvalPolicyCause == "" {
 				card.approvalPolicyCause, card.approvalPolicyNote = CauseAskRule, childAskNote
 			}
@@ -1121,6 +1125,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				// is not in pending yet, so resolve its journal exactly once here;
 				// the defer still owns any older pending requests.
 				recordApproval(evidence, "resolved", "cancelled", "session_end", "", "provider")
+				takeEngineCardTrace(evidenceID)
 				return sid, pauseErr
 			}
 			if pauseErr != nil || !paused {
