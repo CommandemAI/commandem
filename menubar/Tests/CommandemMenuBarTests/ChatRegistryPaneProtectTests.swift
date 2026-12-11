@@ -35,7 +35,15 @@ final class ChatRegistryPaneProtectTests: XCTestCase {
         super.tearDown()
     }
 
-    func testPaneOwnChatSurvivesChurnWhileAnotherTabIsSelected() {
+    /// Eviction is deferred: one main-queue turn, then a delayed follow-up.
+    private func drainEviction() async {
+        await withCheckedContinuation { (k: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async { k.resume() }
+        }
+        try? await Task.sleep(nanoseconds: 600_000_000)
+    }
+
+    func testPaneOwnChatSurvivesChurnWhileAnotherTabIsSelected() async {
         let r = ChatRegistry.shared
         let pane = "pane-protect-" + UUID().uuidString
         _ = ChatTabStore.addTab(to: pane)
@@ -53,6 +61,7 @@ final class ChatRegistryPaneProtectTests: XCTestCase {
             for i in 0..<(ChatRegistry.maxRetainedChats + 2) {
                 _ = r.chat(for: "pane-protect-churn-\(round)-\(i)-" + pane)
             }
+            await drainEviction()
         }
         let gen = memo.component(project: pane, id: ObjectIdentifier(r.chat(for: pane)))
         XCTAssertEqual(gen, 0, "the displayed pane's own chat was evicted while another tab was "
@@ -70,6 +79,7 @@ final class ChatRegistryPaneProtectTests: XCTestCase {
             for i in 0..<(ChatRegistry.maxRetainedChats + 2) {
                 _ = r.chat(for: "pane-protect-ctl-\(round)-\(i)-" + pane)
             }
+            await drainEviction()
         }
         XCTAssertGreaterThan(ctl.component(project: pane, id: ObjectIdentifier(r.chat(for: pane))), 0,
                              "control failed: churn no longer evicts an undisplayed chat")
