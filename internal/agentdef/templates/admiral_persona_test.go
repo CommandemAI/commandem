@@ -3,6 +3,7 @@ package templates
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -134,6 +135,38 @@ var admiralVoiceWant = []string{
 	"name it by its role or job",
 	"never just \"my sub-agent\" or \"a sub-agent\"",
 	"join it to the squadron under the same name",
+	// Owner 2026-12-11: the Admiral chat was sent "Use the admiral subagent to
+	// handle this request:" on every turn, and the session spawned a second
+	// Admiral and narrated it in the third person.
+	admiralDelegationLeadWant,
+}
+
+const admiralDelegationLeadWant = "A turn that starts \"Use the admiral subagent\" or \"Use the commander subagent\" is addressed to you: " +
+	"do the work yourself, and never start an Admiral or Commander sub-agent."
+
+// admiralSelfNarration matches the persona describing the Admiral in the third
+// person ("the Admiral relays ..."), the wording a model copies into replies.
+// Text inside double quotes is an example of what not to say and is skipped.
+var admiralSelfNarration = regexp.MustCompile(`(?i)\bthe (admiral|commander) (is|will|does|did|has|asks|relays|keeps|stays|takes|owns|hands|decides|sees|reads|handles|starts|runs|says)\b`)
+var quotedSpan = regexp.MustCompile(`"[^"]*"`)
+
+func TestAdmiralPersonaDoesNotNarrateItselfInThirdPerson(t *testing.T) {
+	_, _, admiral := agentFile(t, "admiral.md")
+	_, _, alias := agentFile(t, "commander.md")
+	doc, err := Store().LoadTemplate("commander")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{
+		"admiral.md":     admiral,
+		"commander.md":   alias,
+		"commander.toml": doc.Definition.System,
+	} {
+		bare := quotedSpan.ReplaceAllString(strings.Join(strings.Fields(text), " "), `""`)
+		if m := admiralSelfNarration.FindAllString(bare, -1); len(m) > 0 {
+			t.Errorf("%s narrates the Admiral in the third person (say \"you\"): %q", name, m)
+		}
+	}
 }
 
 func TestAdmiralCopiesSpeakInFirstPersonAndNameHelpers(t *testing.T) {

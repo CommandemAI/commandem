@@ -1317,7 +1317,8 @@ extension ChatPaneView {
             // "Commander, ..."): the bubble stays as typed, the wire delegates to
             // the orchestrator subagent (claude's documented delegation).
             chat.sendOwnerMessage(text, images: chat.pendingImages,
-                      wire: CommanderSummon.outgoing(typed: text, agentName: AgentIdentityPrefs.name),
+                      wire: CommanderSummon.outgoing(typed: text, agentName: AgentIdentityPrefs.name,
+                                                     inAdmiralTab: AdmiralTab.isTab(namespace: chatNamespace)),
                       roadmapRef: roadmapRef, authorship: authorship)
             chat.pendingImages.removeAll()
         } else {
