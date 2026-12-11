@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/CommandemAI/commandem/internal/agentpolicy"
 	"github.com/CommandemAI/commandem/internal/policy"
 )
 
@@ -186,6 +187,8 @@ func ownGateFixture(t *testing.T) (f *fullAccessFixture, main, own, other string
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", home)
+	// No git subprocess and no machine system config in the gate fixtures.
+	t.Cleanup(agentpolicy.SetSystemConfigProbe(func() (string, string, error) { return "", "", nil }))
 	main = filepath.Join(home, "Code", "Commandem")
 	wt := filepath.Join(home, "Code", "worktrees")
 	own, other = filepath.Join(wt, "commandem-claude-9"), filepath.Join(wt, "commandem-claude-8")

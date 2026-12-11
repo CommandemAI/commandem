@@ -20,11 +20,11 @@ func safeCredentialHelper(v string) bool {
 	case "!gh auth git-credential", "osxkeychain":
 		return true
 	}
-	// An absolute path to gh, as the gh installer writes into ~/.gitconfig.
-	if p, ok := strings.CutPrefix(v, "!"); ok {
-		if bin, args, found := strings.Cut(p, " "); found && args == "auth git-credential" && filepath.IsAbs(bin) && filepath.Base(bin) == "gh" && !strings.ContainsAny(bin, " \t$`;&|()<>'\"\\") {
-			return true
-		}
+	// The gh installer writes an absolute path into ~/.gitconfig. Only the
+	// fixed install locations count; any other path runs whatever is there.
+	switch v {
+	case "!/opt/homebrew/bin/gh auth git-credential", "!/usr/local/bin/gh auth git-credential", "!/usr/bin/gh auth git-credential":
+		return true
 	}
 	return false
 }
