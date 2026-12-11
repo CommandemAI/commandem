@@ -270,8 +270,8 @@ enum HostReassignLog {
         lock.unlock()
         RenderWatch.noteHostReassign(desc)
         if changed.contains("chatgen"),
-           chatGenTripwire.note(at: now.timeIntervalSinceReferenceDate) {
-            RenderWatch.reportChatGenStorm(desc)
+           let count = chatGenTripwire.note(at: now.timeIntervalSinceReferenceDate) {
+            RenderWatch.reportChatGenStorm(desc, recent: count)
         }
     }
 
