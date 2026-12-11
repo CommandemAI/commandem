@@ -15,8 +15,8 @@
 # Without --notarize: build the DMG and sign it (Developer ID required).
 # With --notarize: also `notarytool submit --wait`, `stapler staple`, validate,
 # Gatekeeper assess, and rewrite the checksum. A real submission REFUSES unless
-# COMMANDEM_NOTARIZE_APPROVED=1 (owner approval) and COMMANDEM_NOTARY_PROFILE
-# (a stored notarytool credential profile) are set, the same guard as
+# COMMANDEM_NOTARIZE_APPROVED=1 (owner approval) is set and COMMANDEM_NOTARY_PROFILE
+# (a stored notarytool credential profile, default "commandem") is non-empty, the same guard as
 # `make notarize` and notarize-cli.sh.
 #
 # --dry-run: builds the DMG locally with hdiutil, signs it ad-hoc without a
@@ -55,6 +55,10 @@ while [ $# -gt 0 ]; do
   shift
 done
 
+# The stored notarytool credential profile defaults to "commandem" when the variable
+# is unset (an explicitly empty value still refuses). Using it stays approval-gated.
+COMMANDEM_NOTARY_PROFILE="${COMMANDEM_NOTARY_PROFILE-commandem}"
+
 # Approval guard first: nothing is built or signed for a refused real submit.
 if [ "${NOTARIZE}" = 1 ] && [ "${DRY}" = 0 ]; then
   [ "${COMMANDEM_NOTARIZE_APPROVED:-}" = "1" ] \
@@ -86,10 +90,11 @@ ZIP="${OUT}/${BASE}.zip"
 [ -f "${IDENTITY_LIB}" ] || die "identity helper not found: ${IDENTITY_LIB}"
 # shellcheck disable=SC1090
 source "${IDENTITY_LIB}"
-IDENTITY="$(commandem_codesign_identity || true)"
+IDENTITY=""
 if [ "${DRY}" = 1 ]; then
-  SIGN_ID="-"; TS_FLAG="--timestamp=none"
+  SIGN_ID="-"; TS_FLAG="--timestamp=none"   # dry run: no identity lookup, never a real identity
 else
+  IDENTITY="$(commandem_codesign_identity || true)"
   { [ -n "${IDENTITY}" ] && [ "${IDENTITY}" != "-" ]; } \
     || die "no Developer ID signing identity: set COMMANDEM_CODESIGN_IDENTITY or install a Developer ID Application certificate."
   SIGN_ID="${IDENTITY}"; TS_FLAG="--timestamp"
@@ -97,7 +102,7 @@ fi
 
 [ "${DRY}" = 1 ] && echo "make-dmg: DRY RUN: the image is built locally and signed ad-hoc; notarytool, stapler and uploads are only printed"
 echo "make-dmg: version ${VERSION} build ${BUILD_NUMBER} arch ${ARCH}"
-echo "make-dmg: identity ${IDENTITY:-<none>} (selector only); this run signs with ${SIGN_ID}"
+echo "make-dmg: identity ${IDENTITY:-<not looked up in a dry run>} (selector only); this run signs with ${SIGN_ID}"
 echo "make-dmg: notary profile ${COMMANDEM_NOTARY_PROFILE:-<unset>} (notarytool keychain profile)"
 echo "make-dmg: app ${APP}"
 echo "make-dmg: dmg ${DMG}"
