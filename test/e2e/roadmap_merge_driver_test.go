@@ -68,7 +68,7 @@ func TestRoadmapMergeDriverRunsWithoutCommandemOnPATH(t *testing.T) {
 					"scripts/git-hooks/post-merge", "scripts/git-hooks/pre-push",
 					"scripts/git-hooks/primary-write-window.sh",
 					"scripts/git-hooks/install-merge-guard.sh",
-					"scripts/git-hooks/commit-msg"} {
+					"scripts/git-hooks/commit-msg", "scripts/git-hooks/prepare-commit-msg"} {
 					contents, err := os.ReadFile(filepath.Join("..", "..", name))
 					if err != nil {
 						t.Fatal(err)
