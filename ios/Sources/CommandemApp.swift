@@ -296,6 +296,10 @@ struct RootView: View {
         .onChange(of: changeFeed.needsYouTick) { _, _ in
             Task { await reviews.refresh(api) }
         }
+        // Your steps read again when needs_you moves (a new step was filed or one was answered on the Mac).
+        .onChange(of: changeFeed.stepsTick) { _, _ in
+            Task { await ownerSteps.refresh(api) }
+        }
         .task(id: "\(api.activeProfileID ?? "unprofiled"):\(api.demo)") {
             reviews.reset()
             ownerSteps.reset()
