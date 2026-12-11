@@ -37,4 +37,26 @@ final class SessionGraphLayoutTests: XCTestCase {
             XCTAssertLessThanOrEqual(point.y, size.height)
         }
     }
+
+    /// Crash 2026-12-11 (Commandem-2026-12-11-133231.ips, build 11030): two
+    /// nodes sharing an id trapped Dictionary(uniqueKeysWithValues:) inside
+    /// SessionGraphView.body. A trap cannot be caught in XCTest, so this runs
+    /// the builders directly on the fixed code; the old code was convicted by
+    /// the crash report, not by a red run.
+    func testDuplicateNodeIDsNeverTrapTheGraphBuilders() throws {
+        let json = """
+        {"nodes":[
+          {"id":"dup","title":"First","root":true,"source":"claude","project":"A"},
+          {"id":"dup","title":"Second","root":false,"source":"codex","project":"B"},
+          {"id":"solo","title":"","root":false,"source":"claude","project":"A"}],
+         "edges":[{"parent":"dup","child":"solo","kind":"branch","weight":1}]}
+        """
+        let data = try JSONDecoder().decode(SessionGraphData.self, from: Data(json.utf8))
+        XCTAssertEqual(SessionGraphView.titleIndex(data.nodes), ["dup": "First", "solo": "(untitled)"])
+        let points = SessionGraphCanvas.layout(nodes: data.nodes, edges: data.edges,
+                                               size: CGSize(width: 400, height: 300))
+        XCTAssertEqual(Set(points.keys), ["dup", "solo"])
+        let derived = AllSessionsGraphView.derive(data)
+        XCTAssertEqual(derived.projectCount, 2)
+    }
 }

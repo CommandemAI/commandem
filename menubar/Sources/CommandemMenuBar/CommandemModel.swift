@@ -394,10 +394,10 @@ final class CommandemModel {
 
     private func reconcileOptimisticAttentionDismissals() {
         guard !optimisticAttentionDismissals.isEmpty else { return }
-        let rawAttention = Dictionary(uniqueKeysWithValues: projects.compactMap { project in
+        let rawAttention = Dictionary(projects.compactMap { project in
             project.bucket == AttentionBucket.attention.rawValue
                 ? (project.name, project) : nil
-        })
+        }, uniquingKeysWith: { first, _ in first })
         optimisticAttentionDismissals = optimisticAttentionDismissals.filter {
             name, dismissedSnapshot in rawAttention[name] == dismissedSnapshot
         }

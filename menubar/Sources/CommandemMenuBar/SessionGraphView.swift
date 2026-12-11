@@ -150,7 +150,7 @@ struct SessionGraphView: View {
 
     private func graph(_ data: SessionGraphData) -> some View {
         // Index helpers.
-        let title = Dictionary(uniqueKeysWithValues: data.nodes.map { ($0.id, displayTitle($0)) })
+        let title = Self.titleIndex(data.nodes)
         let branch = data.edges.filter { $0.kind == "branch" || $0.kind == "handoff" }
         let similar = data.edges.filter { $0.kind == "similar" }
         let evidenceCount = Dictionary(grouping: data.evidence_edges ?? [], by: \.session).mapValues(\.count)
@@ -233,7 +233,13 @@ struct SessionGraphView: View {
             .providerElevatedFillGround(fallbackOpacity: 0.06)
     }
 
-    private func displayTitle(_ n: SessionGraphNode) -> String {
+    /// Node id -> display title. Decoded graph data may repeat an id, so the
+    /// first node wins; this must never trap (a view body calls it).
+    static func titleIndex(_ nodes: [SessionGraphNode]) -> [String: String] {
+        Dictionary(nodes.map { ($0.id, displayTitle($0)) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private static func displayTitle(_ n: SessionGraphNode) -> String {
         let t = (n.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return t.isEmpty ? "(untitled)" : t
     }

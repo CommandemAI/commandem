@@ -137,7 +137,7 @@ struct ClaudeModelCatalogueSnapshot: Codable, Sendable, Equatable {
               let models = wire.catalog?.first(where: { $0.id == "claude" })?.models.`static`,
               models.count <= 256, Set(models.map(\.id)).count == models.count,
               models.allSatisfy({ valid($0.id) && ($0.label.isEmpty || valid($0.label)) }) else { return nil }
-        return (models.map(\.id), Dictionary(uniqueKeysWithValues: models.map { ($0.id, $0.label.isEmpty ? $0.id : $0.label) }))
+        return (models.map(\.id), Dictionary(models.map { ($0.id, $0.label.isEmpty ? $0.id : $0.label) }, uniquingKeysWith: { first, _ in first }))
     }
     @discardableResult func acceptDeclaration(_ data: Data) -> Bool {
         guard let (models, labels) = Self.declaration(data) else { return false }
