@@ -296,7 +296,7 @@ class AdmiralComposerTest {
         override suspend fun chatOptions(project: String?) = throw NotImplementedError()
         override suspend fun sendChatTurn(
             project: String, resume: String, message: String, idempotencyKey: String, agent: String,
-            mode: String, model: String, effort: String, onEvent: suspend (ChatEvent) -> Unit,
+            mode: String, model: String, effort: String, approve: Boolean, onEvent: suspend (ChatEvent) -> Unit,
         ) = throw NotImplementedError()
         override suspend fun approvals() = throw NotImplementedError()
         override suspend fun approvalDecision(id: String, decision: String, reason: String, scope: String) = throw NotImplementedError()

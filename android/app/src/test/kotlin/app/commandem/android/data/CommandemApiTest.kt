@@ -421,4 +421,57 @@ class CommandemApiTest {
         }
         assertEquals(0, eventCount)
     }
+
+    @Test
+    fun chatDecisionPostsTheKeyConfirmIdDecisionAndRememberScope() = runBlocking {
+        var seen: FakeHttpServer.RecordedRequest? = null
+        server.onPath("/api/chat/decision") { request ->
+            seen = request
+            FakeHttpServer.CannedResponse(200, """{"ok":true}""")
+        }
+        val api = HttpCommandemApi(Connection(baseUrl = baseUrl, token = "t"))
+        api.chatDecision(key = "idem-1", confirmId = "c-1", decision = "allow", scope = "project")
+        assertEquals("POST", seen!!.method)
+        val body = seen!!.body
+        assertTrue(body, body.contains("\"key\":\"idem-1\""))
+        assertTrue(body, body.contains("\"confirm_id\":\"c-1\""))
+        assertTrue(body, body.contains("\"decision\":\"allow\""))
+        assertTrue(body, body.contains("\"scope\":\"project\""))
+        assertTrue(body, body.contains("\"source\":\"mobile\""))
+    }
+
+    @Test
+    fun aOneTimeDenyOmitsTheScopeAndAServerRefusalSurfaces() = runBlocking {
+        var body = ""
+        server.onPath("/api/chat/decision") { request ->
+            body = request.body
+            FakeHttpServer.CannedResponse(404, """{"error":"no pending approval turn for that key"}""")
+        }
+        val api = HttpCommandemApi(Connection(baseUrl = baseUrl, token = "t"))
+        try {
+            api.chatDecision(key = "idem-1", confirmId = "c-1", decision = "deny")
+            fail("expected an ApiException on 404")
+        } catch (e: ApiException) {
+            assertEquals(404, e.statusCode)
+            assertTrue(e.message.orEmpty(), e.message.orEmpty().contains("no pending approval turn"))
+        }
+        assertFalse(body, body.contains("\"scope\":\"project\""))
+        assertFalse(body, body.contains("\"scope\":\"global\""))
+    }
+
+    @Test
+    fun anApprovingTurnOptsInWithApproveAndTheSameKey() = runBlocking {
+        var sawBody = ""
+        server.onPath("/api/chat") { request ->
+            sawBody = request.body
+            FakeHttpServer.CannedResponse(200, """{"event":"result","ts":"2026-10-14T00:00:02Z"}""")
+        }
+        val api = HttpCommandemApi(Connection(baseUrl = baseUrl, token = "t"))
+        api.sendChatTurn(
+            project = "p", resume = "", message = "hi", idempotencyKey = "idem-9",
+            mode = "default", approve = true, onEvent = {},
+        )
+        assertTrue(sawBody, sawBody.contains("\"approve\":true"))
+        assertTrue(sawBody, sawBody.contains("\"idempotency_key\":\"idem-9\""))
+    }
 }

@@ -59,6 +59,7 @@ class AccessModeScreenTest {
         override suspend fun sendChatTurn(
             project: String, resume: String, message: String, idempotencyKey: String,
             agent: String, mode: String, model: String, effort: String,
+            approve: Boolean,
             onEvent: suspend (ChatEvent) -> Unit,
         ) { sentModes.add(mode) }
         override suspend fun approvals() = ApprovalsResponse(

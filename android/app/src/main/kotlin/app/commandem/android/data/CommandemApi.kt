@@ -130,8 +130,19 @@ interface CommandemApi {
         mode: String = "",
         model: String = "",
         effort: String = "",
+        approve: Boolean = false,
         onEvent: suspend (ChatEvent) -> Unit,
     )
+
+    /**
+     * POST /api/chat/decision: answer one `confirm` event of the running turn
+     * [key] (the turn's idempotency key; the turn must have been sent with
+     * approve = true). [scope] is "" for one time, or "project" / "global" to
+     * remember an allow; the server binds the remembered pattern itself.
+     */
+    suspend fun chatDecision(key: String, confirmId: String, decision: String, scope: String = "") {
+        throw ApiException("This connection cannot answer approvals.")
+    }
 
     /** GET /api/approvals: the redacted, paired-device-safe pending-approval list. */
     suspend fun approvals(): ApprovalsResponse
@@ -287,6 +298,7 @@ internal fun chatOptionsUrl(base: String, project: String?): String {
     return if (project.isNullOrBlank()) root else "$root?project=${URLEncoder.encode(project, "UTF-8")}"
 }
 internal fun chatUrl(base: String): String = "${normalizeBaseUrl(base)}/api/chat"
+internal fun chatDecisionUrl(base: String): String = "${normalizeBaseUrl(base)}/api/chat/decision"
 internal fun approvalsUrl(base: String): String = "${normalizeBaseUrl(base)}/api/approvals"
 internal fun approvalDecisionUrl(base: String): String = "${normalizeBaseUrl(base)}/api/approvals/decision"
 internal fun roadmapUrl(base: String): String = "${normalizeBaseUrl(base)}/api/roadmap"
@@ -315,6 +327,7 @@ internal fun chatTurnRequestJson(
     model: String,
     effort: String,
     idempotencyKey: String,
+    approve: Boolean = false,
 ): String {
     val request = WireChatTurnRequest(
         project = project,
@@ -325,6 +338,7 @@ internal fun chatTurnRequestJson(
         model = model,
         effort = effort,
         idempotencyKey = idempotencyKey,
+        approve = approve.takeIf { it },
     )
     return lenientApiJson.encodeToString(WireChatTurnRequest.serializer(), request)
 }
@@ -478,6 +492,7 @@ class HttpCommandemApi(internal val connection: Connection) : CommandemApi {
         mode: String,
         model: String,
         effort: String,
+        approve: Boolean,
         onEvent: suspend (ChatEvent) -> Unit,
     ) = withContext(Dispatchers.IO) {
         requireMutationAccess()
@@ -491,7 +506,7 @@ class HttpCommandemApi(internal val connection: Connection) : CommandemApi {
             connectionAttempt.readTimeout = CHAT_READ_TIMEOUT_MS
             connectionAttempt.setRequestProperty("Authorization", "Bearer ${connection.token}")
             connectionAttempt.setRequestProperty("Content-Type", "application/json")
-            val body = chatTurnRequestJson(project, agent, resume, message, mode, model, effort, idempotencyKey)
+            val body = chatTurnRequestJson(project, agent, resume, message, mode, model, effort, idempotencyKey, approve)
             connectionAttempt.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = connectionAttempt.responseCode
             if (code != HttpURLConnection.HTTP_OK) throw apiExceptionFor(connectionAttempt, code)
@@ -511,6 +526,18 @@ class HttpCommandemApi(internal val connection: Connection) : CommandemApi {
                 if (event != null) onEvent(event)
             }
         }
+    }
+
+    override suspend fun chatDecision(key: String, confirmId: String, decision: String, scope: String) {
+        requireMutationAccess()
+        val body = buildJsonObject {
+            put("key", JsonPrimitive(key))
+            put("confirm_id", JsonPrimitive(confirmId))
+            put("decision", JsonPrimitive(decision))
+            if (scope.isNotBlank()) put("scope", JsonPrimitive(scope))
+            put("source", JsonPrimitive("mobile"))
+        }.toString()
+        post(chatDecisionUrl(connection.baseUrl), body)
     }
 
     override suspend fun approvals(): ApprovalsResponse =
