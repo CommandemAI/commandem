@@ -222,6 +222,30 @@ Generated from `docs/known-issues.json` (42 entries, as of 2026-12-10). A **know
 
 <!-- known-issues:end -->
 
+## Own-workbench git disclosure (reset and push)
+
+A lane's `git reset --hard` in its own workbench, and its push of an explicit
+refspec to a configured remote, run outside Ask mode with a disclosure instead
+of a card. The allow list is deterministic and fails closed, but it has known
+limits:
+
+- **Check then run.** The proof of where git resolves (the `.git` pointer, the
+  config files, nested folders) is read before the command runs. A symlink or
+  file swapped between the check and the run is not caught.
+- **Environment.** The `GIT_*` scan reads the gate's own environment, not the
+  shell the command will run in, so a variable exported earlier in the lane's
+  shell is not seen. Inline `GIT_*=` prefixes and shell constructs are refused
+  by the character allow list.
+- **Any configured remote.** The push may go to any remote named in the
+  repository's own config (one plain url, no rewrite rules), not only the
+  project's own remote. The disclosure names the remote, its url and the refspec.
+- **Includes cannot be evaluated.** `include` and `includeIf` conditions are not
+  evaluated, so every included file is read as if it applied; an unreadable or
+  missing include refuses the disclosure.
+- **Case-folding.** The pointer-file protection reads the lowercased path, which
+  is exact on macOS and could miss a differently cased name on a case-sensitive
+  filesystem.
+
 ## Cloud sessions
 
 - **`open --cloud` session CREATION is interactive-only.** (2026-09-23,

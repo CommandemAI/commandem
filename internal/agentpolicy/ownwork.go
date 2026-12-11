@@ -15,9 +15,16 @@ import (
 // safeCredentialHelper reports the helper values a lane may pass with -c: the
 // gh helper and the macOS keychain helper. Any other value runs arbitrary code.
 func safeCredentialHelper(v string) bool {
-	switch strings.TrimSpace(v) {
+	v = strings.TrimSpace(v)
+	switch v {
 	case "!gh auth git-credential", "osxkeychain":
 		return true
+	}
+	// An absolute path to gh, as the gh installer writes into ~/.gitconfig.
+	if p, ok := strings.CutPrefix(v, "!"); ok {
+		if bin, args, found := strings.Cut(p, " "); found && args == "auth git-credential" && filepath.IsAbs(bin) && filepath.Base(bin) == "gh" && !strings.ContainsAny(bin, " \t$`;&|()<>'\"\\") {
+			return true
+		}
 	}
 	return false
 }
@@ -176,7 +183,7 @@ func ownCallKind(q ProtectedQuery, home string) string {
 		effDir = f[1]
 		parts = parts[1:]
 	}
-	if !gitResolvesToOwn(q.ProjectRoot, effDir) {
+	if !gitResolvesToOwn(q.ProjectRoot, effDir, home) {
 		return ""
 	}
 	f := strings.Fields(parts[0])
@@ -262,7 +269,7 @@ func gitDirShaped(d string) bool {
 // and the root, no folder may hold a .git entry or look like a git directory;
 // the root's pointer must validate structurally (ownAdmin); and the admin
 // config.worktree must parse and carry nothing risky. Unreadable fails closed.
-func gitResolvesToOwn(projectRoot, dir string) bool {
+func gitResolvesToOwn(projectRoot, dir, home string) bool {
 	root := ownWorkbenchRoot(projectRoot)
 	d := realDir(dir)
 	if root == "" || d == "" || !(d == root || strings.HasPrefix(d, root+string(filepath.Separator))) {
@@ -277,17 +284,41 @@ func gitResolvesToOwn(projectRoot, dir string) bool {
 	if gitDirShaped(root) {
 		return false
 	}
-	admin, _ := ownAdmin(root)
+	admin, common := ownAdmin(root)
 	if admin == "" {
 		return false
 	}
-	cw, err := os.ReadFile(filepath.Join(admin, "config.worktree"))
-	if err != nil {
-		return os.IsNotExist(err)
+	if !ownPushableBranch(ownBranch(root)) {
+		return false // a reset would move main, master or a detached HEAD
 	}
-	entries, ok := parseGitConfig(string(cw))
-	if !ok || len(cw) > 1<<20 || cfgRisky(entries, false) {
+	return ownConfigsKeepWorktree(admin, common, home)
+}
+
+// ownConfigsKeepWorktree reads every config file git reads for the workbench
+// (the common config and its includes, config.worktree, the user's, the XDG and
+// the system files) and refuses one that sets core.worktree, since any of them
+// can move the working tree. Unreadable-but-present files fail closed.
+func ownConfigsKeepWorktree(admin, common, home string) bool {
+	files, ok := cfgFilesGitReads(admin, common, home)
+	if !ok {
 		return false
+	}
+	for _, f := range files {
+		if _, err := os.Stat(f); os.IsNotExist(err) {
+			continue
+		}
+		// Remotes and rewrite rules do not matter to a reset; only a moved
+		// working tree and unreadable or unparseable files do.
+		if !walkCfg(f, home, 0, func(es []cfgEntry, _ bool) bool {
+			for _, e := range es {
+				if e.section == "core" && e.key == "worktree" {
+					return false
+				}
+			}
+			return true
+		}) {
+			return false
+		}
 	}
 	return true
 }
@@ -301,39 +332,25 @@ func ownRemotes(root, home string) map[string]string {
 	if gd == "" {
 		return nil
 	}
-	cfg, err := os.ReadFile(filepath.Join(common, "config"))
-	if err != nil || len(cfg) > 1<<20 {
+	files, ok := cfgFilesGitReads(gd, common, home)
+	if !ok {
 		return nil
 	}
-	entries, ok := parseGitConfig(string(cfg))
-	if !ok || cfgRisky(entries, true) {
-		return nil
-	}
-	// Every other file git reads: the worktree's own config, the user's, the
-	// XDG one and the system one. None may hold a [remote] section. An
-	// unreadable-but-present file fails closed.
-	xdg := os.Getenv("XDG_CONFIG_HOME")
-	if xdg == "" && home != "" {
-		xdg = filepath.Join(home, ".config")
-	}
-	others := []string{filepath.Join(gd, "config.worktree"), "/etc/gitconfig"}
-	if home != "" {
-		others = append(others, filepath.Join(home, ".gitconfig"))
-	}
-	if xdg != "" {
-		others = append(others, filepath.Join(xdg, "git", "config"))
-	}
-	for _, o := range others {
-		g, err := os.ReadFile(o)
-		if err != nil {
-			if os.IsNotExist(err) {
-				continue
+	var entries []cfgEntry
+	for i, f := range files {
+		if _, err := os.Stat(f); os.IsNotExist(err) {
+			if i == 0 {
+				return nil // the common config must exist
 			}
+			continue
+		}
+		// A [remote] section may live only in the common config (files[0]).
+		es, ok := readCfgTree(f, home, i == 0)
+		if !ok {
 			return nil
 		}
-		ge, ok := parseGitConfig(string(g))
-		if !ok || len(g) > 1<<20 || cfgRisky(ge, false) {
-			return nil
+		if i == 0 {
+			entries = es
 		}
 	}
 	urls := map[string]string{}
@@ -402,21 +419,20 @@ func ownPush(projectRoot, home string, rest []string) bool {
 	}
 	remote := ops[0]
 	ops = ops[1:]
-	if len(ops) == 0 && !ownPushableBranch(ownBranch(root)) {
-		return false
-	}
 	if strings.ContainsAny(remote, `:/@\`) {
 		return false
 	}
 	if _, ok := urls[remote]; !ok {
 		return false
 	}
-	branch := ownBranch(root)
-	if len(ops) == 0 && !ownPushableBranch(branch) {
-		return false // a bare push sends the current branch
+	// An explicit refspec is required: a bare push follows push.default and
+	// the branch's upstream, which this check cannot see through.
+	if len(ops) == 0 {
+		return false
 	}
+	branch := ownBranch(root)
 	for _, spec := range ops {
-		if strings.HasPrefix(spec, "+") || strings.HasPrefix(spec, ":") || strings.Contains(spec, "*") {
+		if strings.HasPrefix(spec, "+") || strings.HasPrefix(spec, ":") || strings.ContainsAny(spec, "*@") {
 			return false
 		}
 		src, dst, hasDst := strings.Cut(spec, ":")
@@ -426,7 +442,6 @@ func ownPush(projectRoot, home string, rest []string) bool {
 				dst = branch
 			}
 		}
-		_ = src
 		if !ownPushableBranch(strings.TrimPrefix(dst, "refs/heads/")) {
 			return false // never main or master on this path
 		}
@@ -434,11 +449,17 @@ func ownPush(projectRoot, home string, rest []string) bool {
 	return true
 }
 
-// ownPushableBranch is false for the trunk branches and for anything that is
-// not a plain branch name: an own-workbench push never updates main or master.
+// ownPushableBranch is false for the trunk branches (any destination whose last
+// path component is main or master, so heads/main and refs/heads/main too) and
+// for anything that is not a plain branch name. An own-workbench push or reset
+// never updates main or master.
 func ownPushableBranch(b string) bool {
 	switch b {
-	case "", "main", "master", "(unknown)", "(detached)", "HEAD":
+	case "", "(unknown)", "(detached)", "HEAD":
+		return false
+	}
+	last := b[strings.LastIndex(b, "/")+1:]
+	if strings.EqualFold(last, "main") || strings.EqualFold(last, "master") || strings.Contains(b, "@") {
 		return false
 	}
 	return ownRefOK.MatchString(b)
