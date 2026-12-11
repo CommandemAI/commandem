@@ -70,7 +70,7 @@ remote URL naming the public repo), so the private source repo is unaffected unt
 rejects any path covered by a companion rule and any added line matching a privacy pattern. The
 patterns hold personal values, so they never live in the public tree: they load from
 `$COMMANDEM_PRIVACY_PATTERNS`, `<support dir>/privacy-patterns.json` or
-`$COMMANDEM_VAULT/commandem/tools/privacy-patterns.json` (`{"patterns": {"name": "regex"}}`). A
+`$COMMANDEM_VAULT/commandem/tools/privacy-patterns.json` (`{"patterns": {...}, "allow": {...}}`). A
 missing file fails closed in the primary checkout and is skipped with a notice in a linked
 worktree. It prints pattern names and locations, never matched values.
 
@@ -101,3 +101,16 @@ files as a fresh repo, so their private history is not part of the public repo e
 
 The export tool rewrites text (personal paths, names, account ids) on the way out. After cutover
 nothing rewrites it, so new text must be written clean at the source.
+
+## Privacy pattern file
+
+The guard's patterns are built from the export tool's rewrite and check rules plus a home-path
+pattern. The canonical copy lives in the vault at `commandem/tools/privacy-patterns.json`; the
+working copy on a machine is `<support dir>/privacy-patterns.json` (mode 0600). It is never
+committed to the public tree and its values are never printed. NOT DONE: copying the file into
+the vault checkout (it waits on the first vault push).
+
+Allow rules name public forms only (the site domain, the research and portfolio repo names, and the
+research page byline). Their matches are blanked from an added line before the patterns run, so the
+bare owner name elsewhere, even on the same line as an allowed form, still fails. The owner decided
+(2026-12-11) to keep the name in the public contexts listed above; no rule allows it everywhere.

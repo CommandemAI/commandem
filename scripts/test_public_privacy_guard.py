@@ -21,7 +21,9 @@ class GuardTests(unittest.TestCase):
         g(self.repo, "config", "core.hooksPath", str(nohooks))
         (self.repo / "README.md").write_text("hi\n"); g(self.repo, "add", "-A"); g(self.repo, "commit", "-qm", "init")
         self.cfg = self.root / "patterns.json"
-        self.cfg.write_text(json.dumps({"patterns": {"planted token": "forbidden-token-[0-9]+"}}))
+        self.cfg.write_text(json.dumps({
+            "patterns": {"planted token": "forbidden-token-[0-9]+", "planted name": "bareword"},
+            "allow": {"public site form": r"bareword\.example", "byline": r"(?<=<p>)First bareword(?= and )"}}))
 
     def run_guard(self, *args, cwd=None, cfg="default", inp=None):
         env = {**os.environ, **ENV}
@@ -95,6 +97,26 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(self.run_guard("--push", "origin", "https://example.com/other.git", inp=line).returncode, 0)
         r = self.run_guard("--push", "origin", "git@github.com:CommandemAI/commandem.git", inp=line)
         self.assertNotEqual(r.returncode, 0)
+
+    def test_allow_rule_passes_the_public_form_only(self):
+        self.public()
+        self.stage("docs/a.md", "visit bareword.example today\n")
+        self.assertEqual(self.run_guard("--staged").returncode, 0)
+        self.stage("docs/b.md", "<p>First bareword and a tester</p>\n")
+        self.assertEqual(self.run_guard("--staged").returncode, 0)
+
+    def test_bare_name_still_fails_alone_and_beside_an_allowed_form(self):
+        self.public()
+        self.stage("docs/c.md", "the bareword said hi\n")
+        r = self.run_guard("--staged")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("planted name", r.stderr)
+        g(self.repo, "reset", "-q"); 
+        self.stage("docs/d.md", "bareword.example and bareword together\n")
+        self.assertNotEqual(self.run_guard("--staged").returncode, 0)
+        g(self.repo, "reset", "-q")
+        self.stage("docs/e.md", "First bareword said hi\n")  # byline form needs the <p> and 'and' context
+        self.assertNotEqual(self.run_guard("--staged").returncode, 0)
 
     def test_no_personal_values_are_hardcoded(self):
         src = GUARD.read_text()
