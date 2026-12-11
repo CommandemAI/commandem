@@ -9,7 +9,7 @@ under one set of rules, and keeps the evidence of what each agent did. A run is
 only called verified when its check was seen to fail on the unchanged code and
 pass on the agent's work. Anything less is labeled as less.
 
-Beta 1.0.0-beta.1. Site: [commandem.ai](https://commandem.ai). Community:
+Beta 1.0.0-beta.2. Site: [commandem.ai](https://commandem.ai). Community:
 [Discord](https://commandem.ai/discord).
 
 ![Overview: window capture of Commandem with example data (cost figures hidden)](docs/img/command-center.png)
@@ -49,7 +49,7 @@ health; Review is where you check results.
 
 ## Install
 
-Download the Mac app (Apple silicon, macOS 14 or later) from
+Download the Mac app (Apple silicon, macOS 14 or later) as a disk image from
 [commandem.ai](https://commandem.ai) or
 [GitHub Releases](https://github.com/CommandemAI/commandem/releases), drag it
 to Applications, then choose **Install command-line tool** in the app menu to

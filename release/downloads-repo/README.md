@@ -8,14 +8,14 @@ what needs you, dispatches work to agents (Claude, Codex, Gemini, Antigravity,
 local models) under one set of rules, and keeps the evidence of what they did.
 Everything runs on your Mac and never needs root.
 
-Current beta: **1.0.0-beta.1**. It is a beta: expect rough edges.
+Current beta: **1.0.0-beta.2**. It is a beta: expect rough edges.
 
 ## Install
 
-1. Download the latest `Commandem-<version>-b<build>-macos-arm64.zip` from the
-   Releases page. Apple silicon only.
-2. Check it, if you like: `shasum -a 256 -c <file>.zip.sha256` in the same folder.
-3. Unzip it and drag `Commandem.app` to `/Applications`.
+1. Download the latest `Commandem-<version>-b<build>-macos-arm64.dmg` (the disk
+   image) from the Releases page. Apple silicon only.
+2. Check it, if you like: `shasum -a 256 -c <file>.dmg.sha256` in the same folder.
+3. Open the disk image and drag `Commandem.app` to `/Applications`.
 4. Open it. A copy of the `commandem` command-line tool is inside the app
    bundle (`Contents/Helpers/commandem`); put it on your PATH if you want it.
 5. Follow the first-run guide: register a project, then try a chat or a queued
@@ -41,7 +41,8 @@ Commandem uses Sparkle. The app checks the feed in `appcast.xml` in this
 repository, and every update is verified against a public key built into the
 app before it is installed. Nothing is installed without your say-so: the app
 offers "Relaunch to update" and never restarts itself. You can also download a
-newer zip by hand and replace the app.
+newer disk image by hand and replace the app. The ZIP on the release page is the
+archive in-app updates use; you do not need it to install.
 
 A newer build always has a higher build number (the `b<number>` in the file
 name), which is how updates are ordered. Version names such as `1.0.0-beta.2`
