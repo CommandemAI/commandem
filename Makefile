@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell ./scripts/go-toolchain.sh env GOPATH)/bin
 endif
 
-.PHONY: beta-tree beta-tree-test beta-package update-path-test update-path-test-vm verify-package release-script-test package notarize package-cli notarize-cli test-package-cli appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-snapshots ios-store-screenshots ios-store-screenshots-test snapshot-hashes-test ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify docs-freshness snapshots live-snapshots live-snapshots-vm swift-test-batch-vm soak-vm packaged-install-check-vm your-day your-day-control soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test android-release android-release-test play-screenshots play-screenshots-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck push-relay-test
+.PHONY: beta-tree beta-tree-test beta-package update-path-test update-path-test-vm verify-package release-script-test package notarize dmg package-cli notarize-cli test-package-cli appcast build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-snapshots ios-store-screenshots ios-store-screenshots-test snapshot-hashes-test ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify docs-freshness snapshots live-snapshots live-snapshots-vm swift-test-batch-vm soak-vm packaged-install-check-vm your-day your-day-control soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test android-release android-release-test play-screenshots play-screenshots-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck push-relay-test
 
 # Host guards (owner directive 2026-11-28, evidence 2026-12-02). A host `make swift-test-batch`
 # left an xctest process presented as "Commandem" frontmost on the owner's desktop, and
@@ -81,11 +81,20 @@ verify-package:
 notarize:
 	scripts/package-app.sh --notarize $(PACKAGE_ARGS)
 
+# The release disk image (Commandem.app + an /Applications link), built from the
+# staged app after `make notarize`, signed with the same identity, shipped beside
+# the ZIP. DMG_ARGS=--dry-run builds and signs ad-hoc and prints the notarization
+# steps without calling Apple; DMG_ARGS=--notarize needs
+# COMMANDEM_NOTARIZE_APPROVED=1 and COMMANDEM_NOTARY_PROFILE. Sparkle keeps the ZIP.
+dmg:
+	scripts/make-dmg.sh $(DMG_ARGS)
+
 # The release script tests (packaging, verify-package, version/build number, the
 # beta feed, the public export, the appcast). They stub every Apple and network
 # tool, so this never signs, notarizes or uploads. Part of `ci-local`.
 release-script-test:
 	@python3 scripts/test_package_app.py
+	@python3 scripts/test_make_dmg.py
 	@python3 -m unittest scripts.test_package_cli
 	@python3 scripts/test_verify_package.py
 	@python3 scripts/test_release_version.py
