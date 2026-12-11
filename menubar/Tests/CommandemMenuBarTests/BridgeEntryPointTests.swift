@@ -239,7 +239,9 @@ final class BridgeEntryPointTests: XCTestCase {
         XCTAssertFalse(pane.contains("@AppStorage"), "no preference subscription in a pane body")
         XCTAssertTrue(pane.contains("RenderWatch.tick(\"BridgeView\", context: renderContext.inPane(\"bridge\"))"))
         XCTAssertTrue(pane.contains("RenderWatch.tick(\"ReviewView\", context: renderContext.inPane(\"review\"))"))
-        XCTAssertTrue(pane.contains("SquadronStore.load(commandemPath: commandemPath, brief: false)"))
+        // Mission 1374: the Bridge reads squadrons itself, brief first, full after.
+        XCTAssertTrue(pane.contains(#"["squadron", "ls", "--json", "--brief"]"#))
+        XCTAssertTrue(pane.contains(#"["squadron", "ls", "--json"]"#))
         let store = try source("SquadronStore.swift")
         let listLoader = try XCTUnwrap(store.range(of: "nonisolated static func load(commandemPath:"))
         let listBody = store[listLoader.upperBound...]
