@@ -186,6 +186,12 @@ enum BridgeDoc {
                     guard append(squadronText(sq, now: now, columns: columns, expanded: expandedSquadrons.contains(sq.id))) else { break }
                     doc.rowsShown += 1
                 }
+                if let stale = section.line {
+                    var p = AttributedString(stale + "\n")
+                    p.font = .caption
+                    p.foregroundColor = StatusPalette.bad
+                    _ = append(p)
+                }
                 let hidden = section.total - min(cap, section.squadrons.count)
                 if hidden > 0, !doc.truncated {
                     var more = AttributedString("\(hidden) more\n\n")
