@@ -15,9 +15,12 @@ class ChatTurnReducerTest {
         confirmId: String? = null,
         tool: String? = null,
         toolInput: String? = null,
+        capabilities: List<String>? = null,
+        userMessageId: String? = null,
     ) = ChatEvent(
         event = event, ts = "2026-10-15T00:00:00Z", text = text, sessionID = sessionId, message = message,
         confirmID = confirmId, tool = tool, toolInput = toolInput,
+        capabilities = capabilities, userMessageID = userMessageId,
     )
 
     @Test
@@ -30,6 +33,23 @@ class ChatTurnReducerTest {
         assertEquals("c-1", state.pendingApproval?.confirmId)
         state = state.fold(event("confirm_resolved", confirmId = "c-1"))
         assertNull(state.pendingApproval)
+    }
+
+    @Test
+    fun steeringIsOfferedOnlyWhenTheServerAdvertisesMobileSteer() {
+        val without = ChatTurnState().fold(event("hello", capabilities = listOf("images")))
+        assertFalse(without.canSteer)
+        val with = ChatTurnState().fold(event("hello", capabilities = listOf("steer", "mobile_steer")))
+        assertTrue(with.canSteer)
+        assertFalse(with.fold(event("result")).canSteer)
+    }
+
+    @Test
+    fun aFailedSteerSurfacesItsReasonWithoutEndingTheTurn() {
+        val state = ChatTurnState(canSteer = true)
+            .fold(event("steer_failed", message = "the turn is not accepting corrections", userMessageId = "s-1"))
+        assertFalse(state.done)
+        assertEquals("the turn is not accepting corrections", state.steerError)
     }
 
     @Test

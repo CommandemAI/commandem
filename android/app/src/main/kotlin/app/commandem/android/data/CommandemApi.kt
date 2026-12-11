@@ -131,6 +131,7 @@ interface CommandemApi {
         model: String = "",
         effort: String = "",
         approve: Boolean = false,
+        steering: Boolean = false,
         onEvent: suspend (ChatEvent) -> Unit,
     )
 
@@ -140,6 +141,17 @@ interface CommandemApi {
      * approve = true). [scope] is "" for one time, or "project" / "global" to
      * remember an allow; the server binds the remembered pattern itself.
      */
+    /**
+     * POST /api/chat/steer: send one plain-text correction [text] into the
+     * running turn [key] (sent with steering = true, and only once the
+     * stream's hello event advertised `mobile_steer`). [id] is a client-made
+     * id, reused on a retry of the SAME text so the server does not apply it
+     * twice. Answers 202 on acceptance.
+     */
+    suspend fun chatSteer(key: String, id: String, text: String) {
+        throw ApiException("This connection cannot steer a running chat.")
+    }
+
     suspend fun chatDecision(key: String, confirmId: String, decision: String, scope: String = "") {
         throw ApiException("This connection cannot answer approvals.")
     }
@@ -299,6 +311,7 @@ internal fun chatOptionsUrl(base: String, project: String?): String {
 }
 internal fun chatUrl(base: String): String = "${normalizeBaseUrl(base)}/api/chat"
 internal fun chatDecisionUrl(base: String): String = "${normalizeBaseUrl(base)}/api/chat/decision"
+internal fun chatSteerUrl(base: String): String = "${normalizeBaseUrl(base)}/api/chat/steer"
 internal fun approvalsUrl(base: String): String = "${normalizeBaseUrl(base)}/api/approvals"
 internal fun approvalDecisionUrl(base: String): String = "${normalizeBaseUrl(base)}/api/approvals/decision"
 internal fun roadmapUrl(base: String): String = "${normalizeBaseUrl(base)}/api/roadmap"
@@ -328,6 +341,7 @@ internal fun chatTurnRequestJson(
     effort: String,
     idempotencyKey: String,
     approve: Boolean = false,
+    steering: Boolean = false,
 ): String {
     val request = WireChatTurnRequest(
         project = project,
@@ -339,6 +353,7 @@ internal fun chatTurnRequestJson(
         effort = effort,
         idempotencyKey = idempotencyKey,
         approve = approve.takeIf { it },
+        steering = steering.takeIf { it },
     )
     return lenientApiJson.encodeToString(WireChatTurnRequest.serializer(), request)
 }
@@ -493,6 +508,7 @@ class HttpCommandemApi(internal val connection: Connection) : CommandemApi {
         model: String,
         effort: String,
         approve: Boolean,
+        steering: Boolean,
         onEvent: suspend (ChatEvent) -> Unit,
     ) = withContext(Dispatchers.IO) {
         requireMutationAccess()
@@ -506,7 +522,7 @@ class HttpCommandemApi(internal val connection: Connection) : CommandemApi {
             connectionAttempt.readTimeout = CHAT_READ_TIMEOUT_MS
             connectionAttempt.setRequestProperty("Authorization", "Bearer ${connection.token}")
             connectionAttempt.setRequestProperty("Content-Type", "application/json")
-            val body = chatTurnRequestJson(project, agent, resume, message, mode, model, effort, idempotencyKey, approve)
+            val body = chatTurnRequestJson(project, agent, resume, message, mode, model, effort, idempotencyKey, approve, steering)
             connectionAttempt.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = connectionAttempt.responseCode
             if (code != HttpURLConnection.HTTP_OK) throw apiExceptionFor(connectionAttempt, code)
@@ -526,6 +542,16 @@ class HttpCommandemApi(internal val connection: Connection) : CommandemApi {
                 if (event != null) onEvent(event)
             }
         }
+    }
+
+    override suspend fun chatSteer(key: String, id: String, text: String) {
+        requireMutationAccess()
+        val body = buildJsonObject {
+            put("key", JsonPrimitive(key))
+            put("id", JsonPrimitive(id))
+            put("text", JsonPrimitive(text))
+        }.toString()
+        post(chatSteerUrl(connection.baseUrl), body, alsoAccept = HttpURLConnection.HTTP_ACCEPTED)
     }
 
     override suspend fun chatDecision(key: String, confirmId: String, decision: String, scope: String) {
@@ -615,7 +641,7 @@ class HttpCommandemApi(internal val connection: Connection) : CommandemApi {
         }
     }
 
-    private suspend fun post(address: String, body: String): String = withContext(Dispatchers.IO) {
+    private suspend fun post(address: String, body: String, alsoAccept: Int? = null): String = withContext(Dispatchers.IO) {
         withCommandemConnection(address, connection.pin) { connectionAttempt ->
             connectionAttempt.requestMethod = "POST"
             connectionAttempt.doOutput = true
@@ -630,7 +656,8 @@ class HttpCommandemApi(internal val connection: Connection) : CommandemApi {
             // command that itself failed -- {"ok":false,"error":"..."} is
             // how that failure is distinguished, not the status code). A
             // non-200 here is therefore always a rejection (401/403/...).
-            if (code != HttpURLConnection.HTTP_OK) throw apiExceptionFor(connectionAttempt, code)
+            // /api/chat/steer alone answers 202 (submitted); [alsoAccept] admits it.
+            if (code != HttpURLConnection.HTTP_OK && code != alsoAccept) throw apiExceptionFor(connectionAttempt, code)
             connectionAttempt.inputStream.bufferedReader().use { it.readText() }
         }
     }

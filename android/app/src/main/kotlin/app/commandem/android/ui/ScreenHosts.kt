@@ -648,6 +648,8 @@ fun ChatScreenHost(
     var approvalError by remember(sessionId) { mutableStateOf<String?>(null) }
     // The running turn's idempotency key: it is the decision channel key.
     var activeTurnKey by remember(sessionId) { mutableStateOf<String?>(null) }
+    var canSteer by remember(sessionId) { mutableStateOf(false) }
+    var steerError by remember(sessionId) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     var retryToken by remember { mutableIntStateOf(0) }
@@ -669,7 +671,30 @@ fun ChatScreenHost(
         }
     }
 
+    fun steer(text: String) {
+        val key = activeTurnKey ?: return
+        val trimmed = text.trim()
+        if (trimmed.isEmpty() || trimmed.startsWith("/")) {
+            steerError = "A correction is plain text and cannot start with a slash."
+            return
+        }
+        steerError = null
+        draft = ""
+        scope.launch {
+            try {
+                api.chatSteer(key, UUID.randomUUID().toString(), trimmed)
+            } catch (e: Exception) {
+                draft = trimmed
+                steerError = e.userMessage("Could not send that correction.")
+            }
+        }
+    }
+
     fun send(text: String) {
+        if (sending && canSteer) {
+            steer(text)
+            return
+        }
         val trimmed = text.trim()
         if (trimmed.isEmpty() || sending) return
         if (!access.canMutate) {
@@ -696,10 +721,13 @@ fun ChatScreenHost(
                     mode = accessController.mode,
                     // The server allows interactive approval only in Ask mode.
                     approve = accessController.mode == AccessModes.ASK,
+                    steering = true,
                 ) { event ->
                     turn = turn.fold(event)
                     streamingText = turn.assistantText
                     pendingApproval = turn.pendingApproval
+                    canSteer = turn.canSteer
+                    turn.steerError?.let { steerError = it }
                     val newSessionId = turn.sessionId
                     if (newSessionId != null && newSessionId != currentSessionId) {
                         currentSessionId = newSessionId
@@ -717,6 +745,7 @@ fun ChatScreenHost(
             sending = false
             streamingText = null
             pendingApproval = null
+            canSteer = false
             activeTurnKey = null
             if (turn.error != null) {
                 sendError = turn.error
@@ -746,6 +775,8 @@ fun ChatScreenHost(
             sendError = sendError,
             pendingApproval = pendingApproval,
             approvalError = approvalError,
+            canSteer = canSteer,
+            steerError = steerError,
             onApprovalChoice = { choice ->
                 val key = activeTurnKey
                 val pending = pendingApproval

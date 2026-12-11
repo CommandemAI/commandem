@@ -474,4 +474,47 @@ class CommandemApiTest {
         assertTrue(sawBody, sawBody.contains("\"approve\":true"))
         assertTrue(sawBody, sawBody.contains("\"idempotency_key\":\"idem-9\""))
     }
+
+    @Test
+    fun chatSteerPostsKeyIdAndPlainText() = runBlocking {
+        var seen: FakeHttpServer.RecordedRequest? = null
+        server.onPath("/api/chat/steer") { request ->
+            seen = request
+            FakeHttpServer.CannedResponse(202, """{"status":"submitted","id":"s-1"}""")
+        }
+        val api = HttpCommandemApi(Connection(baseUrl = baseUrl, token = "t"))
+        api.chatSteer(key = "idem-1", id = "s-1", text = "use the other branch")
+        assertEquals("POST", seen!!.method)
+        val body = seen!!.body
+        assertTrue(body, body.contains("\"key\":\"idem-1\""))
+        assertTrue(body, body.contains("\"id\":\"s-1\""))
+        assertTrue(body, body.contains("\"text\":\"use the other branch\""))
+    }
+
+    @Test
+    fun aRefusedSteerSurfacesTheServersReason() = runBlocking {
+        server.onPath("/api/chat/steer") {
+            FakeHttpServer.CannedResponse(409, """{"error":"the turn is not accepting corrections"}""")
+        }
+        val api = HttpCommandemApi(Connection(baseUrl = baseUrl, token = "t"))
+        try {
+            api.chatSteer(key = "idem-1", id = "s-1", text = "stop")
+            fail("expected an ApiException on 409")
+        } catch (e: ApiException) {
+            assertEquals(409, e.statusCode)
+            assertTrue(e.message.orEmpty(), e.message.orEmpty().contains("not accepting corrections"))
+        }
+    }
+
+    @Test
+    fun aSteeringTurnOptsInWithSteering() = runBlocking {
+        var sawBody = ""
+        server.onPath("/api/chat") { request ->
+            sawBody = request.body
+            FakeHttpServer.CannedResponse(200, """{"event":"result","ts":"2026-10-14T00:00:02Z"}""")
+        }
+        val api = HttpCommandemApi(Connection(baseUrl = baseUrl, token = "t"))
+        api.sendChatTurn(project = "p", resume = "", message = "hi", idempotencyKey = "idem-9", steering = true, onEvent = {})
+        assertTrue(sawBody, sawBody.contains("\"steering\":true"))
+    }
 }

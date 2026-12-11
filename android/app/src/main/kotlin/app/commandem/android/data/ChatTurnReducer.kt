@@ -35,6 +35,10 @@ data class ChatTurnState(
     val done: Boolean = false,
     val error: String? = null,
     val pendingApproval: PendingApproval? = null,
+    /** True once the server advertised `mobile_steer`: a correction can be sent mid-turn. */
+    val canSteer: Boolean = false,
+    /** The reason the last correction was refused, or null. */
+    val steerError: String? = null,
 )
 
 fun ChatTurnState.fold(event: ChatEvent): ChatTurnState {
@@ -48,6 +52,10 @@ fun ChatTurnState.fold(event: ChatEvent): ChatTurnState {
         // rather than append, mirroring the proxy's "a complete turn of
         // text, not a delta" semantics for this event kind.
         "assistant" -> if (!event.text.isNullOrEmpty()) next.copy(assistantText = event.text) else next
+        "hello" -> next.copy(canSteer = event.capabilities.orEmpty().contains("mobile_steer"))
+        "steer_failed" -> next.copy(
+            steerError = event.message?.takeIf { it.isNotBlank() } ?: "The agent could not take that correction.",
+        )
         "confirm" -> if (!event.confirmID.isNullOrBlank()) {
             next.copy(
                 pendingApproval = PendingApproval(
@@ -61,10 +69,11 @@ fun ChatTurnState.fold(event: ChatEvent): ChatTurnState {
             if (next.pendingApproval?.confirmId == event.confirmID) next.copy(pendingApproval = null) else next
         "error" -> next.copy(
             pendingApproval = null,
+            canSteer = false,
             done = true,
             error = event.message?.takeIf { it.isNotBlank() } ?: "The chat ended with an error.",
         )
-        "result" -> next.copy(done = true, pendingApproval = null)
+        "result" -> next.copy(done = true, pendingApproval = null, canSteer = false)
         else -> next
     }
     return next

@@ -77,6 +77,8 @@ fun ChatScreen(
     pendingApproval: PendingApproval? = null,
     onApprovalChoice: (ApprovalChoice) -> Unit = {},
     approvalError: String? = null,
+    canSteer: Boolean = false,
+    steerError: String? = null,
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
     mutationAccess: MutationAccess = MutationAccess.Unknown,
@@ -112,6 +114,14 @@ fun ChatScreen(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("chat.accessReason"),
                     )
                 }
+                if (steerError != null) {
+                    Text(
+                        text = steerError,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("chat.steerError"),
+                    )
+                }
                 if (sendError != null) {
                     Text(
                         text = sendError,
@@ -139,16 +149,16 @@ fun ChatScreen(
                         value = draft,
                         onValueChange = onDraftChange,
                         modifier = Modifier.weight(1f).testTag("chat.composer"),
-                        placeholder = { Text("Message") },
-                        enabled = mutationAccess.canMutate && !sending,
+                        placeholder = { Text(if (sending && canSteer) "Steer this turn" else "Message") },
+                        enabled = mutationAccess.canMutate && (!sending || canSteer),
                     )
-                    if (sending) {
+                    if (sending && !canSteer) {
                         CircularProgressIndicator(modifier = Modifier.testTag("chat.sending"))
                     } else {
                         IconButton(
                             onClick = onSend,
                             enabled = mutationAccess.canMutate && draft.isNotBlank(),
-                            modifier = Modifier.testTag("chat.send"),
+                            modifier = Modifier.testTag(if (sending) "chat.steer" else "chat.send"),
                         ) {
                             Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
                         }
