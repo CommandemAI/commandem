@@ -167,6 +167,14 @@ type Status struct {
 	Shadow string `json:"shadow,omitempty"` // the other commandem that wins on PATH
 	OnPath bool   `json:"on_path"`          // our link's directory is on PATH
 	Detail string `json:"detail"`
+
+	// Drift fields (additive; see Assess). Filled by `setup cli --status`.
+	Drift          string `json:"drift,omitempty"`           // "" | not_bundled | older_build | missing
+	Advice         string `json:"advice,omitempty"`          // one plain sentence when Drift is set
+	Bundled        string `json:"bundled,omitempty"`         // the app's own commandem
+	BundledVersion string `json:"bundled_version,omitempty"` // its build
+	Active         string `json:"active,omitempty"`          // the commandem that wins on PATH, symlinks resolved
+	ActiveVersion  string `json:"active_version,omitempty"`  // its build, when readable
 }
 
 // Resolve computes the state from PATH dirs and the directories where our link

@@ -1,8 +1,11 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"time"
 
@@ -101,6 +104,7 @@ func cmdSetupCLI(cmd *cobra.Command) int {
 	default:
 		// Include ~/.local/bin and any PATH dir so a shadowing copy is found.
 		st := clinstall.Resolve(pathDirs, linkDirs)
+		st = clinstall.Assess(st, clinstall.FirstOnPath(pathDirs), source, resolveVersion(), cliBuildOf)
 		out["cli"] = st
 		if !jsonOut {
 			fmt.Println(st.Detail)
@@ -130,4 +134,21 @@ func shellLineFor(t clinstall.Target) string {
 		return t.ShellLine
 	}
 	return `export PATH="` + t.Dir + `:$PATH"`
+}
+
+// cliBuildOf asks another commandem binary for its build string, bounded.
+func cliBuildOf(path string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, path, "version", "--json").Output()
+	if err != nil {
+		return ""
+	}
+	var v struct {
+		Version string `json:"version"`
+	}
+	if json.Unmarshal(out, &v) != nil {
+		return ""
+	}
+	return v.Version
 }
