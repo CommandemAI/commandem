@@ -14,8 +14,8 @@ func TestWorkbenchCapacityVariesByProvider(t *testing.T) {
 	}}, time.Now())
 	for _, pool := range report.Workbenches {
 		wantCap, wantFree := 4, 4-pool.Existing
-		if pool.Provider == "codex" {
-			wantCap, wantFree = 8, 4
+		if pool.Provider == "codex" || pool.Provider == "claude" {
+			wantCap, wantFree = 8, 8-pool.Existing
 		}
 		wantProviderCap := wantCap
 		if pool.Project == "restricted" {

@@ -2,7 +2,8 @@ package workbenchlane
 
 // ProviderCap is the maximum size of a numbered workbench pool.
 func ProviderCap(provider string) int {
-	if provider == "codex" {
+	// Owner 2026-12-10: Claude pools grow to eight like Codex.
+	if provider == "codex" || provider == "claude" {
 		return 8
 	}
 	return 4
