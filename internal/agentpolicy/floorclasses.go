@@ -76,7 +76,7 @@ type ProtectedQuery struct {
 	TempDirs        []string // nil = os.TempDir plus the usual system temp dirs
 	GateConfigPaths []string // the running gate's hook file(s) and approval socket
 	// OwnWorkbenchGit lets the Claude gate, which has the call's live cwd,
-	// disclose an own-workbench reset or own-remote push. Every other caller
+	// disclose an own-workbench reset or push to a configured remote. Every other caller
 	// leaves it false and keeps the floor hit.
 	OwnWorkbenchGit bool
 }
@@ -1934,7 +1934,7 @@ sub:
 	sub, rest := args[i].text, args[i+1:]
 	if credHelper != "" {
 		if sub == "push" && c.ownCall() == "push" {
-			c.addDisclose(policy.EntryProtectedPaths, credHelper, "pushes the lane's own workbench to its own remote with the gh credential helper")
+			c.addDisclose(policy.EntryProtectedPaths, credHelper, "pushes to a remote named in the repository config (one plain url, no rewrite rules) with the gh credential helper")
 		} else {
 			c.add(policy.EntryProtectedPaths, credHelper, "sets a git config key that runs code or redirects hooks")
 		}
