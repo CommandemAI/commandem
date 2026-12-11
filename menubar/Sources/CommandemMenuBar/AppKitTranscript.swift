@@ -8,7 +8,7 @@ import SwiftUI
 /// never receives the checked option's text. Names the exact stage a future
 /// link-dispatch bug drops at, instead of re-deriving it from scratch.
 func traceLinkEvent(_ message: @autoclosure () -> String) {
-    guard ProcessInfo.processInfo.environment["COMMANDEM_TRACE_LINKS"] == "1" else { return }
+    guard ProcessInfo.processInfo.commandemEnv("TRACE_LINKS") == "1" else { return }
     FileHandle.standardError.write(Data("commandem-trace-links: \(message())\n".utf8))
 }
 
