@@ -2176,6 +2176,15 @@ type auditEntry struct {
 	Rule       string `json:"rule,omitempty"`
 	RuleSource string `json:"rule_source,omitempty"`
 	Account    string `json:"account,omitempty"`
+
+	// Engine card trace (additive, optional): which handler branch put the
+	// card in front of the owner, the matching ids, and a hash and length of
+	// the full command (the preview is cut). Written only for engine cards
+	// whose handler recorded a trace (Codex today). Mission m-54f50827.
+	Branch string `json:"branch,omitempty"`
+	Detail string `json:"detail,omitempty"`
+	CmdSHA string `json:"cmd_sha,omitempty"`
+	CmdLen int    `json:"cmd_len,omitempty"`
 }
 
 // postureTargets classifies one hook request against the posture files (the

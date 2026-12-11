@@ -1103,6 +1103,13 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				continue
 			}
 			card.ConfirmID = evidenceID
+			// Audit instrument (Mission m-54f50827): say which branch asked, so a
+			// presented card never reads cause "unknown" with no explanation.
+			branch, branchAsk := codexCardBranch(eff, opts, card.Tool, p.Command, nativeExpansion, grantMatch.inactiveReason != "", childAskNote, paths)
+			noteEngineCardTrace(evidenceID, codexCardTrace(branch, p.Command, p.ThreadID == sid, p.TurnID == turnID, p.ItemID != ""))
+			if branch == codexBranchPolicyAsk && card.approvalPolicyCause == "" {
+				card.approvalPolicyCause, card.approvalPolicyNote = CauseAskRule, branchAsk
+			}
 			if childAskNote != "" && card.approvalPolicyCause == "" {
 				card.approvalPolicyCause, card.approvalPolicyNote = CauseAskRule, childAskNote
 			}
