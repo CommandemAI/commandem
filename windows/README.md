@@ -251,10 +251,11 @@ Before transferring source to the Windows build machine, run
 from `release/version.env`. The release script tests check for a stale
 manifest. The About section under **Connection and devices** shows the
 marketing version (for example, `1.0.0-beta.1`), while MSIX uses its
-numeric equivalent. The mapping is `X.Y.Z-beta.N` to `X.Y.Z.N` (so
-`1.0.0-beta.1` becomes `1.0.0.1` and later betas bump the fourth part), and a
-final `X.Y.Z` to `X.Y.Z.1000`, which sorts above every beta (N is 1 to 999) of
-the same version; the next patch's first beta (`X.Y.(Z+1).1`) sorts above both.
+numeric equivalent. The scheme is Store-safe: the Microsoft Store requires the
+MSIX revision (fourth part) to be 0, so it is always 0. The beta count lives in
+the third part (`X.Y.Z-beta.N` becomes `X.Y.(Z*100+N).0`, so `1.0.0-beta.1` is
+`1.0.1.0`), and a final `X.Y.Z` maps to `X.Y.(Z*100+99).0`, above every beta of
+that version (N is 1 to 98). The next patch's first beta sorts above both.
 
 This produces an **unsigned sideload build for the owner's own PCs, never a
 distributed or published package.** There is no Store submission, no
@@ -294,14 +295,14 @@ $msix = "windows\Commandem.WinUI\bin\Release\net9.0-windows10.0.19041.0\win-arm6
    ```
 3. Install the package:
    ```powershell
-   Add-AppxPackage -Path .\Commandem.WinUI_1.0.0.0_arm64.msix
+   Add-AppxPackage -Path .\Commandem.WinUI_1.0.1.0_arm64.msix
    ```
    If that reports an access-denied deployment error from a non-interactive
    context (e.g. a script run over SSH/WinRM rather than at a real console),
    use DISM's all-users provisioning path instead, which does not depend on
    an interactive session to register the package for the signed-in user:
    ```powershell
-   Add-AppxProvisionedPackage -Online -PackagePath .\Commandem.WinUI_1.0.0.0_arm64.msix -SkipLicense
+   Add-AppxProvisionedPackage -Online -PackagePath .\Commandem.WinUI_1.0.1.0_arm64.msix -SkipLicense
    ```
 
 This is sideload-only trust: the `.cer` is specific to this self-signed
