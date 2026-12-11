@@ -850,6 +850,10 @@ final class ComposerTextView: NSTextView {
         let board = pasteboardSource()
         let handled = onPasteAttachments?(board) ?? false
         attachmentTrace(board, operation: operation, handled: handled)
+        // An image beside meaningful text attaches the image and pastes the text too.
+        if handled, let text = ComposerPaste.companionText(board) {
+            insertText(text, replacementRange: selectedRange())
+        }
         return handled
     }
 
