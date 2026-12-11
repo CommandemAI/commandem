@@ -65,6 +65,11 @@ func cmdRoadmapResolve(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	fmt.Printf("Resolved %d split roadmap file(s).\n", count)
+	if registry.RoadmapStoreActive(p.WorkingDir) {
+		// The live roadmap is outside this repository, so a merge here has no
+		// Mission files to conflict; only leftover in-tree files were looked at.
+		fmt.Printf("The live roadmap is in the roadmap store (%s); this verb only resolves in-tree conflicts.\n", registry.RoadmapStoreDir(p.WorkingDir))
+	}
 	return 0
 }
 
@@ -80,6 +85,10 @@ func cmdRoadmapPort(cmd *cobra.Command, args []string) int {
 	primary, _ := cmd.Flags().GetBool("primary")
 	if code := guardWriteTarget(p.WorkingDir, p.Name, primary); code != 0 {
 		return code
+	}
+	if registry.RoadmapStoreActive(p.WorkingDir) {
+		fmt.Fprintf(os.Stderr, "commandem: roadmap port moves an inline roadmap onto a committed in-tree split roadmap; %s keeps its roadmap in the roadmap store (%s), outside the repository, so there is nothing to port into. Edit the Missions in the store with `commandem roadmap`.\n", p.Name, registry.RoadmapStoreDir(p.WorkingDir))
+		return 1
 	}
 	onto, _ := cmd.Flags().GetString("onto")
 	if err := registry.PortSplitRoadmap(p.WorkingDir, onto); err != nil {

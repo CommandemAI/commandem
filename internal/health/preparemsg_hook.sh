@@ -12,7 +12,10 @@
 # Never stamps merge / squash / amend messages; never duplicates an existing
 # Ticket: trailer; a repo with no manifest and no config stamps nothing.
 # Distributed by `commandem health --apply` (ticket_stamp_hook check).
-# Dependency-free on purpose: git + grep/awk only, never shells commandem.
+# Dependency-free on purpose: git + grep/awk only. The one exception is a
+# roadmap store (Mission m-a402af0f): when the owner keeps the roadmap outside
+# the repository, a pinned install of commandem (never PATH) is asked once
+# where it is, via `commandem roadmap store-path`.
 
 msgfile="${1:-}"
 source="${2:-}"
@@ -49,8 +52,37 @@ for m in commandem.toml polaris.toml; do
     break
 done
 
-if [ -f .commandem/roadmap/roadmap.toml ]; then
-    issue="$(awk '
+ts_store=""
+ts_bin=""
+for ts_cand in "${HOME:-/nonexistent}/go/bin/commandem" /opt/homebrew/bin/commandem /usr/local/bin/commandem; do
+    if [ -x "$ts_cand" ]; then ts_bin="$ts_cand"; break; fi
+done
+[ -n "$ts_bin" ] && ts_store="$("$ts_bin" roadmap store-path 2>/dev/null || true)"
+[ -n "$ts_store" ] && [ -f "$ts_store/roadmap.toml" ] || ts_store=""
+ts_files=""
+if [ -n "$ts_store" ]; then
+    # Only regular files (no symlinks) whose own id field equals their name.
+    for ts_f in "$ts_store"/missions/m-*.toml; do
+        [ -f "$ts_f" ] && [ ! -L "$ts_f" ] || continue
+        ts_n="$(basename "$ts_f" .toml)"
+        grep -qE "^id[[:space:]]*=[[:space:]]*\"$ts_n\"" "$ts_f" || continue
+        ts_files="$ts_files
+$ts_f"
+    done
+fi
+
+if [ -n "$ts_store" ] || [ -f .commandem/roadmap/roadmap.toml ]; then
+    if [ -z "$ts_store" ]; then
+        ts_files=""
+        for ts_f in .commandem/roadmap/missions/*.toml; do
+            [ -f "$ts_f" ] && ts_files="$ts_files
+$ts_f"
+        done
+    fi
+    # shellcheck disable=SC2086
+    set -f; IFS='
+'; set -- $ts_files; unset IFS; set +f
+    [ "$#" -gt 0 ] && issue="$(awk '
         function emit() {
             if (st == "now" && iss > 0 && ord != "" && (best == "" || ord + 0 < best + 0)) {
                 best = ord; selected = iss
@@ -62,7 +94,7 @@ if [ -f .commandem/roadmap/roadmap.toml ]; then
         inrow && /^status[[:space:]]*=/ && /"now"/ { st = "now" }
         inrow && /^issue[[:space:]]*=/ { sub(/^[^=]*=[[:space:]]*/, ""); iss = $0 + 0 }
         END { emit(); if (selected > 0) print selected }
-    ' .commandem/roadmap/missions/*.toml 2>/dev/null || true)"
+    ' "$@" 2>/dev/null || true)"
 fi
 
 ticket=""

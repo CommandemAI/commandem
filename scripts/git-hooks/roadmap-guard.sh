@@ -67,6 +67,45 @@ def read_blob(ref):
         raise ValueError(f"incomplete Git blob {ref}")
     return raw
 
+def store_dir():
+    """The active roadmap store for this repository (Mission m-a402af0f), or None.
+
+    `commandem roadmap store-path` names it (the owner's roadmap_store pref, or
+    COMMANDEM_ROADMAP_STORE outside an agent run or plugin; its .store-id stamp
+    must name this repository). The binary is a pinned install location, never
+    whatever PATH finds first. No store means only the in-tree files count."""
+    for cand in (os.path.expanduser("~/go/bin/commandem"), "/opt/homebrew/bin/commandem", "/usr/local/bin/commandem"):
+        if os.access(cand, os.X_OK):
+            try:
+                out = subprocess.run((cand, "roadmap", "store-path"), stdout=subprocess.PIPE,
+                                     stderr=subprocess.DEVNULL, timeout=20).stdout.decode().strip()
+            except (OSError, subprocess.SubprocessError):
+                return None
+            if out and os.path.isfile(os.path.join(out, "roadmap.toml")) and not os.path.islink(os.path.join(out, "roadmap.toml")):
+                return out
+            return None
+    return None
+
+def load_store(directory):
+    """Campaigns and Missions from the store, held to the in-tree row rules."""
+    campaigns, missions = [], []
+    for kind, prefix, sink in (("missions", "m-", missions), ("campaigns", "c-", campaigns)):
+        folder = os.path.join(directory, kind)
+        if not os.path.isdir(folder):
+            continue
+        for name in sorted(os.listdir(folder)):
+            full = os.path.join(folder, name)
+            match = re.fullmatch(r"([mc]-[0-9a-f]{8})\.toml", name)
+            if not match or not os.path.isfile(full) or os.path.islink(full):
+                continue
+            with open(full, "rb") as handle:
+                row = tomllib.loads(handle.read().decode())
+            identity = match.group(1)
+            if row.get("id") != identity or not identity.startswith(prefix) or row.get("schema") != 1 or type(row.get("order")) is not int:
+                raise ValueError(f"invalid identity, schema, or order in store file {full}")
+            sink.append(row)
+    return campaigns, missions
+
 def canonical_or_legacy(value, canonical, legacy):
     return value.get(canonical, []) or value.get(legacy, []) or []
 
@@ -80,6 +119,11 @@ def load(revision):
     missions = canonical_or_legacy(doc, "mission", "phase")
     marker = read_blob(colon + root + "roadmap.toml")
     if marker is None:
+        if doc.get("manifest_schema") == 2 and revision == "":
+            # The staged roadmap may live in the store, not in the tree.
+            directory = store_dir()
+            if directory:
+                return load_store(directory)
         if doc.get("manifest_schema") == 2:
             raise ValueError("manifest_schema = 2 requires the split roadmap marker")
         return campaigns, missions

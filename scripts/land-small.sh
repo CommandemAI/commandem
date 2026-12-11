@@ -49,6 +49,37 @@ trap 'exit 143' TERM
 git diff --no-renames --name-only -z "$main...$head" > "$scratch/paths"
 git log --format=%b "$main..$head" > "$scratch/bodies"
 git worktree list --porcelain -z > "$scratch/worktrees"
+
+# Configured roadmap store (Mission m-a402af0f): with the roadmap outside the
+# repository the merge message below carries Mission trailers from the commit
+# bodies and no Mission file shows up in the diff, so each carried id is read
+# from the store the way the pre-push hook reads it. `commandem roadmap
+# store-path` names the store; the binary is a pinned install location, never
+# whatever PATH finds first. No store resolves: nothing here runs (unchanged).
+store=
+store_bin=
+for cand in "${HOME:-/nonexistent}/go/bin/commandem" /opt/homebrew/bin/commandem /usr/local/bin/commandem; do
+    if [[ -x "$cand" ]]; then store_bin=$cand; break; fi
+done
+[[ -z "$store_bin" ]] || store=$("$store_bin" roadmap store-path 2>/dev/null || true)
+[[ -n "$store" && -f "$store/roadmap.toml" ]] || store=
+if [[ -n "$store" ]]; then
+    via_store=0
+    carried=$(sed -nE 's/^(Mission|Mission-ID):[[:space:]]*(m-[0-9a-f]+)[[:space:]]*$/\2/p' "$scratch/bodies" | LC_ALL=C sort -u)
+    for id in $carried; do
+        if git cat-file -e "$head:.commandem/roadmap/missions/$id.toml" 2>/dev/null ||
+            git cat-file -e "$main:.commandem/roadmap/missions/$id.toml" 2>/dev/null; then
+            continue
+        fi
+        if [[ -f "$store/missions/$id.toml" && ! -L "$store/missions/$id.toml" ]] &&
+            grep -qE "^id[[:space:]]*=[[:space:]]*\"$id\"" "$store/missions/$id.toml"; then
+            via_store=$((via_store + 1))
+            continue
+        fi
+        die "Mission $id is in neither the branch, main nor the roadmap store ($store)"
+    done
+    printf 'PASS 8: carried Missions resolve (%s through the roadmap store %s)\n' "$via_store" "$store"
+fi
 : > "$scratch/go-paths"
 
 failed=0

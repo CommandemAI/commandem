@@ -188,12 +188,25 @@ constantly and so conflicts often.
   The store sits outside every worktree, so the cross-worktree write guard
   does not apply to roadmap writes with a store, and "roadmap changes land
   with the branch" no longer holds.
-  Readers that still use only the in-tree files, and so do not see the store:
-  the `commit-msg` hook (`scripts/git-hooks/commit-msg`), the prepare-msg hook
-  (`internal/health/preparemsg_hook.sh`), `scripts/git-hooks/roadmap-guard.sh`,
-  `scripts/land-small.sh`, `roadmap resolve`/`port` (split merge and port),
-  and staged-Mission detection in `commandem commit`. Use the in-tree layout
-  for a project that depends on them. The pre-push hook and `commandem
+  The pre-push hook, the `commit-msg` hook, the ticket-stamp
+  prepare-commit-msg hook (`internal/health/preparemsg_hook.sh`),
+  `scripts/git-hooks/roadmap-guard.sh` and `scripts/land-small.sh` read Mission
+  files through the store when one resolves, by the same rules: a pinned
+  install of `commandem` (never PATH) answers `roadmap store-path`, the
+  `.store-id` stamp must name this repository, the Mission file's own id field
+  must equal its name, and a symlink is not a Mission file. Nothing resolving
+  means only the in-tree files count, exactly as before. With a store,
+  `commit-msg` also refuses a named `Mission:` id found in neither the store nor
+  the tree (no store: it never checked ids; pre-push does), the guard takes the
+  staged manifest's Campaigns and Missions from the store (its shrink check
+  compares only in-tree layouts), `land-small.sh` refuses a carried id found in
+  the branch, main or the store, and the ticket stamp reads `now` Missions from
+  the store. `roadmap port` refuses with a store active (there is no in-tree
+  roadmap to port into) and `roadmap resolve` says where the roadmap lives; it
+  still resolves only in-tree conflicts. Staged-Mission detection in
+  `commandem commit` needs no store read: store files are never staged in the
+  repository, and a named id is already checked against the store. The
+  pre-push hook and `commandem
   commit` accept a `Mission:` id that resolves in the store (the Mission
   file's own id field must match; a line on stderr says the id resolved only
   through the store) or in-tree, and refuse an id found in neither.
