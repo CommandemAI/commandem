@@ -120,4 +120,99 @@ final class MobileOwnerStepsTests: XCTestCase {
         XCTAssertEqual(r.steps.count, 0)
         XCTAssertEqual(StubURLProtocol.captured.last?.request.url?.path, "/api/steps")
     }
+
+    // MARK: the model
+
+    @MainActor
+    private final class FakeService: MobileOwnerStepsServing {
+        var response = OwnerStepsResponse(steps: [])
+        var listError: Error?
+        var answerError: Error?
+        var answers: [(String, Int)] = []
+        var dones: [String] = []
+        func ownerSteps() async throws -> OwnerStepsResponse {
+            if let listError { throw listError }
+            return response
+        }
+        func answerOwnerStep(_ step: OwnerStep, optionIndex: Int) async throws -> OwnerStepActionResult {
+            answers.append((step.id, optionIndex))
+            if let answerError { throw answerError }
+            return OwnerStepActionResult(id: step.id, recorded: true)
+        }
+        func markOwnerStepDone(id: String) async throws -> OwnerStepActionResult {
+            dones.append(id)
+            return OwnerStepActionResult(id: id, closed: true)
+        }
+    }
+
+    func testModelAnswerMarksAnsweredAndCountsPending() async {
+        let svc = FakeService()
+        let task = OwnerStep(id: "t1", project: "P", title: "Sign in", kind: "task", status: "ask")
+        svc.response = OwnerStepsResponse(steps: [step(), task])
+        let model = MobileOwnerStepsModel()
+        await model.refresh(svc)
+        XCTAssertEqual(model.pendingCount, 2)
+        await model.answer(step(), optionIndex: 2, service: svc)
+        XCTAssertEqual(svc.answers.count, 1)
+        XCTAssertEqual(svc.answers[0].1, 2)
+        XCTAssertEqual(model.answered["s1"], "Answered: B")
+        XCTAssertEqual(model.pendingCount, 1)
+        await model.done(task, service: svc)
+        XCTAssertEqual(svc.dones, ["t1"])
+        XCTAssertEqual(model.pendingCount, 0)
+    }
+
+    func testModelConflictReloadsTheStepAndSaysSo() async {
+        let svc = FakeService()
+        svc.answerError = OwnerStepError.optionsChanged("the options changed; reload the step and choose again")
+        let model = MobileOwnerStepsModel()
+        svc.response = OwnerStepsResponse(steps: [step()])
+        await model.refresh(svc)
+        let fresh = OwnerStep(id: "s1", project: "P", title: "T", options: ["A", "C"], optionsHash: "hash-2",
+                              kind: "decision", status: "ask")
+        svc.response = OwnerStepsResponse(steps: [fresh])
+        await model.answer(step(), optionIndex: 1, service: svc)
+        XCTAssertNil(model.answered["s1"], "a 409 never counts as answered")
+        XCTAssertEqual(model.notices["s1"], "the options changed; reload the step and choose again")
+        XCTAssertEqual(model.steps.first?.optionsHash, "hash-2", "the step reloaded with the new options")
+    }
+
+    func testModelDispatchRefusalShowsServerMessageAndKeepsStepOpen() async {
+        let svc = FakeService()
+        svc.answerError = OwnerStepError.refused("answering owner steps is disabled")
+        let model = MobileOwnerStepsModel()
+        svc.response = OwnerStepsResponse(steps: [step()])
+        await model.refresh(svc)
+        await model.answer(step(), optionIndex: 1, service: svc)
+        XCTAssertEqual(model.notices["s1"], "answering owner steps is disabled")
+        XCTAssertEqual(model.pendingCount, 1)
+    }
+
+    func testModelFailedReadKeepsPreviousStepsAndNamesTheError() async {
+        let svc = FakeService()
+        let model = MobileOwnerStepsModel()
+        svc.response = OwnerStepsResponse(steps: [step()])
+        await model.refresh(svc)
+        svc.listError = APIError.status(500)
+        await model.refresh(svc)
+        XCTAssertEqual(model.steps.count, 1)
+        XCTAssertNotNil(model.loadError)
+    }
+
+    func testAnsweredStepsDropOutOnTheNextRead() async {
+        let svc = FakeService()
+        let model = MobileOwnerStepsModel()
+        svc.response = OwnerStepsResponse(steps: [step()])
+        await model.refresh(svc)
+        await model.answer(step(), optionIndex: 1, service: svc)
+        svc.response = OwnerStepsResponse(steps: [])
+        await model.refresh(svc)
+        XCTAssertTrue(model.steps.isEmpty)
+        XCTAssertTrue(model.answered.isEmpty)
+    }
+
+    func testNeedsYouBadgeAddsPendingSteps() {
+        XCTAssertEqual(MobileRootTab.needsYouBadge(reviews: 2, steps: 3), 5)
+        XCTAssertEqual(MobileRootTab.needsYouBadge(reviews: 0, steps: 0), 0)
+    }
 }

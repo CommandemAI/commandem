@@ -14,6 +14,7 @@ struct StatusView: View {
     @EnvironmentObject var api: CommandemAPI
     @EnvironmentObject var reach: ReachabilityModel
     @EnvironmentObject var reviews: MobileReviewModel
+    @EnvironmentObject var ownerSteps: MobileOwnerStepsModel
     @EnvironmentObject var feed: MobileChangeFeed
     @Environment(\.mobileTheme) private var mobileTheme
     @State private var data: StatusResponse?
@@ -66,6 +67,7 @@ struct StatusView: View {
                     ProgressView("Loading…")
                 } else if let data {
                     List {
+                        MobileOwnerStepsSection(model: ownerSteps, service: api)
                         needsYouSection
                         runningSection
                         bucket("Active", data.visibleActive, tint: StatusPalette.info(theme: mobileTheme), showSuggest: false)
