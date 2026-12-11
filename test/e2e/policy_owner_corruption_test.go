@@ -301,3 +301,40 @@ func TestPolicyCLIUnavailableOwnerKeepsObservationAndOwnedRepairReachable(t *tes
 		t.Errorf("owned repair backup lost: %v", err)
 	}
 }
+
+// The human readout of a corrupt owner file keeps exit 1 and the stderr
+// diagnostic, says the source is unavailable, and never lists shipped defaults
+// as if they were the owner's rules (the file holds a deny and a git push lift).
+func TestPolicyCLIHumanReadoutOfUnavailableSourceDoesNotMisstateRules(t *testing.T) {
+	c := newPolicySourceCLI(t)
+	policySourceProject(t, c, "readout-source")
+	path := supportPath(c.home, "policy.toml")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	bad := []byte("deny = [\"terraform apply\"]\nunsafe_allow = [\"git push\"]\nallow = [\"unterminated\n")
+	if err := os.WriteFile(path, bad, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, project := range []string{"", "readout-source"} {
+		args := []string{"policy", "ls"}
+		if project != "" {
+			args = append(args, project)
+		}
+		out, diagnostic, code := policySourceRun(c, args...)
+		if code != 1 || !strings.HasPrefix(diagnostic, "commandem: ") || !strings.Contains(diagnostic, path) {
+			t.Errorf("args=%v code=%d stderr=%q", args, code, diagnostic)
+		}
+		if !strings.Contains(out, "UNAVAILABLE  owner rules") {
+			t.Errorf("args=%v readout lacks the unavailable source: %q", args, out)
+		}
+		for _, bogus := range []string{"Default-floor", "git push", "(floor)", "never (deny)"} {
+			if strings.Contains(out, bogus) {
+				t.Errorf("args=%v readout shows %q as the owner's rules: %q", args, bogus, out)
+			}
+		}
+	}
+	if after, err := os.ReadFile(path); err != nil || string(after) != string(bad) {
+		t.Errorf("corrupt owner bytes changed: %v", err)
+	}
+}
