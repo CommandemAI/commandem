@@ -227,10 +227,13 @@ final class NotificationCenterStore {
     /// The app-lifetime poll only badges a count; the PR fan-out runs when the
     /// pane refreshes on demand (2026-09-22 audit F1).
     nonisolated static let backgroundIncludesPRs = false
-    /// The open pane's first load includes PRs; its repeating tick must not
-    /// (busy.tsv, All Projects: `inbox --json` 11.2-12.3 s vs 0.50-0.67 s with
-    /// `--no-prs`). The tick keeps the last PR rows (`mergedInboxItems`).
-    nonisolated static let paneTickIncludesPRs = false
+    /// The open pane refreshes PRs on mount and at most once every five
+    /// minutes. Most ticks reuse review rows because PR fan-out took 11–12 s
+    /// in busy.tsv, compared with less than a second using `--no-prs`.
+    private nonisolated static let panePRRefreshInterval: TimeInterval = 5 * 60
+    nonisolated static func paneTickIncludesPRs(secondsSincePRRefresh: TimeInterval) -> Bool {
+        secondsSincePRRefresh >= panePRRefreshInterval
+    }
     nonisolated static func mergedInboxItems(fresh: [CommandemInbox.Item], previous: [CommandemInbox.Item],
                                              includePRs: Bool) -> [CommandemInbox.Item] {
         includePRs ? fresh : fresh + previous.filter { $0.kind == "review" }
@@ -756,11 +759,16 @@ struct NotificationCenterView: View {
         }
         .task {
             guard preview == nil else { return }
+            var lastPRAttempt = ProcessInfo.processInfo.systemUptime
             await store.refresh(model: model, force: true, includePRs: true)
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: UInt64(NotificationCenterStore.pollInterval * 1_000_000_000))
                 guard !Task.isCancelled else { break }
-                await store.refresh(model: model, force: true, includePRs: NotificationCenterStore.paneTickIncludesPRs)
+                let now = ProcessInfo.processInfo.systemUptime
+                let includesPRs = NotificationCenterStore.paneTickIncludesPRs(
+                    secondsSincePRRefresh: now - lastPRAttempt)
+                if includesPRs { lastPRAttempt = now }
+                await store.refresh(model: model, force: true, includePRs: includesPRs)
             }
         }
     }
