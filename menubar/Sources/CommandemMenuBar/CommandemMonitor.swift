@@ -194,7 +194,7 @@ enum CommandemMonitor {
 #if DEBUG
         dictionaryRebuilds += 1
 #endif
-        var byID = Dictionary(uniqueKeysWithValues: snapshot.signals.map { ($0.id, $0) })
+        var byID = Dictionary(snapshot.signals.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var expectedBase = startGeneration
         var last: Delta?
         var rejected = snapshot.rejectedSignalIDs

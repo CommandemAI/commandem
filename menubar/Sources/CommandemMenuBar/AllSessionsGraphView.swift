@@ -379,9 +379,9 @@ struct AllSessionsGraphView: View {
 
     // Pure derivation, run once per data load (off the render path).
     static func derive(_ data: SessionGraphData) -> GraphDerived {
-        let title = Dictionary(uniqueKeysWithValues: data.nodes.map { ($0.id, $0.title ?? "(untitled)") })
-        let project = Dictionary(uniqueKeysWithValues: data.nodes.map { ($0.id, $0.project ?? "") })
-        let node = Dictionary(uniqueKeysWithValues: data.nodes.map { ($0.id, $0) })
+        let title = Dictionary(data.nodes.map { ($0.id, $0.title ?? "(untitled)") }, uniquingKeysWith: { first, _ in first })
+        let project = Dictionary(data.nodes.map { ($0.id, $0.project ?? "") }, uniquingKeysWith: { first, _ in first })
+        let node = Dictionary(data.nodes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var evidence: [String: Set<String>] = [:]
         for item in data.evidence_edges ?? [] where item.kind == "file" || item.kind == "mission" {
             evidence[item.session, default: []].insert(item.kind + "\u{0}" + item.id)

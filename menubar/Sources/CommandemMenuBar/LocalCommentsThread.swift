@@ -154,9 +154,9 @@ struct LocalCommentCountIndex: Equatable {
 
     init(data: Data) throws {
         let envelope = try JSONDecoder().decode(Envelope.self, from: data)
-        counts = Dictionary(uniqueKeysWithValues: envelope.counts.map {
+        counts = Dictionary(envelope.counts.map {
             ("\($0.target.kind):\($0.target.objectID)", $0.count)
-        })
+        }, uniquingKeysWith: { first, _ in first })
     }
 
     subscript(target: LocalCommentTarget) -> Int { counts[target.countKey] ?? 0 }
@@ -237,7 +237,7 @@ final class LocalCommentThreadModel: ObservableObject {
         let initialDestination = destinationPreview ?? .local(project: target.project)
         destinationMode = initialDestination.mode
         destinationResolution = initialDestination
-        destinationPlans = Dictionary(uniqueKeysWithValues: plansPreview.map { ($0.mode, $0) })
+        destinationPlans = Dictionary(plansPreview.map { ($0.mode, $0) }, uniquingKeysWith: { first, _ in first })
         loadEnabled = preview == nil && previewError == nil
         if let preview {
             comments = preview.comments
@@ -556,7 +556,7 @@ final class LocalCommentThreadModel: ObservableObject {
         comments = envelope.localComments.comments
         hasLoaded = true
         if let plans = envelope.commentDestinations {
-            destinationPlans = Dictionary(uniqueKeysWithValues: plans.map { ($0.mode, $0) })
+            destinationPlans = Dictionary(plans.map { ($0.mode, $0) }, uniquingKeysWith: { first, _ in first })
         }
         if let resolution = envelope.commentDestination {
             destinationResolution = resolution
@@ -583,7 +583,7 @@ final class LocalCommentThreadModel: ObservableObject {
         destinationMode = envelope.commentDestination.mode
         destinationWasSelected = false
         if let plans = envelope.commentDestinations {
-            destinationPlans = Dictionary(uniqueKeysWithValues: plans.map { ($0.mode, $0) })
+            destinationPlans = Dictionary(plans.map { ($0.mode, $0) }, uniquingKeysWith: { first, _ in first })
         }
         if let review = pendingDestinationReview, selectedDestinationPlan != review.plan {
             dismissDestinationReview()

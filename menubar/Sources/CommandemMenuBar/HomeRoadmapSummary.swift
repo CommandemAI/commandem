@@ -76,8 +76,7 @@ struct HomeRoadmapSummary: View {
                     let fresh = snapshot.missions
                     if fresh != cards { cards = fresh }
                     if sourceErrors != snapshot.sourceErrors { sourceErrors = snapshot.sourceErrors }
-                    let freshCounts = Dictionary(uniqueKeysWithValues:
-                        fresh.map { ($0.id, $0.localCommentCount ?? 0) })
+                    let freshCounts = Dictionary(fresh.map { ($0.id, $0.localCommentCount ?? 0) }, uniquingKeysWith: { first, _ in first })
                     if freshCounts != localCommentCounts { localCommentCounts = freshCounts }
                     if !loaded { loaded = true }
                 }
