@@ -54,7 +54,15 @@ struct MobileOwnerStepRow: View {
                 Label(answeredText, systemImage: "checkmark.circle.fill")
                     .font(.caption.weight(.semibold)).foregroundStyle(.green)
                     .accessibilityIdentifier("steps.answered.\(step.id)")
-            } else if step.isDecision {
+            } else if step.action == .none {
+                Label("Answered on your Mac", systemImage: "checkmark.circle")
+                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("steps.answeredOnMac.\(step.id)")
+            } else if step.action == .unreadableOptions {
+                Text("The options could not be read. Answer this one on your Mac.")
+                    .font(.caption).foregroundStyle(.orange)
+                    .accessibilityIdentifier("steps.unreadable.\(step.id)")
+            } else if step.action == .options {
                 ChipFlow {
                     ForEach(Array(step.options.enumerated()), id: \.offset) { index, option in
                         Button(option) { onOption(index + 1) }

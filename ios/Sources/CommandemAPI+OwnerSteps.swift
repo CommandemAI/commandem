@@ -25,8 +25,20 @@ struct OwnerStep: Decodable, Identifiable, Equatable {
     let askedBy: String?
     let answeredAt: String?
 
-    /// A decision offers option chips; any other kind offers Done.
-    var isDecision: Bool { !options.isEmpty }
+    /// What the row offers. The kind decides, never the option list: a decision
+    /// whose options could not be read must not fall back to Done.
+    enum Action: Equatable { case options, unreadableOptions, done, none }
+
+    /// Answered on the Mac but still open (the server keeps it until closed):
+    /// status "answered" or an answered_at stamp. Not the stale or incomplete
+    /// flags the Mac queue computes: those are not on the wire row.
+    var isAnswered: Bool { status == "answered" || !(answeredAt ?? "").isEmpty }
+
+    var action: Action {
+        if isAnswered { return .none }
+        if kind == "decision" { return options.isEmpty ? .unreadableOptions : .options }
+        return .done
+    }
 
     init(id: String, project: String, taskId: String = "", missionId: String = "", missionTitle: String? = nil,
          title: String, note: String? = nil, options: [String] = [], optionsHash: String = "",
@@ -178,9 +190,9 @@ extension CommandemAPI {
         OwnerStep(id: "demo-step-1", project: "Atlas", missionTitle: "Search that survives typos",
                   title: "Land the fuzzy-match fix?", note: "Branch agent/fuzzy is green.",
                   options: ["Land to main, no push", "Hold for my review", "Discard the branch"],
-                  optionsHash: "demo-hash", kind: "decision", status: "ask", age: "12m", askedBy: "Coordinator"),
+                  optionsHash: "demo-hash", kind: "decision", status: "asked", age: "12m", askedBy: "Coordinator"),
         OwnerStep(id: "demo-step-2", project: "Harbor", missionTitle: "Sign-in on the new Mac",
                   title: "Sign in to the new account", note: "Open Settings, then Accounts, then Add.",
-                  kind: "task", status: "ask", age: "2h", askedBy: "Admiral"),
+                  kind: "task", status: "pending", age: "2h", askedBy: "Admiral"),
     ]
 }

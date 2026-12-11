@@ -148,9 +148,11 @@ final class MobileChangeFeedTests: XCTestCase {
         let before = log.count
         opener.send(.changed(.bridge, seq: 1))
         await wait("bridge refresh") { log.count == before + 1 }
+        XCTAssertEqual(log.sets.last, [.bridge], "the refresh carried only the bridge topic")
         XCTAssertEqual(feed.stepsTick, 1, "a bridge change leaves steps alone")
         opener.send(.changed(.needsYou, seq: 2))
         await wait("needs_you refresh") { log.count == before + 2 }
+        XCTAssertEqual(log.sets.last, [.needsYou], "the refresh callback ran for needs_you")
         XCTAssertEqual(feed.stepsTick, 2)
         feed.stop()
     }

@@ -22,7 +22,9 @@ final class MobileReviewModel: ObservableObject {
     @Published private(set) var lastRefresh: Date?
 
     var visibleInbox: [RemoteInboxItem] {
-        inbox.filter { $0.kind != "approval" }
+        // Owner steps also ride /api/inbox, but Your steps shows them from
+        // /api/steps; counting both would double the badge and repeat the row.
+        inbox.filter { $0.kind != "approval" && $0.kind != "owner_step" }
     }
 
     var pendingCount: Int { approvals.count + visibleInbox.count }
