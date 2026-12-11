@@ -105,48 +105,134 @@ enum BridgeLive {
         applyFailedCount(from: brief, to: finished(from: receipts, now: now))
     }
 
-    static func load(commandemPath: String?, snapshotOverride: CommandemMonitor.Snapshot?, now: Date = Date()) async -> Result {
-        async let queue = CommandemExec.capture(commandemPath: commandemPath, ["queue", "--json"], timeout: 30)
-        async let squadrons = SquadronStore.load(commandemPath: commandemPath, brief: false)
-        async let prefs = CommandemExec.capture(commandemPath: commandemPath, ["prefs", "--json"], timeout: 15)
-        async let receipts = CommandemExec.capture(commandemPath: commandemPath, ["queue", "--receipts", "--json"], timeout: 30)
-        async let briefRead = CommandemExec.capture(commandemPath: commandemPath, ["brief", "--morning", "--json"], timeout: 15)
-        async let observed: CommandemMonitor.Snapshot? = snapshotOverride == nil
-            ? CommandemMonitor.fetchSnapshot(commandemPath: commandemPath) : snapshotOverride
+    /// The reads one Bridge load makes, as a seam so a test can stub a slow one.
+    struct Reads {
+        var capture: (_ args: [String], _ timeout: TimeInterval) async -> CommandemExec.Result
+        var snapshot: () async -> CommandemMonitor.Snapshot?
+        static func live(commandemPath: String?, snapshotOverride: CommandemMonitor.Snapshot?) -> Reads {
+            Reads(capture: { args, timeout in
+                      await CommandemExec.capture(commandemPath: commandemPath, args, timeout: timeout)
+                  },
+                  snapshot: { snapshotOverride == nil
+                      ? await CommandemMonitor.fetchSnapshot(commandemPath: commandemPath) : snapshotOverride })
+        }
+    }
 
-        var input = BridgeInput()
-        let q = await queue
-        let runs = q.ok ? decodeRuns(q.output) : nil
-        input.runs = runs ?? []
-        // A failed or undecodable queue read is never "0 running".
-        if runs == nil {
-            let why = q.ok ? "the queue output could not be read" : q.combined.trimmingCharacters(in: .whitespacesAndNewlines)
-            input.runsState = .failed(String((why.isEmpty ? "commandem queue failed" : why).prefix(160)))
+    static func load(commandemPath: String?, snapshotOverride: CommandemMonitor.Snapshot?, now: Date = Date()) async -> Result {
+        await load(reads: .live(commandemPath: commandemPath, snapshotOverride: snapshotOverride), now: now, publish: { _ in })
+    }
+
+    /// The input being built while reads arrive. A lock, not an actor, so the
+    /// section tasks apply and snapshot synchronously.
+    private final class Accumulator: @unchecked Sendable {
+        private let lock = NSLock()
+        private var result: Result
+        init(seed: Result?) {
+            var start = seed ?? Result(input: BridgeInput(), runProjects: [:])
+            // Never "0 running" before the queue read has answered.
+            if seed == nil { start.input.runsState = .notRead }
+            result = start
         }
-        input.squadrons = await squadrons
-        if input.squadrons == nil { input.squadronsFailure = "squadron ls failed or its output was unreadable" }
-        let p = await prefs
-        input.squadronStopWithoutAsking = p.ok && stopWithoutAsking(prefsJSON: p.output)
-        let r = await receipts
-        var receiptList: [ReceiptJSON]?
-        if r.ok, let data = r.output.data(using: .utf8),
-           let payload = try? JSONDecoder().decode(ReceiptsPayload.self, from: data) {
-            receiptList = payload.receipts
-            input.recent = recent(from: payload.receipts)
-            input.fleetLatestReceipts = BridgeFleet.latestReceipts(payload.receipts)
-            input.failedRecent = failedLastDay(from: payload.receipts, now: now)
+        func apply(_ change: (inout Result) -> Void) -> Result {
+            lock.lock(); defer { lock.unlock() }
+            change(&result)
+            return result
         }
-        let b = await briefRead
-        let decodedBrief = MorningBrief.decode(ok: b.ok, output: b.output)
-        input.finished = liveFinished(receipts: receiptList, brief: decodedBrief, now: now)
-        input.failedRuns = failedRunRows(from: decodedBrief)
-        if let snap = await observed {
-            input.signals = snap.signals
-            input.bridgeSchema = snap.bridgeSchema
-            for (name, status) in snap.sources { if let e = status.error, !e.isEmpty { input.sourceErrors[name] = e } }
+    }
+
+    /// One timed read: the verb and its duration go to the perf log (gated, off
+    /// the caller's thread) so a slow section is named, not guessed.
+    private static func timed(_ reads: Reads, _ args: [String], _ timeout: TimeInterval) async -> CommandemExec.Result {
+        let started = Date()
+        let result = await reads.capture(args, timeout)
+        CommandemExec.perfWrite(String(format: "bridge.read %@ %.3fs ok=%@", args.prefix(3).joined(separator: " "),
+                                       Date().timeIntervalSince(started), result.ok ? "1" : "0"))
+        return result
+    }
+
+    /// Loads every section concurrently and PUBLISHES after each read lands, so
+    /// the slowest read (the full squadron list) never holds the first paint.
+    /// The first load reads `squadron ls --brief` first and the full details
+    /// after; `seed` is the last result, so a later refresh never blanks a
+    /// section that has not been re-read yet.
+    static func load(reads: Reads, now: Date = Date(), firstLoad: Bool = true, seed: Result? = nil,
+                     publish: @escaping @Sendable (Result) async -> Void) async -> Result {
+        let acc = Accumulator(seed: seed)
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                let q = await timed(reads, ["queue", "--json"], 30)
+                let runs = q.ok ? decodeRuns(q.output) : nil
+                await publish(acc.apply { r in
+                    r.input.runs = runs ?? []
+                    // A failed or undecodable queue read is never "0 running".
+                    if runs == nil {
+                        let why = q.ok ? "the queue output could not be read" : q.combined.trimmingCharacters(in: .whitespacesAndNewlines)
+                        r.input.runsState = .failed(String((why.isEmpty ? "commandem queue failed" : why).prefix(160)))
+                    } else {
+                        r.input.runsState = .ok
+                    }
+                    r.runProjects = Dictionary((runs ?? []).map { ($0.run_id, $0.project) }, uniquingKeysWith: { a, _ in a })
+                })
+            }
+            group.addTask {
+                var haveBrief = false
+                if firstLoad {
+                    let b = await timed(reads, ["squadron", "ls", "--json", "--brief"], 10)
+                    if b.ok, let list = decodeSquadrons(b.output) {
+                        haveBrief = true
+                        await publish(acc.apply { r in r.input.squadrons = list; r.input.squadronsFailure = nil })
+                    }
+                }
+                let f = await timed(reads, ["squadron", "ls", "--json"], 30)
+                let list = f.ok ? decodeSquadrons(f.output) : nil
+                if list == nil && haveBrief { return }  // keep the brief rows; the next refresh retries
+                await publish(acc.apply { r in
+                    r.input.squadrons = list
+                    r.input.squadronsFailure = list == nil ? "squadron ls failed or its output was unreadable" : nil
+                })
+            }
+            group.addTask {
+                let p = await timed(reads, ["prefs", "--json"], 15)
+                await publish(acc.apply { $0.input.squadronStopWithoutAsking = p.ok && stopWithoutAsking(prefsJSON: p.output) })
+            }
+            // Receipts and the morning brief feed one value (the Failed tile),
+            // so they publish together once both have answered.
+            group.addTask {
+                async let receipts = timed(reads, ["queue", "--receipts", "--json"], 30)
+                async let briefRead = timed(reads, ["brief", "--morning", "--json"], 15)
+                let r = await receipts
+                let b = await briefRead
+                var receiptList: [ReceiptJSON]?
+                var payloadOut: ReceiptsPayload?
+                if r.ok, let data = r.output.data(using: .utf8),
+                   let payload = try? JSONDecoder().decode(ReceiptsPayload.self, from: data) {
+                    receiptList = payload.receipts
+                    payloadOut = payload
+                }
+                let decodedBrief = MorningBrief.decode(ok: b.ok, output: b.output)
+                await publish(acc.apply { out in
+                    if let payload = payloadOut {
+                        out.input.recent = recent(from: payload.receipts)
+                        out.input.fleetLatestReceipts = BridgeFleet.latestReceipts(payload.receipts)
+                        out.input.failedRecent = failedLastDay(from: payload.receipts, now: now)
+                    }
+                    out.input.finished = liveFinished(receipts: receiptList, brief: decodedBrief, now: now)
+                    out.input.failedRuns = failedRunRows(from: decodedBrief)
+                })
+            }
+            group.addTask {
+                let started = Date()
+                guard let snap = await reads.snapshot() else { return }
+                CommandemExec.perfWrite(String(format: "bridge.read snapshot %.3fs", Date().timeIntervalSince(started)))
+                await publish(acc.apply { r in
+                    r.input.signals = snap.signals
+                    r.input.bridgeSchema = snap.bridgeSchema
+                    r.input.sourceErrors = [:]
+                    for (name, status) in snap.sources { if let e = status.error, !e.isEmpty { r.input.sourceErrors[name] = e } }
+                })
+            }
         }
-        let projects = Dictionary((runs ?? []).map { ($0.run_id, $0.project) }, uniquingKeysWith: { a, _ in a })
-        return Result(input: input, runProjects: projects)
+        return acc.apply { _ in }
     }
 
     static func context(for input: BridgeInput, runProjects: [String: String]) -> BridgeActionContext {
@@ -170,6 +256,14 @@ final class BridgeDocCache {
         document = built
         return built
     }
+}
+
+/// What has arrived during one reload, so each late read recomposes the whole
+/// input. Main-actor confined.
+@MainActor final class BridgeSections {
+    var base: BridgeLive.Result?
+    var command: BridgeCommandSource?
+    var profiles: [AgentProfileRow]?
 }
 
 // MARK: Bridge
@@ -414,34 +508,49 @@ struct BridgePaneView: View {
         // The fleet view reads concurrently with the rest, off the main actor,
         // on the same cadence. A failed read keeps the last good value, labeled
         // by the next successful read, never shown as an empty fleet.
-        async let command = BridgeCommandLoader.load(commandemPath: commandemPath)
         // Names for lanes and squadron members: one `profile ls --json` per
         // refresh, off the main actor, never per row. A failed read keeps the
         // last good names; the same rows feed the app-wide directory the chat
         // tabs read.
-        async let profileRows = AgentProfileLoader.load(commandemPath: commandemPath)
-        var fresh = await BridgeLive.load(commandemPath: commandemPath, snapshotOverride: model.monitorSnapshot)
-        fresh.input.command = BridgeCommandSource.merged(fresh: await command,
-                                                         previous: loaded?.input.command ?? held?.input.command)
-        if let rows = await profileRows {
-            fresh.input.profiles = rows
-            AgentProfileDirectory.shared.update(rows)
-        } else {
-            fresh.input.profiles = loaded?.input.profiles ?? held?.input.profiles ?? []
+        let reads = BridgeLive.Reads.live(commandemPath: commandemPath, snapshotOverride: model.monitorSnapshot)
+        let firstLoad = loaded == nil && held == nil
+        let seed = loaded ?? held
+        let sections = BridgeSections()
+        // Each section's read paints as it lands (a hover still holds the apply).
+        let compose: @MainActor (BridgeLive.Result?) -> Void = { partial in
+            if let partial { sections.base = partial }
+            guard var fresh = sections.base, !Task.isCancelled else { return }
+            let previousCommand = loaded?.input.command ?? held?.input.command
+            if let c = sections.command {
+                fresh.input.command = BridgeCommandSource.merged(fresh: c, previous: previousCommand)
+            } else if let previousCommand {
+                fresh.input.command = previousCommand
+            }
+            fresh.input.profiles = sections.profiles ?? loaded?.input.profiles ?? held?.input.profiles ?? []
+            let activeChats = Dictionary(grouping: ChatRegistry.shared.allChats().filter {
+                $0.chat.isRunning && $0.chat.busy
+            }, by: \.project)
+            fresh.input.fleet = model.projects.map { project in
+                let agents = activeChats[project.name]?.map { $0.chat.thinkingProvider } ?? []
+                return BridgeLive.fleetProject(project, mission: boardMissions[project.name], activeChatAgents: agents)
+            }
+            if hovering, loaded != nil {
+                if held != fresh { held = fresh }
+            } else if loaded != fresh {
+                loaded = fresh
+            }
         }
-        if Task.isCancelled { return }
-        let activeChats = Dictionary(grouping: ChatRegistry.shared.allChats().filter {
-            $0.chat.isRunning && $0.chat.busy
-        }, by: \.project)
-        fresh.input.fleet = model.projects.map { project in
-            let agents = activeChats[project.name]?.map { $0.chat.thinkingProvider } ?? []
-            return BridgeLive.fleetProject(project, mission: boardMissions[project.name], activeChatAgents: agents)
-        }
-        if hovering, loaded != nil {
-            if held != fresh { held = fresh }
-        } else if loaded != fresh {
-            loaded = fresh
-        }
+        async let command: Void = { let c = await BridgeCommandLoader.load(commandemPath: commandemPath)
+            await MainActor.run { sections.command = c; compose(nil) } }()
+        async let profileRows: Void = { let rows = await AgentProfileLoader.load(commandemPath: commandemPath)
+            await MainActor.run {
+                if let rows { sections.profiles = rows; AgentProfileDirectory.shared.update(rows) }
+                compose(nil)
+            } }()
+        _ = await BridgeLive.load(reads: reads, firstLoad: firstLoad, seed: seed, publish: { partial in
+            await MainActor.run { compose(partial) }
+        })
+        _ = await (command, profileRows)
     }
 
     /// Project identity from the sidebar's already-loaded projects, captured on
