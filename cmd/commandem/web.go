@@ -670,6 +670,7 @@ var webRoutes = []webRoute{
 	{http.MethodGet, "/api/inbox", false, (*webServer).handleInbox},
 	{http.MethodGet, "/api/steps", false, (*webServer).handleSteps},
 	{http.MethodPost, "/api/steps/answer", false, (*webServer).handleStepAnswer},
+	{http.MethodPost, "/api/decisions", false, (*webServer).handleDecision},
 	{http.MethodPost, "/api/steps/done", false, (*webServer).handleStepDone},
 	{http.MethodPost, "/api/inbox/decision", false, (*webServer).handleInboxDecision},
 	{http.MethodPost, "/api/chat", false, (*webServer).handleChat},

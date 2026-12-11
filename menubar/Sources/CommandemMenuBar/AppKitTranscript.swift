@@ -821,6 +821,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 traceLinkEvent("optionsend: spec=\(spec) picked=\(picked) "
                     + "actionsIsNil=\(actions == nil)")
                 if !picked.isEmpty {
+                    if let pick = TranscriptDoc.decisionPick(blockSpec: spec) { actions?.onDecision?(pick) }
                     actions?.onOptionsSelectionChanged?(picked)
                     traceLinkEvent("optionsend: onOptionsSelectionChanged called with \(picked)")
                     TranscriptDoc.clearOptionChecks()
@@ -846,6 +847,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
                let i = Int(url.pathComponents.filter({ $0 != "/" }).first ?? ""),
                let text = TranscriptDoc.copyPayload(i) {
                 actions?.copyToComposer(text)
+                if let pick = TranscriptDoc.decisionPick(forOption: i) { actions?.onDecision?(pick) }
                 return true
             }
             if TranscriptLinkRouter.routeSquadron(url, open: actions?.openSquadron, flash: actions?.flash) {

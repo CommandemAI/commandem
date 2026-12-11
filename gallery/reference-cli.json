@@ -324,6 +324,13 @@
       "takes_project": false
     },
     {
+      "name": "decision",
+      "short": "Keep the owner's decisions in a local log: record one (JSON on stdin) or forget some. Refused inside an agent run.",
+      "group": "status",
+      "group_title": "Status \u0026 observation",
+      "takes_project": false
+    },
+    {
       "name": "deploy",
       "short": "Run the pre-deploy readiness gate (git clean, tests, health), then the project's deploy_command.",
       "group": "dispatch",

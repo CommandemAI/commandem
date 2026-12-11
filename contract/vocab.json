@@ -391,6 +391,9 @@
     "your_steps"
   ],
   "owner_step_labels": {"your_steps": "Your steps", "admiral": "Admiral"},
+  "decision_sources": ["chat_option", "chat_option_multi", "owner_step", "inbox", "approval_card", "correction"],
+  "decision_shells": ["macos", "ios", "android", "web", "cli"],
+  "decision_scopes": ["once", "project", "all_projects"],
   "owner_step_kinds": [
     "decision",
     "task"

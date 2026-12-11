@@ -128,6 +128,34 @@ enum TranscriptDoc {
         return copyPayloads[i]
     }
 
+    /// Option id -> the ordered ids of the block it belongs to, so a tap can
+    /// report the whole question (DecisionCapture). Same hash keys and lock as
+    /// copyPayloads; cleared with them, bounded by the same session content.
+    private static var optionBlockIDs: [Int: [Int]] = [:]
+    private static var optionBlockMulti = Set<Int>()
+
+    static func registerOptionBlock(_ ids: [Int], multi: Bool) {
+        copyLock.lock(); defer { copyLock.unlock() }
+        if optionBlockIDs.count > 4096 { optionBlockIDs.removeAll(); optionBlockMulti.removeAll() }
+        for id in ids { optionBlockIDs[id] = ids; if multi { optionBlockMulti.insert(id) } }
+    }
+
+    /// The decision a tap on option `i` (single-select) records, or nil.
+    static func decisionPick(forOption i: Int) -> DecisionPick? {
+        copyLock.lock(); defer { copyLock.unlock() }
+        guard let ids = optionBlockIDs[i], let pos = ids.firstIndex(of: i) else { return nil }
+        return DecisionPick(options: ids.compactMap { copyPayloads[$0] }, chosen: [pos], multi: false)
+    }
+
+    /// The decision "Use N selected" records for a multi-select block spec.
+    static func decisionPick(blockSpec: String) -> DecisionPick? {
+        let ids = blockSpec.split(separator: ",").compactMap { Int($0) }
+        copyLock.lock(); defer { copyLock.unlock() }
+        let chosen = ids.enumerated().filter { optionChecked.contains($0.element) }.map(\.offset)
+        guard !ids.isEmpty, !chosen.isEmpty else { return nil }
+        return DecisionPick(options: ids.compactMap { copyPayloads[$0] }, chosen: chosen, multi: true)
+    }
+
     /// Transient per-block copy feedback (owner: "when the copy button is
     /// clicked it changes to a checkmark unless there's an error"). Keyed by
     /// payload CONTENT HASH, not the copyIndex -- indices are reassigned on
@@ -1992,6 +2020,7 @@ enum TranscriptDoc {
         // OptionDraftMerge-backed pane handler), not only the explicit
         // "Send N selected" tap.
         let ids = opts.map { registerCopyPayload($0) }
+        registerOptionBlock(ids, multi: multi)
         let blockSpec = ids.map(String.init).joined(separator: ",")
         for (i, o) in opts.enumerated() {
             let idx = ids[i]

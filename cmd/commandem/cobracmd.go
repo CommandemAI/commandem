@@ -220,7 +220,7 @@ var verbGroupID = map[string]string{
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "onboard": "registry", "identity": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "smartgroup": "registry", "workspace": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
-	"archive": "registry", "notes": "registry", "bisect": "registry", "window": "registry", "land": "registry", "workbench": "registry", "lane": "agent", "slot": "registry", "vm": "registry", "refusals": "registry", "push": "agent", "diag": "registry", "terminal": "dispatch", "instructions": "registry", "attention-feedback": "status",
+	"archive": "registry", "notes": "registry", "bisect": "registry", "window": "registry", "land": "registry", "workbench": "registry", "lane": "agent", "slot": "registry", "vm": "registry", "refusals": "registry", "push": "agent", "diag": "registry", "terminal": "dispatch", "instructions": "registry", "attention-feedback": "status", "decision": "status",
 	"vscode": "registry", "roadmap": "registry", "merge-driver": "registry", "manifest": "registry",
 	"redact": "registry", "store": "registry", "support": "registry",
 	// Channels & servers
@@ -1902,6 +1902,16 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("apply", false, "Record the changes (check), mark the file as yours (trust) or clear the alert (accept).")
 			}, cmdInstructions)),
+		leafCobra("decision [record|forget] [-]",
+			"Keep the owner's decisions in a local log: record one (JSON on stdin) or forget some. Refused inside an agent run.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.String("privacy", "", "With record: the chat's privacy mode; incognito and strict record nothing.")
+				fs.String("id", "", "With forget: the decision id (d-xxxxxxxx).")
+				fs.String("since", "", "With forget: every decision at or after a date (2026-12-10), an RFC 3339 time or a duration back from now (72h).")
+				fs.Bool("all", false, "With forget: every decision.")
+				fs.Bool("yes", false, "With forget: skip the confirmation prompt.")
+			}, cmdDecision),
 		leafCobra("attention-feedback [record|report|replay|acks]",
 			"Record the owner's verdict on an attention flag (Not for me, Should have flagged me), report weekly false flags per rule, replay the local corpus through the attention rules, and list the turns marked Not for me (acks). Never changes policy.",
 			func(fs *pflag.FlagSet) {

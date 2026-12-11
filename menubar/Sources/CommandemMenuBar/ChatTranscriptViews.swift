@@ -93,6 +93,10 @@ struct ChatRowActions {
     /// populate or stack in chat. i usually need to copy and paste what i'm
     /// selecting."
     var onOptionsSelectionChanged: (([String]) -> Void)? = nil
+    /// An option block was answered (a chip tapped, or "Use N selected"):
+    /// the pane reports it to the local decision log. Off the render path;
+    /// nil in fixtures.
+    var onDecision: ((DecisionPick) -> Void)? = nil
     /// An operator-note card's sender-name link: show the sending tab. Only
     /// offered while that tab is open; nil in fixtures.
     var openSenderTab: ((OperatorNoteSender.TabTarget) -> Void)? = nil
@@ -2688,6 +2692,10 @@ extension ChatPaneView {
             },
             resumeLatest: chatNamespace == project ? nil : { resumeLatestSession() },
             onOptionsSelectionChanged: { applyOptionsSelection($0) },
+            onDecision: { pick in
+                DecisionCapture.shared.record(pick, project: project, sessionID: chat.sessionID,
+                                              privacy: privacyMode.rawValue, commandemPath: model.commandemPath)
+            },
             openSenderTab: { openSenderTab($0) },
             openFileRef: { ref in
                 NoteFileRefs.open(ref, project: project, model: model, paneKey: chatNamespace)
