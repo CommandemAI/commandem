@@ -9885,6 +9885,7 @@ final class ChatRegistry: ObservableObject {
                     RenderWatch.noteChatGen("REMOVE key=\(Self.traceKey(key)) running=\(chat.isRunning) messages=\(chat.hasMessages) by=\(Self.removalCallers())")
                 }
             }
+            traceSecondaryWrites(old: oldValue)
         }
     }
 
@@ -9894,6 +9895,30 @@ final class ChatRegistry: ObservableObject {
             let parts = line.split(separator: " ", omittingEmptySubsequences: true)
             return parts.count > 3 ? String(parts[3]) : line
         }.joined(separator: " <- ")
+    }
+
+    /// Logging-only (2026-12-11 remount storm): name who adds, replaces or
+    /// removes any registry entry (primary and secondary panes). Rate-capped
+    /// inside RenderWatch.
+    private func traceSecondaryWrites(old: [String: CommandemChat]) {
+        var lines: [String] = []
+        for (k, c) in chats {
+            if let o = old[k] {
+                if o !== c { lines.append("replaced key=\(Self.traceKey(k)) old=\(Self.objID(o)) new=\(Self.objID(c))") }
+            } else { lines.append("added key=\(Self.traceKey(k)) new=\(Self.objID(c))") }
+        }
+        for (k, o) in old where chats[k] == nil {
+            lines.append("removed key=\(Self.traceKey(k)) old=\(Self.objID(o))")
+        }
+        guard !lines.isEmpty else { return }
+        let stack = Thread.callStackSymbols.dropFirst(2).prefix(8).map { frame in
+            frame.split(separator: " ", omittingEmptySubsequences: true).dropFirst(3).prefix(1).joined()
+        }
+        for l in lines { RenderWatch.noteRegistryWrite(l, stack: stack) }
+    }
+
+    private static func objID(_ c: CommandemChat) -> String {
+        String(UInt(bitPattern: ObjectIdentifier(c).hashValue), radix: 16)
     }
     private var startupHistoryTask: Task<Void, Never>?
     private var startupHistoryTaskID: UUID?

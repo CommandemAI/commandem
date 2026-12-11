@@ -1841,6 +1841,33 @@ enum RenderWatch {
     private static var chatGenCount = 0
     private static var chatGenDropped = 0
 
+    /// Registry-side half of the CHATGEN trace: every write or removal of a
+    /// secondary-pane entry in ChatRegistry.chats, with a short caller stack.
+    /// At most 10 lines per second; drops are counted in one summary line.
+    private static var regWriteWindow = Date.distantPast
+    private static var regWriteCount = 0
+    private static var regWriteDropped = 0
+
+    static func noteRegistryWrite(_ desc: String, stack: [String]) {
+        lock.lock()
+        let armed = started
+        let now = Date()
+        if now.timeIntervalSince(regWriteWindow) >= 1 {
+            let dropped = regWriteDropped
+            regWriteWindow = now; regWriteCount = 0; regWriteDropped = 0
+            if dropped > 0, armed {
+                eventLogQueue.async { persist("CHATREG dropped=\(dropped) in the last second" + loadNote(), occurredAt: now) }
+            }
+        }
+        regWriteCount += 1
+        let keep = regWriteCount <= 10
+        if !keep { regWriteDropped += 1 }
+        lock.unlock()
+        guard armed, keep else { return }
+        let line = "CHATREG \(desc) stack=[\(stack.joined(separator: " <- "))]"
+        eventLogQueue.async { persist(line + loadNote(), occurredAt: now) }
+    }
+
     static func noteChatGen(_ desc: @autoclosure () -> String) {
         lock.lock()
         let armed = started
