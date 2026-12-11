@@ -140,3 +140,30 @@ func TestLoginPathOverride(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 }
+
+func TestAssessDrift(t *testing.T) {
+	dir := t.TempDir()
+	bundled := filepath.Join(dir, "bundled")
+	other := filepath.Join(dir, "other")
+	os.WriteFile(bundled, []byte("b"), 0o755)
+	os.WriteFile(other, []byte("o"), 0o755)
+	ver := func(v string) func(string) string { return func(string) string { return v } }
+	cases := []struct {
+		name, active, av, want string
+	}{
+		{"same file same build", bundled, "g1", DriftNone},
+		{"same file older build", bundled, "g0", DriftOlder},
+		{"other file", other, "g1", DriftNotBundled},
+		{"other file older build", other, "g0", DriftOlder},
+		{"nothing on PATH", "", "", DriftMissing},
+	}
+	for _, c := range cases {
+		got := Assess(Status{State: StateInstalled}, c.active, bundled, "g1", ver(c.av))
+		if got.Drift != c.want {
+			t.Errorf("%s: drift %q want %q (%+v)", c.name, got.Drift, c.want, got)
+		}
+		if (c.want != DriftNone) != (got.Advice != "") {
+			t.Errorf("%s: advice %q", c.name, got.Advice)
+		}
+	}
+}
