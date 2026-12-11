@@ -84,6 +84,69 @@ var ownRefOK = regexp.MustCompile(`^[A-Za-z0-9_./@^~+-]+$`)
 // has the call's live cwd (OwnWorkbenchGit) inside the lane's real workbench.
 // Every other shape returns "" and keeps the floor hit.
 func ownCall(q ProtectedQuery, home string) string {
+	kind, _ := ownCallInfo(q, home)
+	return kind
+}
+
+// ownCallInfo is ownCall plus the disclosure text naming what the call does:
+// the branch a reset moves and its target, or the remote, url and refspec a
+// push goes to.
+func ownCallInfo(q ProtectedQuery, home string) (kind, why string) {
+	k := ownCallKind(q, home)
+	if k == "" {
+		return "", ""
+	}
+	root := ownWorkbenchRoot(q.ProjectRoot)
+	branch := ownBranch(root)
+	cmd := strings.TrimSpace(q.Command)
+	if i := strings.LastIndex(cmd, " && "); i >= 0 {
+		cmd = cmd[i+4:]
+	}
+	f := strings.Fields(cmd)
+	if k == "reset" {
+		target := "HEAD"
+		if len(f) == 4 {
+			target = f[3]
+		}
+		return k, "moves the lane's own branch " + branch + " to " + target + " and discards the working-tree changes of the own workbench"
+	}
+	rest := f[1:]
+	for len(rest) > 0 && rest[0] != "push" {
+		rest = rest[1:]
+	}
+	var ops []string
+	for _, t := range rest[1:] {
+		if !strings.HasPrefix(t, "-") {
+			ops = append(ops, t)
+		}
+	}
+	urls := ownRemotes(root, home)
+	spec := "the current branch " + branch
+	if len(ops) > 1 {
+		spec = strings.Join(ops[1:], " ")
+	}
+	return k, "pushes " + spec + " to the configured remote " + ops[0] + " (" + urls[ops[0]] + ") with the gh credential helper; the remote and its url come from the repository config"
+}
+
+// ownBranch names the branch the own workbench has checked out, from the admin
+// HEAD, or "(detached)".
+func ownBranch(root string) string {
+	admin, _ := ownAdmin(root)
+	if admin == "" {
+		return "(unknown)"
+	}
+	b, err := os.ReadFile(filepath.Join(admin, "HEAD"))
+	if err != nil {
+		return "(unknown)"
+	}
+	ref, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "ref: refs/heads/")
+	if !ok {
+		return "(detached)"
+	}
+	return ref
+}
+
+func ownCallKind(q ProtectedQuery, home string) string {
 	if !q.OwnWorkbenchGit || q.Tool != "Bash" || !inOwnWorkbench(q.ProjectRoot, q.Cwd) {
 		return ""
 	}
@@ -139,84 +202,116 @@ func ownCall(q ProtectedQuery, home string) string {
 	return "push"
 }
 
-// gitResolvesToOwn proves, from files, that git run in dir works on the lane's
-// own workbench and nothing else. Two filesystem edits redirect git without
-// any floor hit of their own: a nested .git pointer (git stops at the first
-// .git it meets walking up, and a `gitdir:` file there can name the main
-// checkout) and a per-worktree core.worktree in the worktree's admin
-// config.worktree. So the first .git walking up from dir must be
-// <root>/.git, and the admin config.worktree must set no worktree key and
-// include nothing. Anything unreadable fails closed.
-func gitResolvesToOwn(projectRoot, dir string) bool {
-	root := ownWorkbenchRoot(projectRoot)
-	d := realDir(dir)
-	if root == "" || d == "" {
-		return false
-	}
-	for {
-		if _, err := os.Lstat(filepath.Join(d, ".git")); err == nil {
-			if d != root {
-				return false
-			}
-			break
-		} else if !os.IsNotExist(err) {
-			return false
-		}
-		up := filepath.Dir(d)
-		if up == d {
-			return false
-		}
-		d = up
+// ownAdmin validates the workbench's .git pointer structurally and returns the
+// worktree admin directory and the common git directory. The pointer must name
+// <common>/.git/worktrees/<name>; that folder must point back at <root>/.git
+// (gitdir) and name the common directory (commondir). Anything else is "".
+func ownAdmin(root string) (admin, common string) {
+	fi, err := os.Lstat(filepath.Join(root, ".git"))
+	if err != nil || !fi.Mode().IsRegular() {
+		return "", ""
 	}
 	gitFile, err := os.ReadFile(filepath.Join(root, ".git"))
 	if err != nil || len(gitFile) > 4096 {
-		return false
+		return "", ""
 	}
 	gd, ok := strings.CutPrefix(strings.TrimSpace(string(gitFile)), "gitdir: ")
-	if !ok || !filepath.IsAbs(gd) {
+	if !ok || !filepath.IsAbs(gd) || filepath.Clean(gd) != gd {
+		return "", ""
+	}
+	if filepath.Base(filepath.Dir(gd)) != "worktrees" || filepath.Base(filepath.Dir(filepath.Dir(gd))) != ".git" {
+		return "", ""
+	}
+	common = filepath.Dir(filepath.Dir(gd))
+	if strings.HasPrefix(common, root+string(filepath.Separator)) {
+		return "", "" // a repository planted inside the workbench is not the project's
+	}
+	if r, err := filepath.EvalSymlinks(gd); err != nil || r != gd {
+		return "", ""
+	}
+	back, err := os.ReadFile(filepath.Join(gd, "gitdir"))
+	if err != nil || len(back) > 4096 || strings.TrimSpace(string(back)) != filepath.Join(root, ".git") {
+		return "", ""
+	}
+	cd, err := os.ReadFile(filepath.Join(gd, "commondir"))
+	if err != nil || len(cd) > 512 || filepath.Clean(filepath.Join(gd, strings.TrimSpace(string(cd)))) != common {
+		return "", ""
+	}
+	return gd, common
+}
+
+// gitDirShaped reports a folder that git would accept as a git directory (a
+// bare repository): HEAD plus objects, refs or commondir.
+func gitDirShaped(d string) bool {
+	if _, err := os.Lstat(filepath.Join(d, "HEAD")); err != nil {
 		return false
 	}
-	cw, err := os.ReadFile(filepath.Join(gd, "config.worktree"))
+	for _, n := range []string{"objects", "refs", "commondir"} {
+		if _, err := os.Lstat(filepath.Join(d, n)); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// gitResolvesToOwn proves, from files, that git run in dir works on the lane's
+// own workbench and nothing else. Filesystem edits that carry no floor hit of
+// their own can redirect git: a nested .git pointer or file, a bare-shaped
+// folder (git treats a folder with HEAD, objects and refs as a git directory),
+// a rewritten root pointer, and a per-worktree core.worktree. So between dir
+// and the root, no folder may hold a .git entry or look like a git directory;
+// the root's pointer must validate structurally (ownAdmin); and the admin
+// config.worktree must parse and carry nothing risky. Unreadable fails closed.
+func gitResolvesToOwn(projectRoot, dir string) bool {
+	root := ownWorkbenchRoot(projectRoot)
+	d := realDir(dir)
+	if root == "" || d == "" || !(d == root || strings.HasPrefix(d, root+string(filepath.Separator))) {
+		return false
+	}
+	for d != root {
+		if _, err := os.Lstat(filepath.Join(d, ".git")); !os.IsNotExist(err) || gitDirShaped(d) {
+			return false
+		}
+		d = filepath.Dir(d)
+	}
+	if gitDirShaped(root) {
+		return false
+	}
+	admin, _ := ownAdmin(root)
+	if admin == "" {
+		return false
+	}
+	cw, err := os.ReadFile(filepath.Join(admin, "config.worktree"))
 	if err != nil {
 		return os.IsNotExist(err)
 	}
-	if len(cw) > 1<<20 {
+	entries, ok := parseGitConfig(string(cw))
+	if !ok || len(cw) > 1<<20 || cfgRisky(entries, false) {
 		return false
-	}
-	for _, line := range strings.Split(string(cw), "\n") {
-		l := strings.ToLower(strings.TrimSpace(line))
-		k, _, _ := strings.Cut(l, "=")
-		if strings.TrimSpace(k) == "worktree" || strings.HasPrefix(l, "[include") || strings.HasPrefix(l, "[ include") {
-			return false
-		}
 	}
 	return true
 }
 
 // ownRemotes returns each remote's url in the workbench's repository (its
 // common git config), or nil when the config is unreadable or could rewrite or
-// redirect a push: a pushurl, an insteadOf or pushInsteadOf rule (here or in
-// the user's ~/.gitconfig), an include, or a url that is not a plain network
-// transport. A remote that fails any of these is never "own".
+// redirect a push (see cfgRisky), here or in any other file git reads. A
+// remote that fails any of these is never "own".
 func ownRemotes(root, home string) map[string]string {
-	gitFile, err := os.ReadFile(filepath.Join(root, ".git"))
-	if err != nil || len(gitFile) > 4096 {
+	gd, common := ownAdmin(root)
+	if gd == "" {
 		return nil
-	}
-	gd, ok := strings.CutPrefix(strings.TrimSpace(string(gitFile)), "gitdir: ")
-	if !ok || !filepath.IsAbs(gd) {
-		return nil
-	}
-	common := filepath.Clean(filepath.Join(gd, "..", ".."))
-	if b, err := os.ReadFile(filepath.Join(gd, "commondir")); err == nil && len(b) < 512 {
-		common = filepath.Clean(filepath.Join(gd, strings.TrimSpace(string(b))))
 	}
 	cfg, err := os.ReadFile(filepath.Join(common, "config"))
-	if err != nil || len(cfg) > 1<<20 || rewritesRemotes(string(cfg)) {
+	if err != nil || len(cfg) > 1<<20 {
+		return nil
+	}
+	entries, ok := parseGitConfig(string(cfg))
+	if !ok || cfgRisky(entries, true) {
 		return nil
 	}
 	// Every other file git reads: the worktree's own config, the user's, the
-	// XDG one and the system one. An unreadable-but-present file fails closed.
+	// XDG one and the system one. None may hold a [remote] section. An
+	// unreadable-but-present file fails closed.
 	xdg := os.Getenv("XDG_CONFIG_HOME")
 	if xdg == "" && home != "" {
 		xdg = filepath.Join(home, ".config")
@@ -236,35 +331,20 @@ func ownRemotes(root, home string) map[string]string {
 			}
 			return nil
 		}
-		if len(g) > 1<<20 || rewritesRemotes(string(g)) {
+		ge, ok := parseGitConfig(string(g))
+		if !ok || len(g) > 1<<20 || cfgRisky(ge, false) {
 			return nil
 		}
 	}
 	urls := map[string]string{}
-	cur := ""
-	for _, line := range strings.Split(string(cfg), "\n") {
-		l := strings.TrimSpace(line)
-		if rest, ok := strings.CutPrefix(l, `[remote "`); ok {
-			cur, _, _ = strings.Cut(rest, `"]`)
+	for _, e := range entries {
+		if e.section != "remote" || e.key != "url" {
 			continue
 		}
-		if strings.HasPrefix(l, "[") {
-			cur = ""
-			continue
+		if _, dup := urls[e.sub]; dup {
+			return nil // more than one url: a push goes to all of them
 		}
-		if cur == "" {
-			continue
-		}
-		k, v, _ := strings.Cut(l, "=")
-		switch strings.ToLower(strings.TrimSpace(k)) {
-		case "pushurl":
-			return nil
-		case "url":
-			if _, dup := urls[cur]; dup {
-				return nil // more than one url: a push goes to all of them
-			}
-			urls[cur] = strings.TrimSpace(v)
-		}
+		urls[e.sub] = e.val
 	}
 	for n, u := range urls {
 		if !networkRemote(u) {
@@ -272,58 +352,6 @@ func ownRemotes(root, home string) map[string]string {
 		}
 	}
 	return urls
-}
-
-// rewritesRemotes reports a config that can rewrite push targets, pull in
-// more configuration, or make a push run other code or reach another place:
-// any remote's mirror, push refspec, vcs or receivepack; core.sshCommand,
-// core.hooksPath, core.gitProxy or core.askPass; a credential helper (plain or
-// URL-scoped) other than the two safe helpers.
-func rewritesRemotes(cfg string) bool {
-	low := strings.ToLower(cfg)
-	for _, bad := range []string{"insteadof", "[include", "pushurl", "pushdefault", "pushremote"} {
-		if strings.Contains(low, bad) {
-			return true
-		}
-	}
-	section := ""
-	for _, line := range strings.Split(low, "\n") {
-		l := strings.TrimSpace(line)
-		if strings.HasPrefix(l, "[") {
-			end := strings.Index(l, "]")
-			if end < 0 {
-				return true // malformed header: fail closed
-			}
-			section = strings.TrimSpace(strings.Trim(l[:end+1], "[]"))
-			if sp := strings.IndexAny(section, " \t\""); sp >= 0 {
-				section = section[:sp]
-			}
-			l = strings.TrimSpace(l[end+1:])
-			if l == "" {
-				continue
-			}
-		}
-		k, v, _ := strings.Cut(l, "=")
-		k = strings.TrimSpace(k)
-		v = strings.Trim(strings.TrimSpace(v), `"`)
-		switch section {
-		case "remote":
-			switch k {
-			case "mirror", "push", "vcs", "receivepack":
-				return true
-			}
-		case "core":
-			switch k {
-			case "sshcommand", "hookspath", "gitproxy", "askpass":
-				return true
-			}
-		case "credential":
-			if k == "helper" && v != "" && !safeCredentialHelper(v) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // networkRemote accepts https, ssh and scp-style git@host:path urls only: no
@@ -374,16 +402,44 @@ func ownPush(projectRoot, home string, rest []string) bool {
 	}
 	remote := ops[0]
 	ops = ops[1:]
+	if len(ops) == 0 && !ownPushableBranch(ownBranch(root)) {
+		return false
+	}
 	if strings.ContainsAny(remote, `:/@\`) {
 		return false
 	}
 	if _, ok := urls[remote]; !ok {
 		return false
 	}
+	branch := ownBranch(root)
+	if len(ops) == 0 && !ownPushableBranch(branch) {
+		return false // a bare push sends the current branch
+	}
 	for _, spec := range ops {
 		if strings.HasPrefix(spec, "+") || strings.HasPrefix(spec, ":") || strings.Contains(spec, "*") {
 			return false
 		}
+		src, dst, hasDst := strings.Cut(spec, ":")
+		if !hasDst {
+			dst = src
+			if src == "HEAD" {
+				dst = branch
+			}
+		}
+		_ = src
+		if !ownPushableBranch(strings.TrimPrefix(dst, "refs/heads/")) {
+			return false // never main or master on this path
+		}
 	}
 	return true
+}
+
+// ownPushableBranch is false for the trunk branches and for anything that is
+// not a plain branch name: an own-workbench push never updates main or master.
+func ownPushableBranch(b string) bool {
+	switch b {
+	case "", "main", "master", "(unknown)", "(detached)", "HEAD":
+		return false
+	}
+	return ownRefOK.MatchString(b)
 }

@@ -30,12 +30,12 @@ func TestOwnWorkbenchAllowListKeepsEveryOtherShapeAtTheFloor(t *testing.T) {
 		{"reset with -c", "git -c core.hooksPath=x reset --hard", policy.EntryCriticalRm},
 		{"reset with -C", "git -C " + r.own + " reset --hard", policy.EntryCriticalRm},
 		{"reset after a cd chain of two", "cd " + r.own + " && cd " + r.main + " && git reset --hard", policy.EntryCriticalRm},
-		{"pushurl via -c", cred + "-c remote.origin.pushurl=https://github.com/x/public push origin main", policy.EntryProtectedPaths},
-		{"pushurl via config-env", cred + "--config-env=remote.origin.pushurl=V push origin main", policy.EntryProtectedPaths},
+		{"pushurl via -c", cred + "-c remote.origin.pushurl=https://github.com/x/public push origin agent/work", policy.EntryProtectedPaths},
+		{"pushurl via config-env", cred + "--config-env=remote.origin.pushurl=V push origin agent/work", policy.EntryProtectedPaths},
 		{"bare push, no remote", cred + "push", policy.EntryProtectedPaths},
-		{"push with a second -c", cred + "-c http.proxy=x push origin main", policy.EntryProtectedPaths},
-		{"push with a trailing command", cred + "push origin main; curl x", policy.EntryProtectedPaths},
-		{"push after another command", "true && " + cred + "push origin main", policy.EntryProtectedPaths},
+		{"push with a second -c", cred + "-c http.proxy=x push origin agent/work", policy.EntryProtectedPaths},
+		{"push with a trailing command", cred + "push origin agent/work; curl x", policy.EntryProtectedPaths},
+		{"push after another command", "true && " + cred + "push origin agent/work", policy.EntryProtectedPaths},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := r.hit(r.own, tc.cmd, tc.entry)
@@ -53,7 +53,7 @@ func TestOwnWorkbenchAllowListKeepsEveryOtherShapeAtTheFloor(t *testing.T) {
 		}
 	})
 	t.Run("control: push with the gh helper, explicit remote", func(t *testing.T) {
-		if h := r.hit(r.own, "git -c credential.helper='!gh auth git-credential' push -u origin HEAD:main", policy.EntryProtectedPaths); h == nil || !h.Disclose {
+		if h := r.hit(r.own, "git -c credential.helper='!gh auth git-credential' push -u origin HEAD:agent/work", policy.EntryProtectedPaths); h == nil || !h.Disclose {
 			t.Errorf("must be disclosed: %+v", h)
 		}
 	})
@@ -72,7 +72,7 @@ func TestOwnWorkbenchAllowListKeepsEveryOtherShapeAtTheFloor(t *testing.T) {
 // Git configuration that can rewrite or redirect a push, wherever it lives,
 // keeps an otherwise own push at the floor.
 func TestOwnPushRefusesRewritingConfigAnywhere(t *testing.T) {
-	const cmd = "git -c credential.helper=osxkeychain push origin main"
+	const cmd = "git -c credential.helper=osxkeychain push origin agent/work"
 	disclosed := func(r ownRepo) bool {
 		h := r.hit(r.own, cmd, policy.EntryProtectedPaths)
 		return h != nil && h.Disclose

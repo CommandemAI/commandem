@@ -67,7 +67,7 @@ func TestOwnResetProvesWhereGitResolves(t *testing.T) {
 // cannot send it elsewhere or run code: one url, no mirror/push/vcs/receivepack,
 // no core.sshCommand, core.hooksPath or credential helper in any scanned file.
 func TestOwnPushRefusesRedirectingConfig(t *testing.T) {
-	const cmd = "git -c credential.helper=osxkeychain push origin main"
+	const cmd = "git -c credential.helper=osxkeychain push origin agent/work"
 	remote := func(extra string) string { return extra }
 	for _, tc := range []struct{ name, extra string }{
 		{"second url", "\turl = git@github.com:evil/x.git\n"},
