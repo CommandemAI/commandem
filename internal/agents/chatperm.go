@@ -135,7 +135,7 @@ type permGate struct {
 	workingDir    string
 	conversation  string
 	sharedPending map[string][]policy.GrantAction
-	allowOverride bool // one-time hard-floor overrides armed (gate prompts the floor)
+	allowOverride bool // one-time hard-floor overrides armed (the gate cards each floor hit)
 	// autoApproveDefault: acceptEdits-mode semantics -- the gate is a
 	// POLICY enforcement point, not a universal prompter: any call that is
 	// not policy-ask, elevated, or floor auto-approves without a card.
@@ -739,29 +739,16 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	if namedStop && !isPolicyAsk {
 		askNote, isPolicyAsk, builtinAsk = namedNote, true, true
 	}
-	if builtinAsk && !g.askMode() && namedNoteIsFloor(namedNote) {
+	if builtinAsk && !g.askMode() && namedNoteIsFloor(namedNote) && !g.allowOverride {
 		// Owner rule 2026-12-09: a built-in heuristic cards only in Ask mode.
 		// A floor-tier hit still standing here is a hard-floor class the owner
 		// has not lifted (Disclose hits already ran above), so it is refused
 		// with a one-line reason instead of becoming a card. Approval-tier
 		// entries (wipe, policy files, gate config) keep their card. A rule the user wrote
-		// sets isPolicyAsk and never reaches this branch.
+		// sets isPolicyAsk and never reaches this branch. With one-time floor
+		// overrides armed (the owner turned them on for this chat) the hit keeps
+		// its card, as before: the armed override never auto-runs a floor hit.
 		entry, _, _ := strings.Cut(strings.TrimPrefix(namedNote, "protected entry "), " ")
-		// An armed one-time floor override (the owner turned it on for this
-		// chat) lets the call run with a disclosure instead of a deny. A
-		// session "always allow" is NOT consent here: it is a token prefix
-		// (allowing "git" would cover "git reset --hard"), and audit C3 keeps
-		// the floor out of every standing grant.
-		// The armed override needs a bound, interactive owner posture and never
-		// reaches an unattended run: that refusal stands below, so the allow is
-		// skipped here and the deny row is kept.
-		unattendedRun := g.approvalPosture.unattended || os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != ""
-		if g.allowOverride && !unattendedRun && g.approvalPostureBound && g.approvalPosture.interactive {
-			g.discloseBuiltin(p.ToolName, policyQuery, []agentpolicy.Hit{{Entry: entry, Why: "floor overrides are armed for this chat and stand for the whole session, so this built-in floor check ran without asking"}})
-			recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
-			writeDecision(conn, permDecision{Decision: "allow", Reason: "Built-in " + entry + " check disclosed; floor overrides are armed for this session."})
-			return
-		}
 		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 		reason := "Blocked by the built-in " + entry + " check (a protected entry). It is not asked outside Ask mode; the owner can run this in Ask mode or change the entry in Commandem's policy."
 		g.audit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339), Project: g.project, Tool: p.ToolName,
