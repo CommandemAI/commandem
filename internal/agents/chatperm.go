@@ -746,8 +746,19 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// with a one-line reason instead of becoming a card. Approval-tier
 		// entries (wipe, policy files, gate config) keep their card. A rule the user wrote
 		// sets isPolicyAsk and never reaches this branch.
-		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 		entry, _, _ := strings.Cut(strings.TrimPrefix(namedNote, "protected entry "), " ")
+		// An armed one-time floor override (the owner turned it on for this
+		// chat) lets the call run with a disclosure instead of a deny. A
+		// session "always allow" is NOT consent here: it is a token prefix
+		// (allowing "git" would cover "git reset --hard"), and audit C3 keeps
+		// the floor out of every standing grant.
+		if g.allowOverride {
+			g.discloseBuiltin(p.ToolName, policyQuery, []agentpolicy.Hit{{Entry: entry, Why: "the owner armed one-time floor overrides"}})
+			recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
+			writeDecision(conn, permDecision{Decision: "allow", Reason: "Built-in " + entry + " check disclosed; floor overrides are armed."})
+			return
+		}
+		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 		reason := "Blocked by the built-in " + entry + " check (a protected entry). It is not asked outside Ask mode; the owner can run this in Ask mode or change the entry in Commandem's policy."
 		g.audit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339), Project: g.project, Tool: p.ToolName,
 			Preview: policyQuery, Kind: "gate", Decision: "deny", Reason: reason,
@@ -2030,7 +2041,8 @@ func (g *permGate) discloseBuiltin(tool, preview string, hits []agentpolicy.Hit)
 	for _, h := range hits {
 		g.audit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339), Project: g.project, Tool: tool,
 			Preview: preview, Kind: "disclose", Decision: "allow",
-			Reason: "built-in " + h.Entry + " check, no card outside Ask mode: " + h.Why})
+			Reason: "built-in " + h.Entry + " check, no card outside Ask mode: " + h.Why,
+			V:      2, Agent: firstNonEmpty(g.provider, "claude"), Mode: g.tier.String(), Cause: CauseBuiltinCheck, Entry: h.Entry})
 		g.emit(ChatEvent{Event: "notice", Ts: nowRFC(),
 			Text: "Ran without a card (not in Ask mode): " + h.Why + " (" + h.Entry + ")"})
 	}
