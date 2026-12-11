@@ -159,7 +159,7 @@ Files: live-09d-pane-discover.png, live-09c (inspector), live-09d-pane-matrix.pn
 - Fix: issue 4 (lanes, "348 branches").
 - Fix: "Tag..." is a truncated button label on a row with roughly 800px of empty space to its left.
 - Fix: rows with a Push button are 4px taller than rows without, so the list rhythm stutters at Commandem, Huntem, Quantem, Scrubem, Textem.
-- Fix: sort is ASCII (all capitalized names, then ambulettes, tester). Sort case-insensitively, or better, by what needs action.
+- Fix: sort is ASCII (all capitalized names, then ambulettes, a tester). Sort case-insensitively, or better, by what needs action.
 - Fix: "1 dirty, +1, 348 branches": "+1" is unlabeled. Write "1 ahead".
 - Fix: "Pull all" sits beside a toggle and a refresh with the same weight. It touches 63 repos.
 

@@ -73,7 +73,7 @@ HEAD is `4dafcbe6b272b73a07486ed0c71286cf719ec7f5` and whose working tree
 was clean at this read. Define its exact root as:
 
 ```text
-<worktrees>/commandem-codex-745-locator-evidence
+$HOME/Code/worktrees/commandem-codex-745-locator-evidence
 ```
 
 All cache-relative paths below resolve under that root; preparation-relative
@@ -125,14 +125,14 @@ The child argv is exactly this array, with no shell or SwiftPM wrapper:
   "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Xcode/Agents/xctest",
   "-XCTest",
   "CommandemMenuBarTests.DesktopRightClickReplaySpikeTests/testPassiveProductionPillLocatorSnapshotOnly",
-  "<worktrees>/commandem-codex-745-locator-evidence/menubar/.build/arm64-apple-macosx/debug/CommandemMenuBarPackageTests.xctest"
+  "$HOME/Code/worktrees/commandem-codex-745-locator-evidence/menubar/.build/arm64-apple-macosx/debug/CommandemMenuBarPackageTests.xctest"
 ]
 ```
 
 Exact child cwd:
 
 ```text
-<worktrees>/commandem-codex-745-locator-evidence/menubar
+$HOME/Code/worktrees/commandem-codex-745-locator-evidence/menubar
 ```
 
 The reviewed child environment must be explicit data. It sets

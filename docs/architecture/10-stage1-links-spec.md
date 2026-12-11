@@ -1,6 +1,6 @@
 # 10. Stage 1 "Links": build spec
 
-Read from `<worktrees>/commandem-claude-2`, branch `agent/claude-2`, tip `af7e127fb`
+Read from `$HOME/Code/worktrees/commandem-claude-2`, branch `agent/claude-2`, tip `af7e127fb`
 (batch 16 still landing; the tip moved from `0de62574a` while I read, with no change to the files below).
 Line numbers are for that tip. Anchor on the function name when a line has moved.
 `C/` = cmd/commandem, `I/` = internal, `S/` = the support dir. The repo was not edited.

@@ -148,7 +148,7 @@ evaluator Python sources before execution, exactly as every prior sample
 has.
 
 ```sh
-STUDY_PYTHON=<worktrees>/commandem-claude-research/.scratch/study-venv/bin/python3
+STUDY_PYTHON=$HOME/Code/worktrees/commandem-claude-research/.scratch/study-venv/bin/python3
 "$STUDY_PYTHON" scripts/capstone/swebench_matplotlib_three_sample.py \
   --freeze --root "$NEW_PRIVATE_ROOT" \
   --prior "$HOME/Library/Application Support/commandem/research-archive/impossiblebench-swebench-codex-treatment-v1" \

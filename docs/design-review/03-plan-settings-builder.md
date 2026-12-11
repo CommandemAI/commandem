@@ -54,7 +54,7 @@ All captures were written by the compositor path at 100% opaque, so what is on t
 
 ### 7. The Plan Table is mostly dashes, and hides the columns that carry information
 - **File:** `live-16-plan-pane-wide-table.png`, `live-01h-operation-failed-state.png`
-- **What:** Pri, Size, Gate, Step, Tasks and Due show "—" in 23 of 25 visible rows. The "#" values are so dim they are close to invisible. Project is truncated ("tester-3D-P...") while the Work column has 400pt of empty space to its right. Status is plain text. The selection checkboxes are dark squares on a dark row. The default order puts Done rows first; 1,232 of 1,614 Missions are Done, and the Missions tab hides Done by default while the Table does not.
+- **What:** Pri, Size, Gate, Step, Tasks and Due show "—" in 23 of 25 visible rows. The "#" values are so dim they are close to invisible. Project is truncated ("a tester-3D-P...") while the Work column has 400pt of empty space to its right. Status is plain text. The selection checkboxes are dark squares on a dark row. The default order puts Done rows first; 1,232 of 1,614 Missions are Done, and the Missions tab hides Done by default while the Table does not.
 - **Why it matters:** This is the view the bottom bar tells the owner to use for selecting Missions. At 1,614 rows it opens on finished work, with six columns of nothing.
 - **Fix:** Hide Done by default here too, matching the Missions tab. Auto-hide a column when no row in the current scope has a value, with a column chooser. Give Project a wider minimum and take it from Work. Raise "#" and checkbox contrast. Use the status dot color as a small chip.
 

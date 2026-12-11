@@ -30,7 +30,7 @@ the task graph as unbuilt, because the database itself is path-keyed.
 
 This experiment's design removes that exact mechanism by construction:
 a slot workbench is created ONCE at a path that never changes again
-(`<worktrees>/commandem-claude-slot1`, etc). Moving it
+(`$HOME/Code/worktrees/commandem-claude-slot1`, etc). Moving it
 to a different commit is `git checkout -B agent/claude-slot1 main` run
 IN PLACE -- no copy, no new directory, no path ever written into a cache
 that wasn't already true. So the specific failure mode that killed the

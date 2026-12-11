@@ -9,7 +9,7 @@ No build, test, probe, soak or CLI command was run for this spec.
 1. **The groundwork is not on a branch. It is uncommitted.** `agent/codex-idle-tab-delivery` tip
    859d7ddef contains docs and LiveSnapshot changes only (`git diff --stat main...`: 9 files, none in
    observe/agents). The regrade, `origin_signal` and `needs_action` are 22 modified + 3 untracked files in
-   the worktree `<worktrees>/commandem-codex-idle-tab-delivery` (PROVEN, `git status`).
+   the worktree `$HOME/Code/worktrees/commandem-codex-idle-tab-delivery` (PROVEN, `git status`).
    One `git clean` or a workbench prune loses them. Slice 1 is "commit it".
 2. **No `team` CLI verb exists** (grep of C/cobracmd.go; only Linear's `team` JSON key). "CLI verbs keep
    working" is vacuous for `team`. The only "Team" UI strings on main are two Agent Builder labels.

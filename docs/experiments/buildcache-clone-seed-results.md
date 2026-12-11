@@ -4,7 +4,7 @@ Companion to `buildcache-clone-seed-prereg.md` (criteria written and
 committed first, `247242eb`). All runs below used
 `/Users/scarcrux/Code/Commandem/menubar/.build` (~11.2 GB, last built
 2026-10-12 05:05:07) cloned via `cp -c -R` into
-`<worktrees>/commandem-claude-buildcache-exp/menubar/.build`,
+`$HOME/Code/worktrees/commandem-claude-buildcache-exp/menubar/.build`,
 built via the project's own `./swiftpm.sh test --filter
 StreamArgumentsTests --jobs 2` (the exact invocation `make menubar-test`
 and the post-commit hook use), `nice -n 10`, one Swift build/test active
