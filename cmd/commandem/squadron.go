@@ -270,7 +270,8 @@ type gitEntry struct {
 const squadronPrefetchWorkers = 4
 
 // squadronPrefetchGit observes the distinct dirs in a bounded pool so the
-// serial derivation that follows reads only warm cache entries.
+// serial derivation that follows reads only warm cache entries. Lanes, cwds,
+// waiters and receipts are likewise read once per list, not once per squadron.
 func squadronPrefetchGit(git func(string) (squadron.GitState, bool), dirs []string) {
 	work := make(chan string)
 	var wg sync.WaitGroup
@@ -2019,33 +2020,7 @@ func squadronLsViews(list []*squadron.Squadron, base string, all, brief bool, cl
 	views := []squadron.View{}
 	deps := squadronDepsFor(brief)
 	if !brief {
-		seen := map[string]bool{}
-		var dirs []string
-		add := func(d string) {
-			if d != "" && !seen[d] {
-				seen[d] = true
-				dirs = append(dirs, d)
-			}
-		}
-		projects := map[string]bool{}
-		for _, sq := range list {
-			if base != "" && sq.Project != base {
-				continue
-			}
-			if sq.Closed() && (!all || (closedLimit > 0 && !recentClosed[sq.ID])) {
-				continue
-			}
-			for _, m := range sq.Members {
-				add(m.WorkbenchDir)
-			}
-			projects[sq.Project] = true
-		}
-		for project := range projects {
-			for _, d := range outsideLaneDirs(project)[:min(maxOutsideLanes, len(outsideLaneDirs(project)))] {
-				add(d)
-			}
-		}
-		squadronPrefetchGit(deps.Git, dirs)
+		squadronPrefetchGit(deps.Git, squadronPrefetchDirs(list, base, all, closedLimit, recentClosed, outsideLaneDirs))
 	}
 	for _, sq := range list {
 		if base != "" && sq.Project != base {
@@ -2061,4 +2036,41 @@ func squadronLsViews(list []*squadron.Squadron, base string, all, brief bool, cl
 		}
 	}
 	return views
+}
+
+// squadronPrefetchDirs lists the dirs Derive will read from git: every member
+// dir of a listed squadron (deriveMember reads them whatever the status), and
+// a project's outside-lane dirs (capped) only when a listed squadron of it has
+// a live, non-dismissed member (OutsideOverlaps returns early otherwise).
+func squadronPrefetchDirs(list []*squadron.Squadron, base string, all bool, closedLimit int, recentClosed map[string]bool, outside func(string) []string) []string {
+	seen := map[string]bool{}
+	var dirs []string
+	add := func(d string) {
+		if d != "" && !seen[d] {
+			seen[d] = true
+			dirs = append(dirs, d)
+		}
+	}
+	projects := map[string]bool{}
+	for _, sq := range list {
+		if base != "" && sq.Project != base {
+			continue
+		}
+		if sq.Closed() && (!all || (closedLimit > 0 && !recentClosed[sq.ID])) {
+			continue
+		}
+		for _, m := range sq.Members {
+			add(m.WorkbenchDir)
+			if m.Live() && !m.Dismissed {
+				projects[sq.Project] = true
+			}
+		}
+	}
+	for project := range projects {
+		lanes := outside(project)
+		for _, d := range lanes[:min(maxOutsideLanes, len(lanes))] {
+			add(d)
+		}
+	}
+	return dirs
 }
