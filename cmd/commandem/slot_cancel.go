@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"syscall"
 	"time"
 
 	"golang.org/x/term"
@@ -121,13 +120,13 @@ func slotCancelJob(j buildslot.Job) (string, error) {
 			cur.StoppedBy = buildslot.StoppedBySlotCancel
 			_ = buildslot.WriteJob(cur)
 		}
-		_ = syscall.Kill(j.PID, syscall.SIGTERM)
+		_ = signalPID(j.PID, false)
 		deadline := time.Now().Add(slotCancelWait)
 		for time.Now().Before(deadline) && buildslot.ProcessAlive(j.PID, j.PIDStart) {
 			time.Sleep(50 * time.Millisecond)
 		}
 		if buildslot.ProcessAlive(j.PID, j.PIDStart) {
-			_ = syscall.Kill(j.PID, syscall.SIGKILL)
+			_ = signalPID(j.PID, true)
 			did = append(did, fmt.Sprintf("killed pid %d", j.PID))
 		} else {
 			did = append(did, fmt.Sprintf("stopped pid %d", j.PID))
