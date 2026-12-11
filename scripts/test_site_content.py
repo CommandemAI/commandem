@@ -433,8 +433,8 @@ class ScreenshotViewerHookTests(unittest.TestCase):
 
 class LiveGateTests(unittest.TestCase):
     ROOT = Path(__file__).resolve().parent.parent
-    ASSETS = ("Commandem-1.0.0-beta.1-b412-macos-arm64.zip", "Commandem-1.0.0-beta.1-b412-macos-arm64.zip.sha256",
-              "commandem-cli-1.0.0-beta.1-darwin-arm64.zip", "commandem-cli-1.0.0-beta.1-darwin-arm64.zip.sha256")
+    ASSETS = ("Commandem-1.0.0-beta.2-b11350-macos-arm64.dmg", "Commandem-1.0.0-beta.2-b11350-macos-arm64.zip",
+              "SHA256SUMS.txt", "appcast.xml")
     RELEASE = {"prerelease": False, "draft": False, "assets": [{"name": n} for n in ASSETS]}
 
     @classmethod
@@ -453,31 +453,43 @@ class LiveGateTests(unittest.TestCase):
                self.fetcher(release=dict(self.RELEASE, prerelease=True)),
                self.fetcher(release=dict(self.RELEASE, draft=True)),
                self.fetcher(release={"prerelease": False, "assets": [{"name": "notes.txt"}]}),
-               self.fetcher(release={"prerelease": False, "assets": [{"name": "Commandem-1.0.0-beta.1.dmg"}]}),
+               self.fetcher(release={"prerelease": False, "assets": [{"name": "Commandem-1.0.0-beta.2.dmg"}]}),
                # only the lowercase CLI zip: must not pass as the Desktop app
-               self.fetcher(release={"prerelease": False, "assets": [{"name": n} for n in self.ASSETS[2:]]}),
-               # Desktop zip without its checksum file
-               self.fetcher(release={"prerelease": False, "assets": [{"name": n} for n in (self.ASSETS[0],) + self.ASSETS[2:]]}))
+               self.fetcher(release={"prerelease": False, "assets": [{"name": "commandem-cli-1.0.0-beta.1-darwin-arm64.zip"},
+                                                                    {"name": "SHA256SUMS.txt"}]}),
+               # the zip (updater archive) alone is not the download
+               self.fetcher(release={"prerelease": False, "assets": [{"name": n} for n in (self.ASSETS[1], self.ASSETS[2])]}),
+               # the disk image without any checksum source
+               self.fetcher(release={"prerelease": False, "assets": [{"name": n} for n in (self.ASSETS[0], self.ASSETS[1])]}),
+               # the disk image and checksums without the updater archive
+               self.fetcher(release={"prerelease": False, "assets": [{"name": n} for n in (self.ASSETS[0], self.ASSETS[2])]}))
         for fetch in bad:
             with self.assertRaises(ValueError):
                 content.verify_download_target(url, fetch)
 
+    def test_per_artifact_checksum_file_also_passes(self):
+        names = ("Commandem-1.0.0-beta.2-b11350-macos-arm64.dmg", "Commandem-1.0.0-beta.2-b11350-macos-arm64.dmg.sha256",
+                 "Commandem-1.0.0-beta.2-b11350-macos-arm64.zip")
+        content.verify_download_target(content.PUBLIC_SITE_TOKENS["__DOWNLOAD_URL__"],
+                                       self.fetcher(release={"prerelease": False, "assets": [{"name": n} for n in names]}))
+
     def test_live_gate_passes_once_release_checksums_are_filled(self):
-        # v1.0.0-beta.1 is published (2026-12-10); the checksums are filled,
+        # v1.0.0-beta.2 is published (2026-12-11); the checksums are filled,
         # so the gate no longer finds a placeholder.
         content.live_gate(self.ROOT, self.fetcher())
 
     def test_live_release_entry_has_the_required_facts(self):
         for name in ("releases.html", "release-notes.html"):
             live = content.apply_launch_state((self.ROOT / "gallery" / name).read_text(), live=True)
-            for needle in ("1.0.0-beta.1", "December 2026", "macOS 14", "Apple silicon", "notarized",
-                           "b5daa999c145a405c876753eec70561d5cdce2a8e44bd5145720c8e06753a38c",
-                           "e152f4f60123d60d49274c6c7427fa9863bc72d750c43f4d8293d5f176918cb4", "Commandem Desktop",
+            for needle in ("1.0.0-beta.2", "December 2026", "macOS 14", "Apple silicon", "notarized",
+                           "b38255ad99ad569e93bdc637479134ff6138cd4759cec5c37006f20d5956b504",
+                           "dbdeecde66c1694b314f80d021671590f318ae1052599438c53deefc36227583", "Commandem Desktop (disk image)",
+                           "Updater archive (ZIP)", "In-app updates use it", "SHA256SUMS.txt",
                            "Commandem CLI", "Apache-2.0 licensed", "Gemini", "Ask and Deny", "Plan mode is unavailable",
                            "loopback", "Workflow SDK", "Grok", "experimental", "Copilot, OpenCode and Cursor"):
                 self.assertIn(needle, live, (name, needle))
             pre = content.apply_launch_state((self.ROOT / "gallery" / name).read_text(), live=False)
-            self.assertNotIn("1.0.0-beta.1", pre, name)
+            self.assertNotIn("1.0.0-beta.2", pre, name)
 
     def test_release_matrix_lists_every_product_and_never_links_an_unapproved_file(self):
         data = json.loads(content.RELEASES_DATA.read_text())

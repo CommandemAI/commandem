@@ -18,8 +18,9 @@ import site_content as content
 ROOT = Path(__file__).resolve().parents[1]
 DIGEST = "a" * 64
 GOOD_API = json.dumps({"prerelease": False, "draft": False, "assets": [
-    {"name": "Commandem-1.0.0-beta.1-b8100-macos-arm64.zip"},
-    {"name": "Commandem-1.0.0-beta.1-b8100-macos-arm64.zip.sha256"}]}).encode()
+    {"name": "Commandem-1.0.0-beta.2-b11350-macos-arm64.dmg"},
+    {"name": "Commandem-1.0.0-beta.2-b11350-macos-arm64.zip"},
+    {"name": "SHA256SUMS.txt"}]}).encode()
 
 
 def good_fetch(url):
