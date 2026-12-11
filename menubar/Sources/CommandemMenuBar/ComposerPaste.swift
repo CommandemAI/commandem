@@ -33,6 +33,35 @@ enum ComposerPaste {
         (.png, "public.png"), (.tiff, "public.tiff"), (NSPasteboard.PasteboardType("public.jpeg"), "public.jpeg"),
     ]
 
+    /// An Office shape or drawing copy carries this beside its rich text and
+    /// preview image: the image is the content, so it attaches.
+    private static let drawingMarkers: [NSPasteboard.PasteboardType] = [
+        NSPasteboard.PasteboardType("com.microsoft.Art--Text-ClipFormat"),
+    ]
+    private static let richTypes: [NSPasteboard.PasteboardType] = [
+        .rtf, .html, .rtfd, NSPasteboard.PasteboardType("com.apple.flat-rtfd"),
+        NSPasteboard.PasteboardType("com.apple.webarchive"), NSPasteboard.PasteboardType("public.rtf"),
+        NSPasteboard.PasteboardType("public.html"),
+    ]
+
+    private static func imageFileURLs(_ pb: NSPasteboard) -> [URL] {
+        ((pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []).filter(isImageFile)
+    }
+
+    static func hasDrawingMarker(_ pb: NSPasteboard) -> Bool {
+        pb.availableType(from: drawingMarkers) != nil
+    }
+
+    /// Rich text (a Word paragraph, a web selection) whose preview image rides
+    /// along: no image file, no drawing marker, meaningful text. That stays a
+    /// text paste. `handle` and `hasAttachment` both ask this, so they agree.
+    static func richTextPreview(_ pb: NSPasteboard) -> Bool {
+        guard pb.availableType(from: richTypes) != nil,
+              rawTypes.contains(where: { pb.availableType(from: [$0.0]) != nil }),
+              imageFileURLs(pb).isEmpty, !hasDrawingMarker(pb) else { return false }
+        return companionText(pb) != nil
+    }
+
     static func pngBase64(_ image: NSImage) -> String? {
         guard let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
               let png = rep.representation(using: .png, properties: [:]) else { return nil }
@@ -102,11 +131,13 @@ enum ComposerPaste {
         let hasText = !(text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let bare = text.map(bareImageFileName) ?? false
         let temp = text.map { tempImagePath(fromText: $0) != nil } ?? false
+        let rich = richTextPreview(pb)
+        let marker = hasDrawingMarker(pb)
         let why: String
         if imageFiles == 0, !promise, raw.isEmpty, !temp { why = "no_image_on_pasteboard" }
-        else if imageFiles == 0, !promise, hasText, !bare, !temp { why = "text_beside_image_stays_text_paste" }
+        else if imageFiles == 0, !promise, rich { why = "rich_text_preview_stays_text_paste" }
         else { why = "attachable" }
-        return "types=[\(types)] files=\(files.count) image_files=\(imageFiles) promise=\(promise) raw=[\(raw)] text=\(hasText) bare_image_name=\(bare) temp_image_path=\(temp) reason=\(why)"
+        return "types=[\(types)] files=\(files.count) image_files=\(imageFiles) promise=\(promise) raw=[\(raw)] text=\(hasText) bare_image_name=\(bare) temp_image_path=\(temp) rich_text_preview=\(rich) drawing_marker=\(marker) reason=\(why)"
     }
 
     /// True when `handle` would treat the pasteboard as an attachment (image
@@ -122,6 +153,7 @@ enum ComposerPaste {
         let hasRaw = rawTypes.contains { pb.availableType(from: [$0.0]) != nil }
         if hasFiles { return true }
         if let s = pb.string(forType: .string), tempImagePath(fromText: s) != nil { return true }
+        if hasRaw, richTextPreview(pb) { return false }
         return hasRaw
     }
 
@@ -132,6 +164,7 @@ enum ComposerPaste {
         guard let s = pb.string(forType: .string) else { return nil }
         let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.isEmpty || bareImageFileName(t) || tempImagePath(fromText: t) != nil { return nil }
+        if let u = pb.string(forType: .URL), u.trimmingCharacters(in: .whitespacesAndNewlines) == t { return nil }
         if !t.contains("\n"), !t.contains(" "), let u = URL(string: t), u.scheme != nil, isImageFile(u) { return nil }
         return s
     }
@@ -153,6 +186,7 @@ enum ComposerPaste {
         // chat_events.log COMPOSER-ATTACH tiff=true text=true fell through to
         // paste-text). The caller also pastes `companionText`. A chat that
         // cannot take images keeps the old behavior: the text pastes.
+        if files.isEmpty, promises.isEmpty, richTextPreview(pb) { return .notAttachment }
         if !supportsImages, companionText(pb) != nil { return .notAttachment }
         guard supportsImages else { return .unsupported }
 

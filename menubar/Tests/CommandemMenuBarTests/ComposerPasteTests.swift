@@ -144,6 +144,49 @@ final class ComposerPasteTests: XCTestCase {
         XCTAssertNil(ComposerPaste.companionText(pb))
     }
 
+    /// The owner's 2026-12-10T22:45:22Z Office shape copy (type list from chat_events.log).
+    func testOwnersOfficeShapeCopyAttachesTheImage() {
+        let pb = pasteboard()
+        let names = ["com.microsoft.Art--Text-ClipFormat", "public.html", "public.rtf", "public.utf8-plain-text",
+                     "public.tiff", "com.apple.webarchive", "com.apple.flat-rtfd", "com.microsoft.DataObject"]
+        pb.declareTypes(names.map { NSPasteboard.PasteboardType($0) }, owner: nil)
+        for n in names where n != "public.tiff" && n != "public.utf8-plain-text" {
+            pb.setData(Data("x".utf8), forType: NSPasteboard.PasteboardType(n))
+        }
+        pb.setString("Box label and some text", forType: .string)
+        pb.setData(tiff(), forType: .tiff)
+        XCTAssertTrue(ComposerPaste.hasAttachment(pb))
+        XCTAssertFalse(ComposerPaste.richTextPreview(pb))
+        XCTAssertEqual(run(pb).0, .attached(1))
+        XCTAssertTrue(ComposerPaste.diagnose(pb).contains("drawing_marker=true"))
+    }
+
+    func testWordStyleRichTextPlusTIFFWithoutMarkerIsTextOnly() {
+        let pb = pasteboard()
+        pb.declareTypes([.rtf, .html, .string, .tiff], owner: nil)
+        pb.setData(Data("{\\rtf1 hi}".utf8), forType: .rtf)
+        pb.setData(Data("<b>hi</b>".utf8), forType: .html)
+        pb.setString("a paragraph of prose", forType: .string)
+        pb.setData(tiff(), forType: .tiff)
+        XCTAssertTrue(ComposerPaste.richTextPreview(pb))
+        XCTAssertFalse(ComposerPaste.hasAttachment(pb), "hasAttachment and handle agree")
+        let (outcome, added) = run(pb)
+        XCTAssertEqual(outcome, .notAttachment)
+        XCTAssertTrue(added.isEmpty)
+        XCTAssertTrue(ComposerPaste.diagnose(pb).contains("rich_text_preview=true"))
+    }
+
+    func testSafariImageWithExtensionlessURLAttachesWithNoText() {
+        let pb = pasteboard()
+        pb.declareTypes([.string, .URL, .png], owner: nil)
+        pb.setString("https://example.com/image/12345", forType: .string)
+        pb.setString("https://example.com/image/12345", forType: .URL)
+        pb.setData(png(), forType: .png)
+        XCTAssertTrue(ComposerPaste.hasAttachment(pb))
+        XCTAssertEqual(run(pb).0, .attached(1))
+        XCTAssertNil(ComposerPaste.companionText(pb))
+    }
+
     /// A screenshot copy puts the file name in public.utf8-plain-text beside
     /// the PNG bytes. That name used to veto the bytes, so Cmd-V inserted the
     /// name and attached nothing.
