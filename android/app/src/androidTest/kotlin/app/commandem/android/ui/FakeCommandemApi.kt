@@ -58,6 +58,7 @@ internal class FakeCommandemApi(
         model: String,
         effort: String,
         approve: Boolean,
+        steering: Boolean,
         onEvent: suspend (ChatEvent) -> Unit,
     ) = throw NotImplementedError("not exercised by this test")
     override suspend fun approvals(): ApprovalsResponse = throw NotImplementedError("not exercised by this test")
