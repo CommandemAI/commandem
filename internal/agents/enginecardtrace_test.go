@@ -10,79 +10,68 @@ import (
 	"github.com/CommandemAI/commandem/internal/policy"
 )
 
-// Every Codex card branch must write its own branch label (plus command hash
-// and length) to the presented audit row. On main the row carried only
-// cause "unknown" for all of them (2026-12-11 Pathem incident).
-func TestCodexCardBranchesWriteDistinctAuditBranch(t *testing.T) {
-	support := t.TempDir()
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("COMMANDEM_SUPPORT_DIR", support)
-	t.Setenv("COMMANDEM_HOME", support)
-	if err := os.WriteFile(filepath.Join(support, "policy.toml"), []byte("ask = [\"make release\"]\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+// The presented audit row names the branch, every matching reason, the request
+// facts, and a salted hash and length of the full command (none for an edit).
+func TestCodexCardAuditRowCarriesBranchReasonsAndFacts(t *testing.T) {
+	support := traceSupport(t, "ask = [\"make release\"]\n")
 	work := t.TempDir()
 	eff := policy.EffectiveFor(work)
 	full := ChatOpts{Mode: "bypassPermissions", Autonomy: AutonomyFull, WorkingDir: work}
-	guarded := ChatOpts{Mode: "bypassPermissions", Autonomy: AutonomyGuarded, WorkingDir: work}
-	sshKeys := filepath.Join(os.Getenv("HOME"), ".ssh", "authorized_keys")
 	cases := []struct {
-		name, want, cmd string
-		opts            ChatOpts
-		native, stale   bool
-		child           string
-		paths           []string
+		id, cmd, want, detail string
+		native                bool
+		f                     codexCardFacts
 	}{
-		{"child ask", codexBranchChildAsk, "ls", full, false, false, "a rule", nil},
-		{"stale grant", codexBranchSavedGrantStale, "ls", full, false, true, "", nil},
-		{"native expansion", codexBranchNativeExpansion, "ls", full, true, false, "", nil},
-		{"policy ask", codexBranchPolicyAsk, "make release now", full, false, false, "", nil},
-		{"narrower tier", codexBranchNotFull, "ls", guarded, false, false, "", nil},
-		{"named stop", codexBranchNamedStop, "printf x > " + sshKeys, full, false, false, "", nil},
-		{"fallback", codexBranchFallback, "ls", full, false, false, "", nil},
+		{"t-ask-widen", "make release now", codexBranchPolicyAsk, "reasons=policy_ask,native_expansion autonomy=full full_auto=true full_lifted=true actions=1 widening=grant_root,network ", true,
+			codexCardFacts{Autonomy: AutonomyFull, FullAuto: true, FullLifted: true, Actions: 1, GrantRoot: true, Net: true}},
+		{"t-plain", "ls", codexBranchFallback, "reasons=guard_declined_other autonomy=full full_auto=true full_lifted=false actions=0 widening= ", false,
+			codexCardFacts{Autonomy: AutonomyFull, FullAuto: true}},
+		{"t-edit", "", codexBranchFallback, "", false, codexCardFacts{Autonomy: AutonomyFull, FullAuto: true}},
 	}
-	seen := map[string]bool{}
-	for i, c := range cases {
-		id := "codex-trace-" + strings.ReplaceAll(c.name, " ", "-")
-		branch, note := codexCardBranch(eff, c.opts, "Bash", c.cmd, c.native, c.stale, c.child, c.paths)
-		_ = note
-		noteEngineCardTrace(id, codexCardTrace(branch, c.cmd, i%2 == 0, true, true))
-		card := ChatEvent{Event: "confirm", Tool: "Bash", ConfirmID: id, approvalAuditInput: c.cmd}
-		observeEngineApprovalCard(card, c.opts, "codex")
-		seen[c.want] = true
+	for _, c := range cases {
+		reasons, _ := codexCardReasons(eff, full, "Bash", c.cmd, c.native, false, "", nil)
+		noteEngineCardTrace(c.id, codexCardTrace(reasons, c.cmd, c.f))
+		card := ChatEvent{Event: "confirm", Tool: "Bash", ConfirmID: c.id, approvalAuditInput: c.cmd}
+		applyCodexCardCause(&card, reasons, "make release")
+		observeEngineApprovalCard(card, full, "codex")
 	}
 	raw, err := os.ReadFile(filepath.Join(support, "policy_audit.jsonl"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := map[string]map[string]any{}
+	rows := map[string]map[string]any{}
 	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
 		var row map[string]any
 		if json.Unmarshal([]byte(line), &row) == nil {
 			if id, _ := row["id"].(string); id != "" {
-				got[id] = row
+				rows[id] = row
 			}
 		}
 	}
 	for _, c := range cases {
-		row := got["codex-trace-"+strings.ReplaceAll(c.name, " ", "-")]
+		row := rows[c.id]
 		if row == nil {
-			t.Fatalf("%s: no audit row", c.name)
+			t.Fatalf("%s: no audit row", c.id)
 		}
 		if row["branch"] != c.want {
-			t.Errorf("%s: audit branch = %v, want %q (cause=%v)", c.name, row["branch"], c.want, row["cause"])
+			t.Errorf("%s: branch = %v, want %s", c.id, row["branch"], c.want)
 		}
-		if n, _ := row["cmd_len"].(float64); int(n) != len(c.cmd) {
-			t.Errorf("%s: cmd_len = %v, want %d", c.name, row["cmd_len"], len(c.cmd))
+		d, _ := row["detail"].(string)
+		if c.detail != "" && !strings.Contains(d, c.detail) {
+			t.Errorf("%s: detail = %q, want it to contain %q", c.id, d, c.detail)
 		}
-		if s, _ := row["cmd_sha"].(string); len(s) != 16 {
-			t.Errorf("%s: cmd_sha = %q", c.name, s)
+		sha, hasSha := row["cmd_sha"].(string)
+		if c.cmd == "" && hasSha {
+			t.Errorf("%s: an edit card carries cmd_sha %q", c.id, sha)
 		}
-		if d, _ := row["detail"].(string); !strings.Contains(d, "thread_match=") {
-			t.Errorf("%s: detail = %q", c.name, d)
+		if c.cmd != "" && len(sha) != 16 {
+			t.Errorf("%s: cmd_sha = %q", c.id, sha)
 		}
 	}
-	if len(seen) != len(cases) {
-		t.Fatalf("branch labels are not distinct")
+	if rows["t-ask-widen"]["cause"] != CauseAskRule {
+		t.Errorf("ask rule plus widening: cause = %v, want %s", rows["t-ask-widen"]["cause"], CauseAskRule)
+	}
+	if rows["t-plain"]["cause"] != CauseUnknown {
+		t.Errorf("no ask rule: cause = %v, want %s", rows["t-plain"]["cause"], CauseUnknown)
 	}
 }
