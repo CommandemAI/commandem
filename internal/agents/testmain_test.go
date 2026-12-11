@@ -43,6 +43,15 @@ func TestMain(m *testing.M) {
 	os.Unsetenv("COMMANDEM_AGENT_RUN")
 	os.Unsetenv("COMMANDEM_DETACHED")
 	os.Unsetenv("COMMANDEM_PLUGIN")
+	// ownCallKind refuses any GIT_* variable in the process (git's environment
+	// can redirect a call), and git exports some into hooks, so a pre-push run
+	// failed the own-workbench disclosure controls that pass under make test.
+	// Tests that need a GIT_* variable set it themselves.
+	for _, kv := range os.Environ() {
+		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "GIT_") {
+			os.Unsetenv(k)
+		}
+	}
 	// A finite fake-provider re-exec already has roots supplied by its owning
 	// test. Re-isolating it changes delivery witnesses and can violate the
 	// provider sandbox before its protocol starts. Only exact known peers and
