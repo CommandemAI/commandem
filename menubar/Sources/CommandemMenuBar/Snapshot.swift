@@ -4462,6 +4462,19 @@ enum Snapshot {
         shot("26e-settings-input-narrow", into: dir, size: CGSize(width: 460, height: 1750)) {
             SettingsWindowView(model: m, gestureBindings: gestureFixtures.editable)
         }
+        trace("26k-diagnostics-settings")
+        shot("26k-diagnostics-settings", into: dir, size: CGSize(width: 640, height: 520)) {
+            Form {
+                Section("Diagnostics") {
+                    DiagnosticsSettingsSection(
+                        commandemPath: "", environment: [:],
+                        supportDir: FileManager.default.temporaryDirectory.appendingPathComponent("commandem-diag-snapshot"),
+                        checkout: .some(URL(fileURLWithPath: "/tmp/commandem-snapshot-checkout")),
+                        initialStored: ["TRACE_CHANGES": "1"])
+                }
+            }
+            .formStyle(.grouped)
+        }
         trace("26g-mouse-gestures")
         shot("26g-mouse-gestures", into: dir, size: CGSize(width: 640, height: 650)) {
             DesktopGestureSettings(profile: DesktopGestureProfile()).padding()

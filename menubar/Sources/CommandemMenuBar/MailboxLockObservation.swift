@@ -46,7 +46,8 @@ enum MailboxLockObservation {
             environment["COMMANDEM_TRACE_MAILBOX_LOCKS"] == "1"
         }
         static let process = Runtime(
-            enabled: enabled(environment: ProcessInfo.processInfo.environment),
+            enabled: enabled(environment: ProcessInfo.processInfo.environment)
+                || ProcessInfo.processInfo.commandemStoredSwitch("TRACE_MAILBOX_LOCKS") == "1",
             pid: getpid(), now: { DispatchTime.now().uptimeNanoseconds }, wallNow: { Date() },
             write: { data in
                 // One best-effort write; never repeat or log an error.

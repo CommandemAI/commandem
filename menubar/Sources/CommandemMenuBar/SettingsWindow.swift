@@ -432,7 +432,7 @@ struct SettingsWindowView: View {
         "keyboard": ["keyboard", "shortcut", "palette", "command", "key", "hotkey",
                      "input", "gesture", "gestures", "binding", "bindings", "mouse", "trackpad"],
         "system": ["system", "settings", "file", "integration", "desktop", "mcp",
-                   "statusline", "backup", "update", "notification", "login", "tray", "quit", "close", "window"],
+                   "statusline", "backup", "update", "diagnostics", "trace", "debug", "relaunch", "notification", "login", "tray", "quit", "close", "window"],
     ]
 
     /// Sidebar groups. Input and System moved under Advanced; their raw values
@@ -1085,6 +1085,10 @@ struct SettingsWindowView: View {
             }
             if showsTab("system") { Section("Dependencies") {
                 DependenciesSettingsSection(commandemPath: model.commandemPath)
+            }
+            }
+            if showsTab("system") { Section("Diagnostics") {
+                DiagnosticsSettingsSection(commandemPath: model.commandemPath ?? "")
             }
             }
             if showsTab("system") { Section("Command-line tool") {

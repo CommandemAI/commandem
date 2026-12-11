@@ -728,6 +728,8 @@ struct HideSidebarToggle: ViewModifier {
 
 struct CommandemApp: App {
     init() {
+        // Stored trace switches: send stdout/stderr to diagnostics/trace-<date>.log.
+        DebugSwitches.redirectOutputIfNeeded()
         WindowFocusEvidence.observe()
 #if DEBUG
         if WindowReuseNativeProbe.requested {

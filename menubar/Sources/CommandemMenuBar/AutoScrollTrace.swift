@@ -6,7 +6,7 @@ import AppKit
 /// the trigger, and whether a scroll was issued -- never message text.
 /// Output: stderr plus a size-capped `<support>/autoscroll_trace.log`.
 enum AutoScrollTrace {
-    static let enabled = ProcessInfo.processInfo.environment["COMMANDEM_TRACE_AUTOSCROLL"] == "1"
+    static let enabled = ProcessInfo.processInfo.commandemEnv("TRACE_AUTOSCROLL") == "1"
     private static let maxBytes = 128 * 1024
 
     static func decision(trigger: String, scroll: NSScrollView, geometricallyAtBottom: Bool,
