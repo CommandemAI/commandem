@@ -19,20 +19,7 @@ var outsideDirs sync.Map // project -> []string, one `git worktree list` per com
 // for outside-lane overlap detection. gitOf is the command's cached per-dir
 // git observation, so a lane that is also a member costs nothing extra.
 func projectLanes(project string, gitOf func(string) (squadron.GitState, bool)) []squadron.LaneTouch {
-	var dirs []string
-	if v, ok := outsideDirs.Load(project); ok {
-		dirs = v.([]string)
-	} else {
-		if configs, err := registry.Load(); err == nil {
-			for _, c := range configs {
-				if c.Name == project && c.WorkingDir != "" {
-					dirs, _ = workbench.Dirs(c.WorkingDir)
-					break
-				}
-			}
-		}
-		outsideDirs.Store(project, dirs)
-	}
+	dirs := outsideLaneDirs(project)
 	var out []squadron.LaneTouch
 	for i, dir := range dirs {
 		if i >= maxOutsideLanes {
@@ -47,4 +34,23 @@ func projectLanes(project string, gitOf func(string) (squadron.GitState, bool)) 
 		})
 	}
 	return out
+}
+
+// outsideLaneDirs lists the project's workbench dirs, cached per command.
+func outsideLaneDirs(project string) []string {
+	var dirs []string
+	if v, ok := outsideDirs.Load(project); ok {
+		dirs = v.([]string)
+	} else {
+		if configs, err := registry.Load(); err == nil {
+			for _, c := range configs {
+				if c.Name == project && c.WorkingDir != "" {
+					dirs, _ = workbench.Dirs(c.WorkingDir)
+					break
+				}
+			}
+		}
+		outsideDirs.Store(project, dirs)
+	}
+	return dirs
 }
