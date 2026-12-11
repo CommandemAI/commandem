@@ -57,9 +57,22 @@ copied into the public tree.
   roots that overlap. It never follows a symlink out of either root.
 - Copy only, no links, so a companion checkout stays self-contained.
 
-When files are placed into a public checkout, keep them out of public commits: add the public
-prefixes to `.git/info/exclude` (do not use a tracked `.gitignore`, which would publish the
-names).
+`place --apply` writes an entry for every rule into the public checkout's `.git/info/exclude`
+(not a tracked `.gitignore`, which would publish the names) and refuses when the public root is
+not a git checkout. A dry run lists the entries it would add. Failures are per file: the run
+prints `N written, M failed` and exits non-zero. Windows is refused.
+
+## Public privacy guard
+
+`scripts/git-hooks/public-privacy-guard.py` runs at pre-commit (`--staged`) and pre-push
+(`--push`). It is active only for the public repo (`git config commandem.public-guard true`, or a
+remote URL naming the public repo), so the private source repo is unaffected until cutover. It
+rejects any path covered by a companion rule and any added line matching a privacy pattern. The
+patterns hold personal values, so they never live in the public tree: they load from
+`$COMMANDEM_PRIVACY_PATTERNS`, `<support dir>/privacy-patterns.json` or
+`$COMMANDEM_VAULT/commandem/tools/privacy-patterns.json` (`{"patterns": {"name": "regex"}}`). A
+missing file fails closed in the primary checkout and is skipped with a notice in a linked
+worktree. It prints pattern names and locations, never matched values.
 
 ## What is not published
 
@@ -67,13 +80,15 @@ Private git history is not published. The public repo keeps its own history; onl
 are already public (or were exported cleaned) are in it. The companion carries the private
 files as a fresh repo, so their private history is not part of the public repo either.
 
-## Cutover steps that remain (NOT DONE; owner steps)
+## Cutover steps
 
-1. The private companion repo `Scarcrux/vault` exists (private, empty). Nothing is pushed to it
-   until this sync has been reviewed. NOT DONE: the first push.
-2. Collect the private files from the current private checkout into a vault checkout (dry run first).
-3. Create the public deploy key and the protect-main bypass for it. NOT DONE.
-4. Retire `scripts/export-public.py` after cutover; its rules are already mirrored here. NOT DONE.
+1. DONE (2026-12-11): the private repo `Scarcrux/vault` was created, verified PRIVATE, empty.
+2. DONE (2026-12-11): the public deploy key and the protect-main bypass for it.
+3. NOT DONE: the first push to `Scarcrux/vault`; it waits on review of this sync.
+4. NOT DONE: collect the private files from the current private checkout into a vault checkout
+   (dry run first).
+5. NOT DONE: retire `scripts/export-public.py` after cutover. Its rules are mirrored here and a
+   test compares them, including the exact-name and binary-extension rules.
 
 ## Owner to decide
 
