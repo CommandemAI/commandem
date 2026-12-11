@@ -251,7 +251,10 @@ Before transferring source to the Windows build machine, run
 from `release/version.env`. The release script tests check for a stale
 manifest. The About section under **Connection and devices** shows the
 marketing version (for example, `1.0.0-beta.1`), while MSIX uses its
-numeric equivalent (for example, `1.0.1.0`).
+numeric equivalent. The mapping is `X.Y.Z-beta.N` to `X.Y.Z.N` (so
+`1.0.0-beta.1` becomes `1.0.0.1` and later betas bump the fourth part), and a
+final `X.Y.Z` to `X.Y.Z.1000`, which sorts above every beta (N is 1 to 999) of
+the same version; the next patch's first beta (`X.Y.(Z+1).1`) sorts above both.
 
 This produces an **unsigned sideload build for the owner's own PCs, never a
 distributed or published package.** There is no Store submission, no

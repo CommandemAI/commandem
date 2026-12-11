@@ -12,16 +12,19 @@ IDENTITY_VERSION = re.compile(r'(<Identity\b[^>]*\bVersion=")[^"]+(")')
 RELEASE_VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-beta\.([1-9][0-9]*))?")
 
 
+FINAL_BUILD = 1000  # fourth part of a final release: above every beta (betas are 1..999)
+
+
 def msix_version(marketing: str) -> str:
+    """X.Y.Z-beta.N -> X.Y.Z.N; final X.Y.Z -> X.Y.Z.1000 (sorts above all its betas)."""
     match = RELEASE_VERSION.fullmatch(marketing)
     if match is None:
         raise ValueError(f"unsupported Windows release version: {marketing}")
     major, minor, patch = map(int, match.groups()[:3])
-    beta = int(match[4]) if match[4] else 99
-    package_build = 100 * patch + beta
-    if major == 0 or max(major, minor, package_build) > 65535 or (match[4] and beta >= 99):
+    build = int(match[4]) if match[4] else FINAL_BUILD
+    if major == 0 or max(major, minor, patch) > 65535 or (match[4] and build >= FINAL_BUILD):
         raise ValueError(f"version is outside Windows package limits: {marketing}")
-    return f"{major}.{minor}.{package_build}.0"
+    return f"{major}.{minor}.{patch}.{build}"
 
 
 def main() -> int:
