@@ -714,6 +714,7 @@ func chatArgs(eff policy.Effective, mode, resumeID string, fork bool, model, eff
 	}
 	if resumeID != "" {
 		a = append(a, "--resume", resumeID)
+		a = append(a, claudeAccountSwitchArgs(claudebin.Path())...)
 		// Fork: resume the prior conversation but branch it into a NEW
 		// session id, leaving the original untouched (claude's documented
 		// --fork-session). Only meaningful alongside --resume.
@@ -1204,6 +1205,7 @@ func matchesImageSignature(mediaType string, b []byte) bool {
 // instead of looking like a hang. Keep in sync with mapClaudeEvent's
 // switch.
 var knownClaudeTypes = map[string]bool{
+	"keep_alive":       true, // transport heartbeat, not turn progress (2.1.333+)
 	"system":           true,
 	"stream_event":     true,
 	"assistant":        true,
@@ -1547,6 +1549,7 @@ func mapClaudeEventForAccount(raw []byte, now time.Time, account string) []ChatE
 		var r struct {
 			TotalCostUSD float64  `json:"total_cost_usd"`
 			IsError      bool     `json:"is_error"`
+			Subtype      string   `json:"subtype"`
 			Result       string   `json:"result"`
 			StopReason   string   `json:"stop_reason"` // "end_turn" | "refusal" | ...
 			Errors       []string `json:"errors"`      // e.g. ["No conversation found with session ID: ..."]
@@ -1582,6 +1585,9 @@ func mapClaudeEventForAccount(raw []byte, now time.Time, account string) []ChatE
 			}
 			if msg == "" {
 				msg = "claude reported an error result"
+			}
+			if r.Subtype != "" {
+				msg = r.Subtype + ": " + msg
 			}
 			return append(denialNote, ChatEvent{Event: "error", Ts: ts, Message: msg})
 		}

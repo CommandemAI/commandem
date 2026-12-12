@@ -1,0 +1,156 @@
+package agents
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"github.com/CommandemAI/commandem/internal/policy"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func compatFixture(t *testing.T, name string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", "claude_2.1.346", name+".jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func TestKeepAliveDoesNotResetWatchdog(t *testing.T) {
+	keep := compatFixture(t, "keep_alive")
+	progress := compatFixture(t, "progress")
+	for _, tc := range []struct {
+		name  string
+		input []byte
+		want  bool
+	}{
+		{"heartbeat", keep, false}, {"repeated", bytes.Repeat(keep, 3), false},
+		{"progress", progress, true}, {"mixed", append(append([]byte{}, keep...), progress...), true},
+		{"blank", []byte("\n"), false},
+		{"incomplete", []byte(`{"type":"stream_event"`), false},
+		{"malformed", []byte("not json\n"), false},
+	} {
+		for _, size := range []int{1, 7, 4096} {
+			t.Run(fmt.Sprintf("%s/%d", tc.name, size), func(t *testing.T) {
+				w := newStallWatchdog(bytes.NewReader(tc.input))
+				buf := make([]byte, size)
+				for {
+					_, err := w.Read(buf)
+					if err == io.EOF {
+						break
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+				if got := len(w.reset) > 0; got != tc.want {
+					t.Fatalf("watchdog reset=%v, want %v", got, tc.want)
+				}
+			})
+		}
+	}
+	if !knownClaudeTypes["keep_alive"] {
+		t.Error("keep_alive falsely reported as schema drift")
+	}
+	if ev := mapClaudeEvent(keep, time.Time{}); len(ev) != 0 {
+		t.Fatalf("heartbeat rendered: %+v", ev)
+	}
+}
+
+func TestIsErrorSubtype(t *testing.T) {
+	for _, line := range bytes.Split(bytes.TrimSpace(compatFixture(t, "errors")), []byte("\n")) {
+		ev := mapClaudeEvent(line, time.Time{})
+		subtype := strings.Split(string(line), `"subtype":"`)[1]
+		subtype = strings.Split(subtype, `"`)[0]
+		if len(ev) != 1 || ev[0].Event != "error" || !strings.Contains(ev[0].Message, subtype) {
+			t.Errorf("missing subtype %s: %+v", subtype, ev)
+		}
+		d := parseAgentRunDetailObserved(bytes.NewReader(append(line, '\n')), "", "", nil, nil)
+		if !strings.Contains(d.errMsg, subtype) {
+			t.Errorf("headless error omitted subtype: %q", d.errMsg)
+		}
+	}
+}
+
+func TestKeepAliveStreamStillStalls(t *testing.T) {
+	for _, progress := range []bool{false, true} {
+		t.Run(fmt.Sprint(progress), func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("COMMANDEM_HOME", t.TempDir())
+			t.Setenv("COMMANDEM_EGRESS_SANDBOX", "0")
+			t.Setenv("COMMANDEM_SANDBOX_WRITABLE", "")
+			t.Setenv("COMMANDEM_TURN_STALL_TIMEOUT", "1s")
+			fixture := "keep_alive"
+			if progress {
+				fixture = "progress"
+			}
+			stream := filepath.Join(dir, "stream.jsonl")
+			if err := os.WriteFile(stream, compatFixture(t, fixture), 0600); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("COMPAT_STREAM", stream)
+			bin := filepath.Join(dir, "claude")
+			script := "#!/bin/sh\ni=0\nwhile [ $i -lt 15 ]; do cat \"$COMPAT_STREAM\"; sleep 0.15; i=$((i+1)); done\nprintf '%s\\n' '{\"type\":\"result\",\"result\":\"done\",\"is_error\":false}'\n"
+			if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			result, _, _, err := runClaudeTurnLocked(ctx, dir, "test", "plan", "", "", "", 0, false, nil)
+			if progress {
+				if err != nil || result != "done" {
+					t.Fatalf("real progress was killed: result=%q err=%v", result, err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), "no output") {
+				t.Fatalf("heartbeat-only stream must stall: %v", err)
+			}
+		})
+	}
+}
+
+func TestAllowAccountSwitch(t *testing.T) {
+	for _, version := range []string{"2.1.340", "2.1.341", "2.1.346", "2.2.0", "3.0.0", "unknown", "2.1.341-rc.1"} {
+		t.Run(version, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("COMMANDEM_HOME", t.TempDir())
+			t.Setenv("COMMANDEM_EGRESS_SANDBOX", "0")
+			t.Setenv("COMMANDEM_SANDBOX_WRITABLE", "")
+			bin := filepath.Join(dir, "claude")
+			argv := filepath.Join(dir, "argv")
+			t.Setenv("COMPAT_ARGV", argv)
+			script := "#!/bin/sh\nif [ \"$1\" = --version ]; then echo '" + version + " (Claude Code)'; exit; fi\nprintf '%s\\n' \"$@\" > \"$COMPAT_ARGV\"\nprintf '%s\\n' '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done\",\"is_error\":false}'\n"
+			if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
+			supported := version == "2.1.341" || version == "2.1.346" || version == "2.2.0" || version == "3.0.0"
+			for _, resume := range []string{"", "saved-session"} {
+				want := supported && resume != ""
+				for _, fork := range []bool{false, true} {
+					args := chatArgs(policy.EffectiveFor(""), "plan", resume, fork, "", "", "", false, false, AutonomyStandard)
+					if got := contains(args, "--allow-account-switch"); got != want {
+						t.Errorf("chat resume=%q fork=%v flag=%v want=%v", resume, fork, got, want)
+					}
+				}
+				_, _, _, err := runClaudeTurnLocked(context.Background(), dir, "test", "plan", "", "", resume, 0, false, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				b, err := os.ReadFile(argv)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := contains(strings.Fields(string(b)), "--allow-account-switch"); got != want {
+					t.Errorf("headless resume=%q flag=%v want=%v", resume, got, want)
+				}
+			}
+		})
+	}
+}

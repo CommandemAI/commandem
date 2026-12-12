@@ -35,6 +35,8 @@ var spawnSeams = map[string]seamStatus{
 
 	// Allowlisted: reached only through a gated path, or carries no project
 	// context at all. Each entry states the fact that makes it safe.
+	"internal/agents/claude_compat.go": {
+		reason: "fixed bounded --version probe of the resolved claude binary with a 2s timeout; no project payload or model prompt; it inherits the caller's environment and working directory, and vendor startup side effects are not certified absent"},
 	"internal/agents/realusage.go": {
 		reason: "subscription usage probe; a fixed argv with no project context or prompt"},
 	"cmd/commandem/usageprobe_unix.go": {
