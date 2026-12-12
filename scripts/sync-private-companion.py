@@ -34,7 +34,9 @@ DROPPED_EXACT = ["commandem"]
 DROPPED_EXT = (".dylib", ".a", ".o", ".so", ".exe")
 # Rules that are literal name starts, not directories or single files.
 PREFIX_ONLY = {"docs/data-vakra", "docs/prepublic-sweep-"}
-SKIP_DIRS = {".git"}
+SKIP_DIRS = {".git", ".pytest_cache", "__pycache__"}
+SKIP_FILES = {".DS_Store"}
+SKIP_SUFFIXES = (".pyc", ".pyo")
 
 
 class Refuse(Exception):
@@ -131,6 +133,8 @@ def walk(base):
                 keep.append(n)
         dirs[:] = keep
         for n in files:
+            if n in SKIP_FILES or n.endswith(SKIP_SUFFIXES):
+                continue
             full = Path(d) / n
             yield str(full.relative_to(base)), ("symlink" if full.is_symlink() else "file")
 

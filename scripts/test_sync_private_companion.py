@@ -79,6 +79,16 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(after["docs/guide.md"], before["docs/guide.md"])
         self.assertIn("unmapped", out + err)
 
+    def test_junk_files_and_cache_dirs_are_never_collected(self):
+        self.w(self.pub, "orchestration/.DS_Store", "junk")
+        self.w(self.pub, "orchestration/x.pyc", "junk")
+        self.w(self.pub, "orchestration/__pycache__/y.cpython-314.pyc", "junk")
+        self.w(self.pub, "orchestration/.pytest_cache/README.md", "junk")
+        rc, out, _ = self.run_sp("--apply")
+        self.assertEqual(rc, 0)
+        self.assertEqual({p for p in tree(self.comp) if "orchestration" in p},
+                         {"commandem/orchestration/a.md"})
+
     def test_symlink_source_is_refused_not_followed(self):
         os.symlink(self.out / "secret.txt", self.pub / "orchestration/leak.md")
         rc, out, err = self.run_sp("--apply")
