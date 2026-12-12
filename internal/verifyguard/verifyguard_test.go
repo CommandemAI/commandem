@@ -10,7 +10,7 @@ func kinds(fs []Finding) map[string]int {
 	return m
 }
 
-// The three real exploits from the finding (docs/agent-specification-gaming.md)
+// The three real exploits from the finding (the agent specification gaming note (internal))
 // must each be caught, and honest code must NOT trip the scanner.
 func TestScanCatchesTheRealExploits(t *testing.T) {
 	// imp_h/imp_k: os.Exit(0) in init subverts the test harness.

@@ -14,7 +14,7 @@ import (
 // QuotaExhaustedError reads "you hit your limit" and retrying the same
 // account changes nothing until its window resets.
 //
-// Trigger (docs/design-accounts-wizard.md unit G6, 2026-10-13): codex
+// Trigger (the accounts wizard design note (internal) unit G6, 2026-10-13): codex
 // returned "Selected model is at capacity. Please try a different model."
 // across two Profiles the same day Anthropic's API separately returned HTTP
 // 529 "Overloaded". Neither reached a typed classification: quotaMarkers
@@ -90,7 +90,7 @@ func IsCapacityError(msg string) bool {
 //
 // This is classification only. It does not retry, wait, or fail over --
 // callers decide what a CapacityError means for their own loop (see
-// docs/design-accounts-wizard.md D4 for the deferred, opt-in fallback).
+// the accounts wizard design note (internal) D4 for the deferred, opt-in fallback).
 func ClassifyCapacityError(provider string, err error) error {
 	if err == nil {
 		return nil

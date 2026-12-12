@@ -1569,7 +1569,7 @@ func runClaudeTurnAt(ctx context.Context, workingDir, task, mode, model, effort,
 // HTTPS_PROXY (verified per model CLI) -- turning it on by default before that
 // is confirmed would break every unattended run, so it ships opt-in. The
 // MECHANISM is proven (internal/egressproxy + internal/sandbox e2e); the switch
-// is the rollout gate. See docs/provably-safe-execution.md.
+// is the rollout gate. See the provably safe execution note (internal).
 func egressSandboxEnabled() bool { return os.Getenv("COMMANDEM_EGRESS_SANDBOX") == "1" }
 
 // sandboxWritablePaths is the FULL-confinement opt-in (phase 347,

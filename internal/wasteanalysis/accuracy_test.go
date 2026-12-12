@@ -9,7 +9,7 @@ import (
 )
 
 // Regression gates (MEASURED, then pinned -- not aspired to). See
-// docs/waste-detector-accuracy.md for the full table + interpretation. The
+// the waste detector accuracy note (internal) for the full table + interpretation. The
 // floors sit below the measured baseline with headroom so a benign shift does
 // not flake; a real DROP (the detector getting noisier or blinder) trips them.
 //
@@ -47,7 +47,7 @@ const wasteHighConfPrecisionFloor = highConfPrecisionFloor
 // (Analyze over a synthetic tokens.Report) across the labelled corpus, computes
 // precision/recall/accuracy against HUMAN ground truth, and gates them. It
 // calls no model and touches no network. With COMMANDEM_UPDATE_WASTE_DOC=1 it
-// regenerates docs/waste-detector-accuracy.md.
+// regenerates the waste detector accuracy note (internal).
 func TestWasteAccuracy(t *testing.T) {
 	rep := runWasteBenchmark(wasteCorpus)
 
@@ -180,7 +180,7 @@ func TestWasteReport_ZeroDenominatorEdgeCases(t *testing.T) {
 // pinned wasteCorpus, which is never modified here) built to exercise every
 // one of runWasteBenchmark's tp/tn/fp/fn classification branches, including
 // a false negative -- the real wasteCorpus never produces one (its measured
-// recall is 100%, per docs/waste-detector-accuracy.md). The FN entry
+// recall is 100%, per the waste detector accuracy note (internal)). The FN entry
 // deliberately mislabels the SAME hard-task prompt used for the TN entry
 // with a contrived "low" warrant, purely to construct a ground-truth
 // mismatch (truth=true, detected=false) for this report-math test; it is

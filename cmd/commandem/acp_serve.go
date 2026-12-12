@@ -3,7 +3,7 @@ package main
 // `commandem acp serve`: Commandem as an ACP agent for editors. Thin: the
 // protocol and bridge live in internal/acpserver; this file resolves the
 // project from the editor's cwd and launches `commandem chat` as the
-// underlying agent. See docs/design-commandem-acp-agent.md.
+// underlying agent. See the commandem acp agent design note (internal).
 
 import (
 	"bufio"

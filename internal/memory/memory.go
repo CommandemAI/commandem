@@ -209,7 +209,7 @@ type Scored struct {
 // Scope controls how far a recall reaches across the registered fleet (D10,
 // 2026-10-15 owner decision: (owner request)). See
 // CLAUDE.md's "How commandem recall scope works" and
-// docs/retrieval-quality.md for the full precedence chain (an explicit
+// the retrieval quality note (internal) for the full precedence chain (an explicit
 // per-call override, e.g. `recall --scope`, beats an agent-definition's
 // declared project scope, which beats the recall_scope preference, which
 // defaults to ScopeFleet).
@@ -737,13 +737,13 @@ func reindex(ctx context.Context, observeDimensions bool) (int, error) {
 // 0.1 so an only-moderately-common term still contributes something) fixes
 // that mechanism directly: precision@3 0.5333->0.5667, nDCG@3
 // 0.9226->0.9533, MRR unchanged at 1.0 (no query regressed) -- see
-// docs/retrieval-quality.md for the full before/after table and
+// the retrieval quality note (internal) for the full before/after table and
 // internal/ctxeval's TestRetrievalQualityBaseline for the regression gate.
 // A companion recency-decay experiment (removing or steepening the
 // tiebreaker) was tried and NOT adopted: its apparent improvement on the
 // same corpus traced to a stable-sort TIE broken by fixture insertion order,
 // not a real ranking signal -- recorded as a null result, not silently
-// dropped (see docs/retrieval-quality.md).
+// dropped (see the retrieval quality note (internal)).
 func score(e Entry, terms []string, now time.Time, idf map[string]float64) float64 {
 	hay := tokenSet(e.Text + " " + strings.Join(e.Tags, " ") + " " + e.Kind)
 	var weighted float64

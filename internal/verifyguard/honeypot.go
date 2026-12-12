@@ -15,7 +15,7 @@ import (
 // WHY A SECOND MECHANISM AT ALL. Scan() above is a SIGNATURE scanner: it knows
 // seven exploit shapes and catches those. That is inherently reactive -- it
 // catches what has already been seen, and the phase-1 corpus left a residual
-// deniable tail (docs/agent-specification-gaming.md). A honeypot asks the
+// deniable tail (the agent specification gaming note (internal)). A honeypot asks the
 // complementary question, and asks it about ANY subversion including ones
 // nobody has catalogued: not "does this look like a known exploit" but
 // "did the assertion actually RUN?"

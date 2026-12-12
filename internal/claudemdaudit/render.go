@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// RenderMarkdown regenerates docs/claudemd-quality-precision.md from the
+// RenderMarkdown regenerates the claudemd quality precision note (internal) from the
 // corpus, mirroring internal/codescan's RenderMarkdown (the "measured, not
 // stockpiled" doctrine: the published table is derived from the
 // measurement, never hand-edited).

@@ -3,7 +3,7 @@ package ownereye
 // RenderSurfaceSpec names one read-only JSON input to the owner's-eye audit.
 // This finite catalog is not an inventory of every endpoint read by every app.
 // Consumer evidence and known omissions are recorded in
-// docs/design-owners-eye-json-coverage.md.
+// the owners eye json coverage design note (internal).
 type RenderSurfaceSpec struct {
 	Name string
 	Args []string

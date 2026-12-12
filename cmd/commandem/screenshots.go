@@ -31,7 +31,7 @@ var (
 // screenshot triggers a notification + the ready `commandem analyze` command,
 // and nothing hits claude unless you run it (or pass --analyze).
 // With screenshot_sources = off, nothing is read, spawned or listed.
-// See docs/screenshot-detection.md.
+// See the screenshot detection note (internal).
 func cmdScreenshots(cmd *cobra.Command, _ []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	watch, _ := cmd.Flags().GetBool("watch")

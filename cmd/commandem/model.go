@@ -305,7 +305,7 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 	accountName, _ := cmd.Flags().GetString("account")
 	var account agentaccount.Profile
 	// Grok has no inherited default root (deliberately: see
-	// docs/design-grok-state-profile-preparation.md), so resolving its
+	// the grok state profile preparation design note (internal)), so resolving its
 	// IMPLICIT "default" profile errors loudly without an explicit GROK_HOME
 	// -- correct for the account-management surface, but it would also block
 	// `model --agent grok --sign-in/--check-account` with no account ever

@@ -3,7 +3,7 @@ package main
 // mcp_remote.go is the remote MCP endpoint: Streamable HTTP, request/response
 // only, serving exactly three read-only tool families (status, recall, board)
 // and two resources (status, memory) to the holder of a scoped bearer token.
-// The design and threat model are docs/design-remote-mcp-endpoint.md; every
+// The design and threat model are the remote mcp endpoint design note (internal); every
 // choice the document left open is recorded in the "Build notes" section at
 // the end of that file. In short, and always in the MORE RESTRICTIVE direction:
 //

@@ -38,7 +38,7 @@ import (
 // resolve anything, and PolicyParent's archive-browse-policy.json grant
 // file is written by a separate, not-yet-built provisioning step (an
 // "issuer" -- explicitly out of scope for this task; see
-// docs/design-chat-archive-policy-composition.md: "No route-side MkdirAll,
+// the chat archive policy composition design note (internal): "No route-side MkdirAll,
 // generic namespace fallback or grant issuer is added," which applies to
 // this adapter exactly as it does to the operation beneath it). Until that
 // provisioning exists, every call below resolves to the same categorical

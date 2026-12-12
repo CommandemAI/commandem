@@ -94,7 +94,7 @@ func withQuotaWait(base autopilot.TurnFunc, rule limitpolicy.Resolved, hooks quo
 		// agents.QuotaDetails never recognizes a *CapacityError, so the
 		// exhausted check just below still returns immediately for one,
 		// exactly as an unclassified error would have. A capacity error gets
-		// NO automatic fallback/wait here (docs/design-accounts-wizard.md D4
+		// NO automatic fallback/wait here (the accounts wizard design note (internal) D4
 		// -- that stays a deliberate, separate opt-in, not this quick win).
 		err = agents.ClassifyCapacityError("", err)
 		// One turn may span SEVERAL windows (owner 2026-09-27: owner decision): a turn resumed at one

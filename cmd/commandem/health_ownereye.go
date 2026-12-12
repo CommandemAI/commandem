@@ -4,7 +4,7 @@ package main
 // full `commandem doctor --owner-eye` audit (notification budget only,
 // board + inbox, no subprocess fan-out and no session-transcript scan), so
 // a routine health run surfaces a taste of the presentation audit without
-// paying for the full sweep. See docs/owners-eye.md.
+// paying for the full sweep. See the owners eye note (internal).
 
 import (
 	"context"

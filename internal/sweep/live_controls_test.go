@@ -11,7 +11,7 @@ import (
 // is one sonnet call) against the three live providers, so it is gated
 // behind an explicit opt-in and never runs in `go test ./...` / pre-push.
 // It is the routing-rerun preregistration's Control 1 + Control 2
-// (docs/routing-rerun-PREREGISTRATION.md): a positive control (claude must
+// (the routing rerun PREREGISTRATION note (internal)): a positive control (claude must
 // pass a known-easy task) and a negative control (a deliberately wrong
 // checker must fail every tier, even on a good real answer) -- proving the
 // harness's PASS and FAIL paths are both reachable, not that one is

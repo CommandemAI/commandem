@@ -279,7 +279,7 @@ func newPermGate(emit func(ChatEvent), project string, incognito bool, postures 
 // subprocess does, without a real claude binary around to invoke that hook
 // for it (the fixture's stand-in SDK bypasses claude entirely, so it never
 // receives claude's own --settings argv carrying the socket path). See
-// Mission m-60289f3a / t-5158b9d9, docs/design-chat-survive-app-recovery.md's
+// Mission m-60289f3a / t-5158b9d9, the chat survive app recovery design note (internal)'s
 // (owner request): pending-approval continuity across an owner swap was
 // architecturally plausible but had never been exercised with real
 // processes before this seam existed.

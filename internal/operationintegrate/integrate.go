@@ -1,11 +1,11 @@
 // Package operationintegrate mechanizes the stacked-batch integration
-// process from docs/design-operation-runner.md section 7, scoped to ONE
+// process from the operation runner design note (internal) section 7, scoped to ONE
 // project's slice of ONE operation stage (a stage can span several
 // projects; merging several projects' results into one Stage.Integration
 // record is cmd/commandem/op_integrate.go's job, the package's only real
 // caller). This is the "integrator" of Mission 850 task t-b7732e5f.
 //
-// The owner's gate-honesty safety condition (docs/design-operation-runner.md,
+// The owner's gate-honesty safety condition (the operation runner design note (internal),
 // (owner request) item 2) runs FIRST, per lane, before anything
 // is stacked: the lane's own verify command must FAIL against the project's
 // current, UNMODIFIED trunk (non-vacuous -- the project's own fan-out

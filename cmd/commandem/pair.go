@@ -27,7 +27,7 @@ package main
 // invalidation step is needed and none of pairing's checks are weakened by
 // re-arming often.
 //
-// Transport (owner decision 2026-11-24; docs/pairing-transport.md): the URL a
+// Transport (owner decision 2026-11-24; the pairing transport note (internal)): the URL a
 // device is handed is https:// by default, and when the server at that URL
 // presents this Mac's own certificate the payload also carries its public-key
 // fingerprint as `pin=sha256/<base64url>`. The device pins that key instead

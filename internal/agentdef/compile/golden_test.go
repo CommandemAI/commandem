@@ -3,7 +3,7 @@ package compile
 // TestGolden compiles the two fixtures (blankFixture, deepResearcherFixture)
 // for every engine target and compares each rendered file against a
 // checked-in golden under testdata/compile/. This is the acceptance test
-// named "per-engine golden files" in docs/design-agent-builder.md's A3 row.
+// named "per-engine golden files" in the agent builder design note (internal)'s A3 row.
 //
 // Determinism: claude's disallowedTools depends on the project's effective
 // fleet policy (internal/policy), which reads COMMANDEM_HOME/HOME state --

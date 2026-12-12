@@ -35,7 +35,7 @@
 //     same reason, where no public bundle exists to read directly.
 //
 // Three corrections this produced against the original design doc (detailed
-// on the fields below, and mirrored into docs/design-agent-builder.md):
+// on the fields below, and mirrored into the agent builder design note (internal)):
 //  1. Codex subagent TOML files CANNOT set sandbox_mode, approval_policy,
 //     model_provider or mcp_servers -- they inherit the parent session's and
 //     "can't override" them (learn.chatgpt.com/docs/agent-configuration/

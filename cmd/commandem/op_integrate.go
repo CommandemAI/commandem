@@ -12,7 +12,7 @@ package main
 // Invoked from two places: the `op start --execute` scheduler loop (AFTER a
 // stage's dispatch completes, respecting the operation's own frozen
 // AutoIntegrate preference), and the manual `op integrate <id> --execute`
-// verb (section 10 of docs/design-operation-runner.md's CLI surface, the
+// verb (section 10 of the operation runner design note (internal)'s CLI surface, the
 // escape valve out of (owner request) -- an explicit, owner-typed
 // `--execute` always attempts the merge if the evidence supports it,
 // regardless of the operation's own frozen preference, mirroring the project

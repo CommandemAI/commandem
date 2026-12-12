@@ -19,7 +19,7 @@ import (
 )
 
 // Window SHAPE: which subscription windows a Claude account actually has.
-// Contract and the justification of every constant: docs/design-usage-window-shape.md.
+// Contract and the justification of every constant: the usage window shape design note (internal).
 //
 // The shape is learned from evidence (the windows Claude reports), never from
 // the plan name, and it is bound to one account and one epoch (plan, auth,

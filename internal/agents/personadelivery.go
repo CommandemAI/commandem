@@ -6,8 +6,8 @@ package agents
 // channels differ in whether the engine enforces them. This file turns one
 // ChatPersona into everything an adapter needs for its engine, plus the
 // enforcement grade and the plain label the app shows. The channels below were
-// established by the spike (docs/design-persona-engines-spike.md) and the 18
-// owner-approved real turns (docs/data-persona-live-checks.md); where a path
+// established by the spike (the persona engines spike design note (internal)) and the 18
+// owner-approved real turns (the data persona live checks note (internal)); where a path
 // has only been shown on a fake receiver, the label says "instructions" and
 // not "enforced".
 //

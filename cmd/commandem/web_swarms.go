@@ -1,7 +1,7 @@
 package main
 
 // web_swarms.go: the read-only web view of swarms (swarms S11,
-// docs/design-swarms-workspace.md section 8). GET /api/swarms (list) and
+// the swarms workspace design note (internal) section 8). GET /api/swarms (list) and
 // GET /api/swarm?id=<ref> (one report) mirror `swarm ls --json` / `swarm
 // report --json` and reuse the exact same bounding + redaction the MCP
 // commandem_swarms tool already applies (mcpswarms.go) so a phone/web

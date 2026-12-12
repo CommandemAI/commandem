@@ -10,7 +10,7 @@ package agents
 // the exact mechanism the 2026-10-13 live check found broken for codex
 // (1f4585db) and which claude's PreToolUse hook, gemini's ACP permission
 // handler, and the local tool executor ALSO route through, unmeasured
-// until now. See docs/guardrail-parity-PREREGISTRATION.md for the full
+// until now. See the guardrail parity PREREGISTRATION note (internal) for the full
 // design and the per-adapter real request-shape citations.
 //
 // Deny rules configured for every case (guardparitySetupRoot writes both

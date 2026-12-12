@@ -13,7 +13,7 @@ import (
 
 // testRepo creates a real git repo with one commit on branch "main" -- the
 // project's own "temp git repos for the integrator" testing convention
-// (docs/design-operation-runner.md P4; no mocked git).
+// (the operation runner design note (internal) P4; no mocked git).
 func testRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()

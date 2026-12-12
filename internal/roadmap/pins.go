@@ -1,6 +1,6 @@
 package roadmap
 
-// Owner-pinned Missions/Campaigns: see docs/design-roadmap-pin-sort.md.
+// Owner-pinned Missions/Campaigns: see the roadmap pin sort design note (internal).
 //
 // A pin is OWNER VIEW STATE, not roadmap content -- it says "keep this at
 // the top of my view," nothing more, and carries no meaning for an agent, a

@@ -1,6 +1,6 @@
 package main
 
-// Agent Builder CLI modes (docs/design-agent-builder.md section 6.1 + the A4
+// Agent Builder CLI modes (the agent builder design note (internal) section 6.1 + the A4
 // row in section 8): `commandem agents` grows new mode flags on top of the
 // existing .claude/agents/*.md listing/rename/create/edit/delete surface
 // (cmd/commandem/agents.go, left byte-identical). cmdAgentsDispatch is the
@@ -467,7 +467,7 @@ func validateAgentGate(workingDir, gatePath string) agentGateResult {
 // --- --source ---------------------------------------------------------
 
 // agentSourceResult is the Raw-toggle backend (Agent Builder U2,
-// docs/design-agent-builder.md section 6.2's "Raw shows the canonical TOML
+// the agent builder design note (internal) section 6.2's "Raw shows the canonical TOML
 // in CommandemSourceEditor"): the EXACT stored bytes of one commandem.agent
 // v1 definition, whichever of the three encodings it is actually saved in
 // (agentdef.Document.Data, never a re-encode -- a typed re-encode is not

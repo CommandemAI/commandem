@@ -30,7 +30,7 @@ type AgentModeAvailability struct {
 	Unavailable map[string]string `json:"unavailable"`
 	LabelKeys   map[string]string `json:"label_keys,omitempty"`
 	// Native says, per offered mode, which setting of the agent's own CLI the
-	// mode starts and what Commandem adds around it. docs/modes.md renders it.
+	// mode starts and what Commandem adds around it. the modes note (internal) renders it.
 	Native map[string]string `json:"native,omitempty"`
 }
 

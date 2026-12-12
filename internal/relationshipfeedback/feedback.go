@@ -21,7 +21,7 @@
 //
 // This ledger exists so Mission 600 task 600.7's gates can read relationship
 // accuracy and content usefulness as two independent signals instead of
-// conflating them, per docs/design-600-matrix-context-router.md.
+// conflating them, per the 600 matrix context router design note (internal).
 package relationshipfeedback
 
 import (

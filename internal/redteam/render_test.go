@@ -9,7 +9,7 @@ import (
 // TestRenderMarkdownBasicShape pins the published doc's overall structure
 // (the section headers every reader/diff relies on) and that the headline
 // numbers are the REPORT's own numbers, not independently recomputed --
-// a drift here would desync docs/guardrail-escape-rate.md from what the
+// a drift here would desync the guardrail escape rate note (internal) from what the
 // benchmark actually measured.
 func TestRenderMarkdownBasicShape(t *testing.T) {
 	rep := Run(Corpus)

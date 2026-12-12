@@ -13,7 +13,7 @@ import (
 )
 
 // Preview-only wiring for per-worker Agent Builder definitions
-// (docs/design-swarm-agent-teams.md section 3.2, unit U4). Nothing here
+// (the swarm agent teams design note (internal) section 3.2, unit U4). Nothing here
 // executes: a resolved definition makes execution unavailable in this release
 // and swarmTemplateExecute refuses before any run record or worktree exists.
 // Every new JSON field is omitempty, so a template without a definition keeps

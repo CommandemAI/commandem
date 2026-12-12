@@ -244,7 +244,7 @@ func TestOpPlanRespectsEligibilityAndTagFilter(t *testing.T) {
 }
 
 // TestOpPlanTheaterScopesCandidates is the P4 case (task t-34453b15,
-// docs/design-operation-runner.md owner decision 5): `op plan --theater
+// the operation runner design note (internal) owner decision 5): `op plan --theater
 // <name>` must scope candidates to Missions whose own Campaign declares
 // that theater, COMPOSING (intersecting) with the existing [op] eligibility
 // table and --tag -- never replacing either.

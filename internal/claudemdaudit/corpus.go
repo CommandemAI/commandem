@@ -19,7 +19,7 @@ import "github.com/CommandemAI/commandem/internal/brief"
 // below is REWRITTEN from the observed pattern with project names, emails,
 // and proprietary identifiers replaced -- nothing here is a verbatim copy
 // of anyone's actual file (the "scrubbed of identifying data" requirement;
-// see docs/claudemd-quality-precision.md for the measured numbers this
+// see the claudemd quality precision note (internal) for the measured numbers this
 // corpus produces).
 //
 // HONEST RESULT, stated up front: across all three categories, ZERO

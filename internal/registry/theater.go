@@ -9,7 +9,7 @@ package registry
 // Theater identity, just this scan -- so promoting the scan itself to
 // internal/registry is the extraction, not a new concept.
 //
-// Trigger: docs/design-operation-runner.md's owner decision 5 introduced
+// Trigger: the operation runner design note (internal)'s owner decision 5 introduced
 // Campaign.Theater; a later design survey
 // (orchestration/evidence/theater-synergies-20261029/DESIGN.md) found four
 // additional synergies (theater-as-workspace, theater progress rollups,

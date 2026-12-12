@@ -39,7 +39,7 @@ package ctxeval_test
 // different ranker or fixture.
 //
 // Results (both the per-case RED/GREEN assertions below and the aggregate
-// precision@k/MRR table) are published in docs/retrieval-quality.md. If a
+// precision@k/MRR table) are published in the retrieval quality note (internal). If a
 // future run measures theater scope performing WORSE than fleet on this
 // corpus, that is reported plainly in the doc, not hidden or fixed by
 // reshuffling the fixture to force a better number.
@@ -84,7 +84,7 @@ type theaterScopeFixtureEntry struct {
 // wording below was deliberately strengthened to the realistic near-
 // duplicate case BEFORE re-measuring -- constructing a genuinely
 // discriminating fixture, not tuning post-hoc to force a pass (the null
-// result is still recorded, honestly, in docs/retrieval-quality.md).
+// result is still recorded, honestly, in the retrieval quality note (internal)).
 var theaterScopeFixture = []theaterScopeFixtureEntry{
 	{"metrics-retry-noise", "metrics-proxy", "retry the payment gateway health probe call up to 3 times before paging on-call about checkout alerts", 10},
 	{"metrics-cart-noise", "metrics-proxy", "the checkout cart analytics session times out after 15 minutes of inactivity in the metrics pipeline", 10},
@@ -307,7 +307,7 @@ const theaterScopeEvalK = 3
 
 // TestTheaterScopeAggregateRetrievalQuality computes precision@k / MRR /
 // nDCG@k for FLEET vs THEATER scoping over the whole corpus above and logs
-// both -- the number docs/retrieval-quality.md publishes. This does not
+// both -- the number the retrieval quality note (internal) publishes. This does not
 // hard-fail on the aggregate (a per-query regression is already gated by
 // the two tests above); it exists to produce the measured table, and it
 // reports the comparison honestly even if a future change made theater
@@ -354,7 +354,7 @@ func TestTheaterScopeAggregateRetrievalQuality(t *testing.T) {
 	// only removes out-of-theater noise, it never removes an in-theater
 	// relevant entry the allowed-set already contains). If a future change
 	// ever regresses this below fleet's own numbers, that is a real
-	// finding to report in docs/retrieval-quality.md, not to paper over.
+	// finding to report in the retrieval quality note (internal), not to paper over.
 	if theaterP < fleetP {
 		t.Errorf("theater precision@k (%.4f) is WORSE than fleet (%.4f) -- report this in docs/retrieval-quality.md, do not tune the corpus to hide it", theaterP, fleetP)
 	}

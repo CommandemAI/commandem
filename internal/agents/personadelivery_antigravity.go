@@ -1,7 +1,7 @@
 package agents
 
 // Antigravity persona delivery. Established by the live checks
-// (docs/data-persona-live-checks.md, A1-A6) on agy 1.5.7:
+// (the data persona live checks note (internal), A1-A6) on agy 1.5.7:
 //
 //	--agent <slug> with a project-local .agents/agents/<slug>/agent.md applies
 //	  the persona text and the `tools:` frontmatter, but ONLY when a

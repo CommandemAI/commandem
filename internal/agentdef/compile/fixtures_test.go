@@ -4,7 +4,7 @@ import "github.com/CommandemAI/commandem/internal/agentdef"
 
 // blankFixture is the minimal valid definition: no tools beyond the core
 // set, ask permissions, no multiagent/mcp/skills. Mirrors template 0
-// (Blank) from docs/design-agent-builder.md section 3.2.
+// (Blank) from the agent builder design note (internal) section 3.2.
 func blankFixture() agentdef.Definition {
 	def := agentdef.New("Blank")
 	def.Description = "Core toolset under the fleet policy."
@@ -18,7 +18,7 @@ func blankFixture() agentdef.Definition {
 // package translates: a Bash(...) pattern alongside plain capabilities,
 // allow_web, advisor, subagents with named refs, an inline commandem MCP
 // server, skills, and an explicit model/effort. Mirrors template 1 (Deep
-// researcher) from docs/design-agent-builder.md section 3.2, trimmed to
+// researcher) from the agent builder design note (internal) section 3.2, trimmed to
 // what this unit needs (the full template body ships with T1, a separate
 // unit).
 func deepResearcherFixture() agentdef.Definition {

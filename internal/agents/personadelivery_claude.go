@@ -5,7 +5,7 @@ import "sync"
 // claudePersonaTracker carries a persona swap for ONE Claude chat process.
 //
 // Trigger: claude ignores a changed --append-system-prompt on --resume (live
-// check 2026-11-12, docs/data-persona-live-checks.md), so a persona swapped
+// check 2026-11-12, the data persona live checks note (internal)), so a persona swapped
 // mid-chat must also reach the model as conversation text. The tracker holds
 // that block until the next user turn takes it (once), and keeps the
 // per-session record (personarecord.go) so a relaunch neither repeats the block

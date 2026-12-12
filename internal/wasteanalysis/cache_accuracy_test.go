@@ -9,7 +9,7 @@ import (
 )
 
 // Regression gates (MEASURED, then pinned -- not aspired to), mirroring
-// accuracy_test.go's discipline. See docs/cache-hit-rate-detector-accuracy.md
+// accuracy_test.go's discipline. See the cache hit rate detector accuracy note (internal)
 // for the full table. Floors sit below the measured baseline with headroom so
 // a benign shift does not flake; a real drop trips them.
 const (
@@ -37,7 +37,7 @@ const cacheHighConfPrecisionFloorGate = cacheHighConfPrecisionFloor
 // labelled corpus, computes precision/recall/accuracy against HUMAN ground
 // truth, and gates them. It calls no model and touches no network. With
 // COMMANDEM_UPDATE_CACHE_DOC=1 it regenerates
-// docs/cache-hit-rate-detector-accuracy.md.
+// the cache hit rate detector accuracy note (internal).
 func TestCacheHitRateAccuracy(t *testing.T) {
 	rep := runCacheBenchmark(cacheCorpus)
 
@@ -174,7 +174,7 @@ func TestCacheReport_ZeroDenominatorEdgeCases(t *testing.T) {
 // pinned cacheCorpus, which is never modified here) built to exercise every
 // one of runCacheBenchmark's tp/tn/fp/fn branches, including a false
 // negative -- the real cacheCorpus never produces one (its measured recall
-// is 100%, per docs/cache-hit-rate-detector-accuracy.md). The FN entry is
+// is 100%, per the cache hit rate detector accuracy note (internal)). The FN entry is
 // labelled "wasteful" purely to construct a ground-truth mismatch (truth=
 // true, detected=false, since its rate clears the floor) for this
 // report-math test; it is not a claim about real waste.

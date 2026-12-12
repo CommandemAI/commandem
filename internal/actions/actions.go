@@ -374,7 +374,7 @@ func providerSignInExecutable(provider string, opts SignInOptions) (string, []st
 		// EXPERIMENTAL (Mission m-0dbd288f, grok-signin follow-up): the native
 		// `grok login` flow itself, independent of the still-qualification-
 		// pending `commandem account --agent grok login/status`. Grok's own
-		// docs (docs/design-grok-build-local-qualification.md;
+		// docs (the grok build local qualification design note (internal);
 		// ~/.grok/docs/user-guide/02-authentication.md) name `login` as the
 		// re-authenticate entry point -- same shape as codex's single-arg
 		// `login`.

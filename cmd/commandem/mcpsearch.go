@@ -7,7 +7,7 @@ package main
 //
 // Contract pinned from a DIRECT, LIVE read of the registry's own OpenAPI
 // spec and several real GET /v0.1/servers requests on 2026-10-14 (see
-// docs/plans/2026-10-14-plugin-deepdive-mcp.md for the research and
+// the 2026 10 14 plugin deepdive mcp note (internal) for the research and
 // docs/plans/... Mission text) -- not assumed from docs alone:
 //
 //   - Base: https://registry.modelcontextprotocol.io, endpoint /v0.1/servers

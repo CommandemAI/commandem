@@ -10,7 +10,7 @@ import (
 )
 
 // TestClisCodexHonorsCodexHome is unit Q4's acceptance test
-// (docs/design-accounts-wizard.md): `clis`'s codex canary used to check a
+// (the accounts wizard design note (internal)): `clis`'s codex canary used to check a
 // single hardcoded $HOME/.codex/auth.json for existence, which could never
 // tell an ambient CODEX_HOME override or a Commandem-managed `account
 // --agent codex` profile apart from the plain default -- it silently

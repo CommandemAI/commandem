@@ -20,7 +20,7 @@ import (
 // "developer_instructions cannot be blank", "must define a description").
 //
 // CORRECTION against the design doc (recorded here and in
-// docs/design-agent-builder.md section 2.1/2.2/4.1): the design doc listed
+// the agent builder design note (internal) section 2.1/2.2/4.1): the design doc listed
 // `sandbox_mode` and `mcp_servers` as optional fields of this file, and had
 // permissions.mode map to sandbox_mode = "read-only"/"workspace-write".
 // Neither is real. The docs state VERBATIM: "Other session settings,

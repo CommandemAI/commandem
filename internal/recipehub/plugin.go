@@ -8,7 +8,7 @@ package recipehub
 //   - SOURCE-VISIBLE single-file scripts only. No binaries: a moderator cannot
 //     responsibly approve bytes they cannot read. The artifact is one file --
 //     `+++ TOML +++` (or `--- YAML ---`, owner decision D1 2026-10-13;
-//     docs/design-agent-builder.md section 1.1) manifest frontmatter + the
+//     the agent builder design note (internal) section 1.1) manifest frontmatter + the
 //     script body -- so what the moderator reviews is byte-identical to what
 //     installs and runs. Both encodings decode into the same PluginManifest;
 //     moving no security rail (the lint/lockfile still hash the source bytes

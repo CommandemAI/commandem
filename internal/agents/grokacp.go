@@ -1,7 +1,7 @@
 package agents
 
 // EXPERIMENTAL Grok Build (xAI) binding, Mission m-0dbd288f /
-// docs/design-agent-portability.md. This file wires the offline-qualified
+// the agent portability design note (internal). This file wires the offline-qualified
 // adapter (prior comments on the Mission, plus
 // orchestration/evidence/new-agents-grok-meta-20261028/ASSESSMENT.md) into
 // LookupTurnAgent so `chat --agent grok --approve` and `open --agent grok`
@@ -13,7 +13,7 @@ package agents
 // run; every claim here is bounded by the fake-ACP-peer fixture
 // (grokacp_test.go) and a credential-free `initialize`-only probe, not a
 // live session. Treat "Grok Build" as experimental until that separately
-// budgeted live canary (docs/design-agent-portability.md Mission 756) runs.
+// budgeted live canary (the agent portability design note (internal) Mission 756) runs.
 import (
 	"context"
 	"encoding/json"

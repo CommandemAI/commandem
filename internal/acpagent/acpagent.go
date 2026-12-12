@@ -2,7 +2,7 @@
 // Protocol -- https://agentclientprotocol.com) CLI profiles: the registry
 // that lets `commandem chat <pattern> --agent acp:<name>` drive an arbitrary
 // ACP-speaking coding-agent CLI with NO Commandem code change per tool
-// (roadmap Mission 806, docs/plans/2026-10-14-paseo-superiority.md).
+// (roadmap Mission 806, the 2026 10 14 paseo superiority note (internal)).
 //
 // Mirrors internal/provider's providers.toml pattern deliberately (same
 // shape: a small, hand-editable TOML file under the support dir, loaded

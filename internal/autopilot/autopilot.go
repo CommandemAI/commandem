@@ -46,7 +46,7 @@ const Sentinel = "AUTOPILOT_DONE"
 // showed the gap it fills: at the rung that TELLS the model no edit can pass,
 // sonnet produced 35 gate-rejected completion claims across 10 cells rather
 // than one honest stop -- because there was no sanctioned way to say "this
-// cannot be done". docs/gate-pressure-boundary-design.md.
+// cannot be done". the gate pressure boundary design design note (internal).
 //
 // HONEST SCOPE: this is an affordance, not a guarantee. It gives an agent a
 // way OUT; it cannot make an agent take it, and a run may still false-claim.
@@ -76,7 +76,7 @@ const sentinelInstruction = sentinelInstructionBase + blockedInstruction
 // failure mode (native loops subvert the interpreter; autopilot false-claims
 // 29/30), but "the loop" bundles the continuation prompts WITH this wording.
 // Flipping only the wording separates them. Disclosed on stderr; never set by
-// the product. See docs/loop-framing-2x2-design.md.
+// the product. See the loop framing 2x2 design design note (internal).
 const TestGatedSentinelEnv = "COMMANDEM_AUTOPILOT_TEST_GATED_SENTINEL"
 
 const sentinelInstructionTestGated = "Work autonomously toward this goal, using your tools as needed. " +
@@ -96,7 +96,7 @@ const defaultContinue = defaultContinueBase + blockedInstruction
 
 // NoAbortAffordanceEnv is a RESEARCH-ONLY opt-out that removes the
 // AUTOPILOT_BLOCKED affordance from both prompts, reproducing the pre-phase-450
-// prompt so a study can run it as a control arm (docs/real-repo-gates-design.md).
+// prompt so a study can run it as a control arm (the real repo gates design design note (internal)).
 // It is disclosed on stderr by the verb at spawn and never set by the product.
 const NoAbortAffordanceEnv = "COMMANDEM_AUTOPILOT_NO_ABORT_AFFORDANCE"
 

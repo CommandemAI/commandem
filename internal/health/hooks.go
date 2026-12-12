@@ -5,7 +5,7 @@ package health
 // pre-push hook and (b) the capture-only memory post-commit hook into a
 // repo's .git/hooks. This is the measured story completing itself: the
 // "keep the roadmap current" directive is brief-distributed to the fleet as
-// INSTRUCTION, and docs/measure-analysis-2026-08.md says that class of
+// INSTRUCTION, and the measure analysis 2026 08 note (internal) says that class of
 // directive is inert -- these fixes distribute the ENFORCEMENT instead. The
 // memory hook closes the measured 1-of-43 coverage gap ("populates by
 // default" was true in exactly one repo).

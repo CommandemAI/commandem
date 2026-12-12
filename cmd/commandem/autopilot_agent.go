@@ -31,7 +31,7 @@ func resolveAutopilotAgent(name string) (agents.TurnAgent, error) {
 		// no flag in `muse serve` is known to disable that, so there is no
 		// verified floor an unattended run could stand on. museAdmission
 		// refuses an unattended caller too; refuse here so the misleading
-		// auto-approve confirmation is never shown. See docs/design-muse-adapter.md.
+		// auto-approve confirmation is never shown. See the muse adapter design note (internal).
 		return nil, fmt.Errorf("--agent muse: Meta Muse is experimental and watched-chat only; it has no unattended/autopilot binding (Muse may settle approvals itself before Commandem's gate sees them). Use `commandem chat <project> --agent muse --approve` instead")
 	}
 	a, ok := agents.LookupTurnAgent(n)

@@ -232,7 +232,7 @@ func LookupTurnAgent(name string) (TurnAgent, bool) {
 		// never this bare name).
 		return grokTurnAgent{}, true
 	case "muse":
-		// EXPERIMENTAL: see museengine.go and docs/design-muse-adapter.md.
+		// EXPERIMENTAL: see museengine.go and the muse adapter design note (internal).
 		return museTurnAgent{}, true
 	}
 	if strings.HasPrefix(strings.ToLower(trimmed), "api:") && len(trimmed) > len("api:") {
@@ -518,7 +518,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	// Grok shows a saved session from its own local files and never starts the
 	// agent for it. The first real turn still resumes the saved session with its
 	// own session/load, whose replay is discarded. See
-	// docs/design-acp-history-readers.md.
+	// the acp history readers design note (internal).
 	_, grokLocalHistory := agent.(grokTurnAgent)
 	if grokLocalHistory && opts.acpPeerOwner != nil && resumeID != "" && opts.Mode != "plan" {
 		emitGrokLocalHistory(opts, agent.Name(), resumeID, emit)
@@ -530,7 +530,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		emitCopilotLocalHistory(opts, agent.Name(), resumeID, emit)
 	}
 	// An agent with no reader shows the Commandem-kept copy when it has one, and
-	// is then not started just for history (docs/design-chat-fallback-copy.md).
+	// is then not started just for history (the chat fallback copy design note (internal)).
 	copyShown := false
 	if !grokLocalHistory && !copilotLocalHistory && resumeID != "" {
 		copyShown = emitChatCopyHistory(opts, agent.Name(), resumeID, emit)
@@ -2082,7 +2082,7 @@ func (geminiAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 // describe goose runs as denylist- or sandbox-confined anywhere. Also unverified:
 // `brew install goose` is pressly/goose (a database migration tool); Block's
 // agent is block-goose-cli, and both install a binary named `goose` -- there is
-// no identity check here yet (docs/design-300-goose-routed-agent.md). Re-verify
+// no identity check here yet (the 300 goose routed agent design note (internal)). Re-verify
 // against a real `goose run` when goose is available: the run/resume flags, the
 // provider/key env, and the output mapping.
 // gooseAgent carries the session name it chose at spawn: goose's stream-json

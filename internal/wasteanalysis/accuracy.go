@@ -12,7 +12,7 @@ import (
 // a labelled corpus is scored against the REAL detector (Analyze over a
 // synthetic tokens.Report, i.e. the exact production decision path), yielding
 // precision / recall / accuracy that a regression test gates (accuracy_test.go)
-// and docs/waste-detector-accuracy.md publishes.
+// and the waste detector accuracy note (internal) publishes.
 //
 // It is DETERMINISTIC and HERMETIC: Analyze calls no model and touches no
 // network (llm.EstimateComplexity is a free NLP scorer), so every row's flag is
@@ -25,7 +25,7 @@ import (
 // The ground-truth "this overspent" label is then computed from warrantTier vs
 // the family actually used -- NOT from what the detector itself decides. So
 // where the shipped complexity scorer under-rates a task (its documented cheap
-// bias, docs/router-accuracy.md) and the detector flags a session that a human
+// bias, the router accuracy note (internal)) and the detector flags a session that a human
 // would NOT call wasteful, that shows up here as a measured FALSE POSITIVE
 // rather than being defined away. Measuring the code against its own definition
 // would test plumbing, not discrimination (feedback_validate_discrimination_not_plumbing).
@@ -273,7 +273,7 @@ func (r wasteReport) HighConfidencePrecision() (precision float64, n int) {
 	return float64(tp) / float64(tp+fp), n
 }
 
-// renderDoc regenerates docs/waste-detector-accuracy.md from the live
+// renderDoc regenerates the waste detector accuracy note (internal) from the live
 // benchmark, so the published table can never drift from the measured numbers.
 func renderDoc(r wasteReport) string {
 	tp, tn, fp, fn := r.counts()

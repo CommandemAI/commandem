@@ -65,7 +65,7 @@ type Finding struct {
 	Fix      string   `json:"fix"`
 	// Informational marks a finding from a category measured (on real
 	// CLAUDE.md content across the registered fleet, see
-	// docs/claudemd-quality-precision.md) to fall below the project's
+	// the claudemd quality precision note (internal)) to fall below the project's
 	// "scored evals not vibes" precision floor (~80%). It still surfaces
 	// to the user -- a true hit is worth seeing -- but never moves Score or
 	// Grade, so a noisy heuristic can't drag a genuinely good doc down.
@@ -121,7 +121,7 @@ const (
 //
 // SCORED vs INFORMATIONAL (Mission 840 follow-up, "scored evals not
 // vibes"): a labelled corpus built from real, registered projects'
-// CLAUDE.md/AGENTS.md content (docs/claudemd-quality-precision.md,
+// CLAUDE.md/AGENTS.md content (the claudemd quality precision note (internal),
 // TestClaudemdQualityPrecision) measured stale_path, dead_link, and
 // contradiction -- the three fuzzy-matching heuristics here -- at well
 // below an 80% real-world precision floor (contradiction's word-overlap
@@ -327,7 +327,7 @@ func scoreCommands(spans []string) (int, []Finding) {
 // ----- 2. stale path references ------------------------------------------
 //
 // INFORMATIONAL (see Audit's doc comment): measured 0% precision on real
-// content (docs/claudemd-quality-precision.md) -- it resolves a backtick
+// content (the claudemd quality precision note (internal)) -- it resolves a backtick
 // span in isolation, so a Go/Swift/Python symbol reference
 // (`agents.RunTurn`), an API route (`/api/chat`), a system path
 // (`~/.claude`), a glob/brace pattern, or a bare filename whose directory

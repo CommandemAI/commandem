@@ -1,6 +1,6 @@
 package main
 
-// Transport for `commandem node` (KI-040, docs/design/node-https.md): the node
+// Transport for `commandem node` (KI-040, the node https note (internal)): the node
 // serves HTTPS on the same port as the Mac does, with the pinned self-signed
 // identity by default, or a certificate the owner brings (--tls-cert and
 // --tls-key), or one fetched automatically (--acme-domain). Plain HTTP stays

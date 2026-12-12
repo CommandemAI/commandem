@@ -457,7 +457,7 @@ type Preferences struct {
 	// uses: "folder+spotlight" (default), "folder", "spotlight", or "off"
 	// (watching disabled). An
 	// unknown value degrades to the default at read time. See
-	// docs/screenshot-detection.md.
+	// the screenshot detection note (internal).
 	ScreenshotSources string `json:"screenshot_sources,omitempty" toml:"screenshot_sources,omitempty"`
 
 	// AttentionExcludeTags is the fleet-wide list of project tags excluded

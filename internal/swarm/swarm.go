@@ -1,6 +1,6 @@
 // Package swarm is the durable record of a SWARM: one bounded, time-boxed job
 // (one goal -> a roster of worker runs launched together -> a report) that runs
-// ON the fleet. See docs/design-swarms-workspace.md.
+// ON the fleet. See the swarms workspace design note (internal).
 //
 // The record REFERENCES fleet entities (project, surface/node, account Profile,
 // role, run id) by their stable names and never copies their live state: a

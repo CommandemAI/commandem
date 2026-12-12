@@ -1,5 +1,5 @@
 // Package templates embeds Commandem's built-in commandem.agent templates
-// (section 3.2 of docs/design-agent-builder.md). It owns no validation or
+// (section 3.2 of the agent builder design note (internal)). It owns no validation or
 // compile logic; it is a read-only payload for internal/agentdef's
 // TemplateStore.
 //

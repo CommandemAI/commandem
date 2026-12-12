@@ -6,7 +6,7 @@ import (
 )
 
 // Regression gates (MEASURED, then pinned -- not aspired to). See
-// docs/router-accuracy.md for the full table + interpretation.
+// the router accuracy note (internal) for the full table + interpretation.
 //
 // The headline finding this benchmark surfaced is UNFLATTERING and real: on the
 // current fixture the router passes only ~64% of tasks, underspending ~36% of
@@ -46,7 +46,7 @@ const (
 // computes pass-rate + regret + the cost-quality frontier, and gates them. It
 // calls no model and touches no network -- Route is a pure function of the
 // injected availability/cost table. With COMMANDEM_UPDATE_ROUTER_DOC=1 it
-// regenerates docs/router-accuracy.md.
+// regenerates the router accuracy note (internal).
 func TestRouterAccuracy(t *testing.T) {
 	rep := runRouterBenchmark(routerCorpus, benchFleet())
 

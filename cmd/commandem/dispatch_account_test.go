@@ -854,7 +854,7 @@ func TestQuotaWaitStopsAfterTheConsecutiveCap(t *testing.T) {
 // TestCapacityFallbackOnlyWhenOptedIn is unit G6's dispatch-surface
 // acceptance test: a turn refused because the provider's model backend is
 // "at capacity" must come back TYPED as a CapacityError (so a future, opted
-// -in fallback has something to key on -- docs/design-accounts-wizard.md
+// -in fallback has something to key on -- the accounts wizard design note (internal)
 // D4), but this quick win adds NO automatic fallback/wait/retry behavior.
 // base() must be called exactly once, agents.QuotaDetails must never treat
 // it as quota-exhausted, and the wrapped turn returns the capacity error

@@ -606,7 +606,7 @@ func TestCampaignWithoutCommentsEmitsNothing(t *testing.T) {
 }
 
 // TestCampaignTheaterRoundTrips is the minimal theater-definition surface
-// for Mission 850 P4 (owner decision 5, docs/design-operation-runner.md):
+// for Mission 850 P4 (owner decision 5, the operation runner design note (internal)):
 // a Campaign's Theater field is a plain, additive, omitempty TOML field
 // that must survive WriteRoadmap -> LoadManifest unchanged, and an unset
 // Theater must emit no key at all (an existing manifest round-trips byte-

@@ -1,4 +1,4 @@
-// Agent Builder CLI mode coverage (A4, docs/design-agent-builder.md section
+// Agent Builder CLI mode coverage (A4, the agent builder design note (internal) section
 // 6.1 + the A4 row in section 8). These drive the REAL shipped binary
 // (cmd/commandem/agentsdef.go's cmdAgentsDispatch) through the full
 // create-from-template -> compile (dry-run then --apply) -> check -> drift

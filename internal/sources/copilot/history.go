@@ -1,7 +1,7 @@
 // Package copilot reads the saved conversations GitHub Copilot CLI keeps on
 // disk. It is read-only: it never writes Copilot's files and never opens its
 // SQLite store. A session lives at <root>/session-state/<id>/events.jsonl, one
-// JSON envelope per line. See docs/design-acp-history-readers.md.
+// JSON envelope per line. See the acp history readers design note (internal).
 package copilot
 
 import (

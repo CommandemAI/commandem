@@ -11,7 +11,7 @@
 // passing requires real validation skill, not a loose \d+. A handful of
 // deterministic short-answer tasks anchor the easy end. This is a safe,
 // self-contained PROXY benchmark for the pilot; the full sweep swaps in
-// LiveCodeBench with executed unit tests (docs/routing-pilot-sweep.md).
+// LiveCodeBench with executed unit tests (the routing pilot sweep note (internal)).
 package sweep
 
 import (

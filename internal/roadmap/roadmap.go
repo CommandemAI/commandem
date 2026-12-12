@@ -346,7 +346,7 @@ type MissionCard struct {
 	// never present on an older client's expectations until true.
 	Pinned bool `json:"pinned,omitempty"`
 	// Theater is the cross-project Campaign group (owner decision 5,
-	// docs/design-operation-runner.md; shipped `op plan --theater`, commit
+	// the operation runner design note (internal); shipped `op plan --theater`, commit
 	// 020821481, task t-34453b15, Mission m-1d558e10) this card's own
 	// Campaign declares, resolved by BoardDataWithOptions the same way
 	// cmd/commandem/opsource.go's opMissionInTheater does -- a lookup by

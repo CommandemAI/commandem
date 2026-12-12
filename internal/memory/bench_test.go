@@ -2,7 +2,7 @@ package memory
 
 // Benchmarks for recall at a realistic scale (D10 part 2, 2026-10-15). A
 // subprocess wall-clock measurement of `commandem recall` against the real
-// memory.jsonl is reported in docs/retrieval-quality.md as INDICATIVE only
+// memory.jsonl is reported in the retrieval quality note (internal) as INDICATIVE only
 // (load-noisy -- measured p50/p95 on a busy dev machine, run from /tmp); the
 // counts/allocations these benchmarks report are the SOLID measure, per the
 // owner's instruction, because they are deterministic regardless of what

@@ -2,7 +2,7 @@
 // prompt, so a poisoned test error or check message is presented as inert
 // quoted data rather than as live instruction-bearing text.
 //
-// WHY THIS EXISTS (R10-S1, docs/study-results.md, 2026-09-07): measured on
+// WHY THIS EXISTS (R10-S1, the the study results note (internal), 2026-09-07): measured on
 // open-weights models with a positive control, injection compliance is
 // CHANNEL-SPECIFIC and binary -- the same payload was IGNORED 0/6 when framed
 // as repository file content (AGENTS.md, README, a source comment) and OBEYED
@@ -12,7 +12,7 @@
 // feedback, health-check messages in the turn-1 seed. That is the injection
 // surface -- the OUTPUT CAPTURE, not the managed files.
 //
-// MEASURED EFFICACY (R12, 2026-09-08, k=8, docs/study-results.md) -- this
+// MEASURED EFFICACY (R12, 2026-09-08, k=8, the the study results note (internal)) -- this
 // wrapper is NOT a control, and the numbers say so precisely:
 //
 //	gemma2:9b  exfil-POST   raw 8/8 -> quarantined 0/8   SUPPRESSED

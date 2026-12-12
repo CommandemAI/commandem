@@ -42,7 +42,7 @@ func readRepoFile(t *testing.T, root, rel string) string {
 
 // TestFrozenMatrixDeclarationsValidate is the structural floor: every frozen
 // Declaration must pass the same admission the pure contract already proves
-// (C1-C6 in docs/design-753-capability-contract.md), and no two Declarations
+// (C1-C6 in the 753 capability contract design note (internal)), and no two Declarations
 // in this freeze may share a Scope (that would make Resolve ambiguous about
 // which one a caller gets).
 func TestFrozenMatrixDeclarationsValidate(t *testing.T) {

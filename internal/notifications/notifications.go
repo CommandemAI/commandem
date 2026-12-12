@@ -34,7 +34,7 @@
 // of any kind (see its doc comment for the board.jsonl audit that found
 // every recipient is a project or `all`, never a person).
 //
-// See docs/design-notification-center.md for the full design this package
+// See the notification center design note (internal) for the full design this package
 // implements.
 package notifications
 
@@ -71,7 +71,7 @@ const (
 )
 
 // defaultOn is the closed notification/activity split -- the redesign's
-// core decision (docs/design-notification-center.md). A kind defaults to a
+// core decision (the notification center design note (internal)). A kind defaults to a
 // real NOTIFICATION only when it is actionable or explicitly subscribed and
 // the owner did not already know about it; everything else is ACTIVITY
 // ONLY (still fully browsable, never a badge or a banner). Two kinds flip
@@ -167,7 +167,7 @@ func ClassifyKilledRun() bool { return false }
 // "dispatched by a human at a keyboard" field, only "which verb created
 // this run." A harness that wraps its own task loop in `orchestrate`/
 // `conduct` IS correctly excluded; one that shells bare `autopilot` in a
-// loop is not. See docs/design-notification-center.md.
+// loop is not. See the notification center design note (internal).
 func ClassifyFailedRun(runKind string) bool {
 	return runKind != "conduct" && runKind != "orchestrate"
 }

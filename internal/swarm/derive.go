@@ -33,7 +33,7 @@ func workerPhase(w Worker, lookup Lookup) (phase string, terminal bool) {
 }
 
 // Derive computes the lifecycle Status from the roster and member runs. Rules
-// (docs/design-swarms-workspace.md section 2.3):
+// (the swarms workspace design note (internal) section 2.3):
 //
 //  1. stop requested: stopping while any launched worker is non-terminal,
 //     else stopped (pending workers never start after a stop);

@@ -14,7 +14,7 @@ import (
 // Commandem-kept copy of chat history (internal/chatcopy) for one saved session
 // or for every session of one agent. Copies are keyed by agent and session id,
 // not by project, so no <pattern> is taken. The agent's own session files are
-// never touched. See docs/design-chat-fallback-copy.md.
+// never touched. See the chat fallback copy design note (internal).
 func cmdSessionsForget(cmd *cobra.Command, args []string) int {
 	fail := func(code int, format string, a ...any) int {
 		fmt.Fprintf(os.Stderr, "commandem: "+format+"\n", a...)

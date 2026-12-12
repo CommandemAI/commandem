@@ -4,7 +4,7 @@ package main
 // unscoped sweep behind opCandidates) aborted ENTIRELY the moment ONE
 // Mission's gate attachment turned out to be stale, anywhere in the
 // registry -- a single bad lane in one project failed the whole fleet
-// preview. docs/design-op-mission-gates.md and CLAUDE.md's op section
+// preview. the op mission gates design note (internal) and CLAUDE.md's op section
 // ("Drift requires replan") describe rechecking a gate's current
 // attachment/revision/readiness before AUTHORIZATION and every dispatch/
 // resume/integration, and CLAUDE.md separately documents a MISSING Mission

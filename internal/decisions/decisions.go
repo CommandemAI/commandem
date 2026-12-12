@@ -4,7 +4,7 @@
 // an approval card, a correction), the options shown, what was chosen and
 // whether the agent's recommendation was overridden.
 //
-// This package is capture only (docs/design-decision-learning.md, build step
+// This package is capture only (the decision learning design note (internal), build step
 // 1 to 3). It never feeds attention or safety policy: internal/rules and
 // internal/policy must not import it (TestPolicyPackagesDoNotImportDecisions).
 // Shells never write the file; they call `commandem decision record` or the

@@ -20,7 +20,7 @@ import (
 // --check flips it from masking to ENFORCEMENT: scan the given files (or
 // stdin) with the high-precision secrets.Scan subset and exit 1 naming each
 // file:line finding plus the fix. This is the pre-commit secret-scan gate the
-// hooks audit recommended (docs/hooks-audit.md G5): the secrets DIRECTIVE
+// hooks audit recommended (the hooks audit note (internal) G5): the secrets DIRECTIVE
 // could not be measured to change behavior, a deterministic gate needs no
 // measuring. It deliberately ignores COMMANDEM_NO_REDACT (that gates display
 // masking); the scan's own escape hatch lives in the hook entry

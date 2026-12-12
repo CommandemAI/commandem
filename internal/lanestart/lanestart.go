@@ -1,5 +1,5 @@
 // Package lanestart is the pure start decision for a chat lane (design:
-// docs/design/lane-record.md section 2). It does no I/O: callers pass the lane
+// the lane record note (internal) section 2). It does no I/O: callers pass the lane
 // state, the pending start requests and the global start count, and get back
 // what to do and why. Shells enforce the result; they do not re-decide it.
 package lanestart

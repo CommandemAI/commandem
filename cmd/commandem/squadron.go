@@ -10,7 +10,7 @@ package main
 // an unattended run or plugin. stop changes dispatch and is refused there.
 // Stop uses a linked launcher's brake, targets a recorded pid (verified by
 // its start time), or writes a stop note for an in-process lane. It never
-// pattern-kills. See docs/design-squadron-view.md.
+// pattern-kills. See the squadron view design note (internal).
 
 import (
 	"context"
@@ -114,7 +114,7 @@ func cmdSquadron(cmd *cobra.Command, args []string) int {
 }
 
 // squadronBaseName resolves a project pattern to its BASE project name: a
-// workbench is an attribute of its base (docs/architecture/DECISIONS.md 2).
+// workbench is an attribute of its base (the DECISIONS note (internal) 2).
 // An empty pattern infers the project from the cwd.
 func squadronBaseName(pattern string) (string, *registry.ProjectConfig, int) {
 	cfg, code := workbenchBase(pattern)

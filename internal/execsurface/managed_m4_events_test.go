@@ -17,7 +17,7 @@ type managedM4RoundTrip func(*http.Request) (*http.Response, error)
 
 func (f managedM4RoundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-// These resource/event shapes follow docs/data-managed-sample.md sections 6.1,
+// These resource/event shapes follow the data managed sample note (internal) sections 6.1,
 // 6.3-6.5. Resource responses deliberately contain no top-level stop_reason.
 func checkManagedM4EventState(t *testing.T, loopback bool) {
 	t.Helper()

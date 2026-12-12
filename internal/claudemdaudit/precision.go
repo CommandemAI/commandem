@@ -77,12 +77,12 @@ var informationalCategories = map[string]bool{
 // precisionFloors is the per-category regression gate (the codescan
 // precedent, generalized to per-category floors since the categories here
 // measure very differently -- set from each category's OWN measured
-// baseline in docs/claudemd-quality-precision.md, never from a shared
+// baseline in the claudemd quality precision note (internal), never from a shared
 // target). A floor protects against a FUTURE regression; it does not
 // retroactively excuse today's number -- a category already below 80% and
 // Informational still has its own floor, so a further drop is still
 // caught and still visible in the published table.
-// Measured baseline (see docs/claudemd-quality-precision.md,
+// Measured baseline (see the claudemd quality precision note (internal),
 // TestClaudemdQualityPrecision's -v output): stale_path 7.1% (TP=1 FP=13),
 // dead_link 50.0% (TP=1 FP=1), contradiction 25.0% (TP=1 FP=3). Floors sit
 // a small margin below each so float rounding never flakes the gate on an

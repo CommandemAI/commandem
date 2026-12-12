@@ -15,7 +15,7 @@
 // passes on the unchanged project is refused for unattended runs and only
 // warned about on watched ones.
 //
-// What "verified" means, here and in docs/architecture/DECISIONS.md decision
+// What "verified" means, here and in the DECISIONS note (internal) decision
 // 5 (owner decision 2026-11-13, their selected option verbatim: "Verified =
 // fails on base, passes on work; approval optional"): the check was seen to
 // fail on the unchanged base and pass on the work. Trust gives that the state

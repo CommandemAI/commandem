@@ -380,7 +380,7 @@ type Campaign struct {
 	Status string `toml:"status,omitempty" json:"status,omitempty"` // now|next|later|done
 	Due    string `toml:"due,omitempty" json:"due,omitempty"`       // target date (YYYY-MM-DD)
 	// Theater names the cross-project group of Campaigns this one belongs to
-	// (owner decision 5, 2026-10-15; docs/design-operation-runner.md "Owner
+	// (owner decision 5, 2026-10-15; the operation runner design note (internal) "Owner
 	// decisions, resolved"): Theater -> Campaign -> Mission, with an `op` as
 	// the executed run. Empty = not grouped into any theater (the default;
 	// an existing manifest round-trips unchanged). This is the minimal

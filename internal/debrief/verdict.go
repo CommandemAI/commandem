@@ -19,7 +19,7 @@ import (
 // receipt whose reason this build does not recognise and that no gate passed.
 //
 // Outcome is a frozen wire value and is NOT a grade: its "verified" predates
-// the one definition (docs/architecture/DECISIONS.md decision 5) and means a
+// the one definition (the DECISIONS note (internal) decision 5) and means a
 // gate passed on the work with no base run. The strict state rides beside it
 // in the additive trust fields (2026-11-13), decided by the same rule as the
 // Mission card (missionstep.ReceiptTrust, missiongrade). Trust is the card

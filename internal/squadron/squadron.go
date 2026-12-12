@@ -3,7 +3,7 @@
 // squadron lives under <support>/squadrons/<id>.json. Any lane can write itself
 // into it with plain shell calls (`commandem squadron join|beat|leave`), so a
 // Claude subagent that has no run, no chat lane and no workbench is still
-// visible. See docs/design-squadron-view.md.
+// visible. See the squadron view design note (internal).
 //
 // Reported fields (what a lane says about itself) are stored. Derived fields
 // (staleness, overlap, git state, build-slot wait, grade) are computed on read

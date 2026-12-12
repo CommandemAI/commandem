@@ -13,7 +13,7 @@ package main
 // at 440,508 installs -- more than playwright (367,020) or github (354,371)
 // -- yet commandem shipped observe (`skills`), distribute (`skills install`),
 // and publish/search/measure with no scaffold anywhere in the surface (see
-// docs/plans/2026-10-14-plugin-demand.md).
+// the 2026 10 14 plugin demand note (internal)).
 //
 // Dry-run by default (prints the exact files it would write, like `brief`);
 // `--apply` writes them. Target is a project (the trailing `<pattern>`
@@ -30,7 +30,7 @@ package main
 // Cross-agent note: SKILL.md's YAML-frontmatter (name/description) + markdown
 // body shape is the SAME shape community cross-tool catalogs list Codex and
 // Gemini CLI as also consuming (VoltAgent/awesome-agent-skills, cited in
-// docs/plans/2026-10-14-plugin-demand.md section B3) -- but each agent's own
+// the 2026 10 14 plugin demand note (internal) section B3) -- but each agent's own
 // discovery PATH is a separate, agent-specific detail this scaffold does not
 // attempt to mirror (unlike `brief --mirrors`'s CLAUDE.md/AGENTS.md/GEMINI.md
 // trio, which writes three files by name). Point a non-Claude agent at this

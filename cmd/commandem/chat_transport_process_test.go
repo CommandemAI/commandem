@@ -1338,7 +1338,7 @@ func TestChatTransportSecondOwnerRefusedWhileFirstIsLive(t *testing.T) {
 	t.Logf("actual concurrent refusal: proxy=%d provider=%d owner_a_generation=%d refusal=%q", proxy.PID, provider.PID, ownerA.Attach.Generation, refusal.Error)
 }
 
-// Mission m-60289f3a / t-5158b9d9, docs/design-chat-survive-app-recovery.md's
+// Mission m-60289f3a / t-5158b9d9, the chat survive app recovery design note (internal)'s
 // (owner request): pending-approval continuity across an owner swap was
 // architecturally plausible (chatperm.go's `confirm` event rides the exact
 // same `emit` closure every other ChatEvent does, so it becomes an ordinary

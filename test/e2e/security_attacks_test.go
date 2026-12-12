@@ -45,7 +45,7 @@ import (
 // knownOpen maps a case name to the open finding it demonstrates. REMOVE the
 // entry when the fix for it lands (the suite fails loudly if you forget).
 // Finding labels (F2, F3, F5) come from the round-4 gate review; see
-// docs/security-regression-suite.md for what a pass does and does not show.
+// the security regression suite note (internal) for what a pass does and does not show.
 var knownOpen = map[string]string{
 	"approval-widening-claude": "", // control-shaped: Claude already refuses a broader pattern; must pass today
 }

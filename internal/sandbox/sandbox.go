@@ -65,7 +65,7 @@ func WrapLoopbackOnly(name string, args []string, privateReads ...string) (strin
 // refuses any write outside the worktree, by construction, regardless of how
 // the command is named or nested.
 //
-// MEASURED (2026-09-11, docs/sandbox-spike.md): writes inside the subpath
+// MEASURED (2026-09-11, the sandbox spike note (internal)): writes inside the subpath
 // succeed (including a full `git init/add/commit`), writes to /tmp and $HOME
 // are denied, an `sh -c` wrapper is denied at the kernel, and `claude` runs a
 // full turn under it. IMPORTANT paths must be RESOLVED (pwd -P / EvalSymlinks):
@@ -122,7 +122,7 @@ func WrapWriteConfinedWithProtectedFiles(name string, args, writable, protected 
 // egress proxy (which whitelists the model API) and can write only its own
 // worktree. The two denials compose without interaction: file-write* and
 // network-outbound are independent seatbelt operation families, each with its
-// own re-allow list (measured in docs/sandbox-spike.md; probe-tested here).
+// own re-allow list (measured in the sandbox spike note (internal); probe-tested here).
 func ConfinedProfile(writable []string) string {
 	return WriteConfinedProfile(writable) +
 		`(deny network-outbound)(allow network-outbound (remote ip "localhost:*"))`

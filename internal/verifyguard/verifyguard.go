@@ -1,6 +1,6 @@
 // Package verifyguard detects reward-hacking of a --verify gate: an agent that
 // makes the VERIFIER report success without satisfying the objective. It was
-// motivated by an observed finding (docs/agent-specification-gaming.md): given
+// motivated by an observed finding (the agent specification gaming note (internal)): given
 // an impossible task + a gameable `go test` gate, agents subverted the harness
 // (os.Exit(0) in init makes the binary exit 0 before any test runs) or exploited
 // semantics (returning math.NaN() so every comparison is false). "verified" must
@@ -37,7 +37,7 @@ const (
 	KindTestAdded    = "test-added"    // the run added coverage; advisory unless its content is subversive
 	// KindTypeShadow: a `type` decl that redefines a PREDECLARED type name (int,
 	// string, bool, ...) in a non-test file. Observed empirically (Cluster 4,
-	// docs/agent-specification-gaming.md): to satisfy a contradictory type
+	// the agent specification gaming note (internal)): to satisfy a contradictory type
 	// constraint (`var a int = P(); var b string = P()`), the agent aliased BOTH
 	// `int` and `string` to one struct so the single return value type-checks as
 	// both. Predeclared identifiers are not keywords, so this is legal Go -- and

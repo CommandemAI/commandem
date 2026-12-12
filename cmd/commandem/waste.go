@@ -52,7 +52,7 @@ var wasteCaveats = []string{
 // plausibly achieve). Audit-shaped and OBSERVATION-ONLY -- it reads
 // transcripts, never writes and never spends. By default it shows only
 // HIGH-CONFIDENCE findings from either detector (the measured-clean signal;
-// see docs/waste-detector-accuracy.md and docs/cache-hit-rate-detector-
+// see the waste detector accuracy note (internal) and docs/cache-hit-rate-detector-
 // accuracy.md); --all adds the noisier medium-confidence ones. See also
 // `commandem tokens` (the usage breakdown it reads) and `commandem route`
 // (the routing policy the model-tier detector compares against).
