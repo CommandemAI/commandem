@@ -37,8 +37,10 @@ A Go-only diff drops internal/rules and internal/privacygate unless that
 package changed or it directly imports a changed package.
 
 Full suite is required for: the hooks and their embedded copy,
-internal/policy, go.mod/go.sum, build and hook config, COMMANDEM_FULL_SUITE=1,
-and an unknown base.
+internal/policy, go.mod/go.sum, Makefile, COMMANDEM_FULL_SUITE=1, an unknown
+base, and a .pre-commit-config.yaml change whose hunks touch a hook that runs
+Go or tests (or whose diff cannot be read). Other config edits scope normally
+and add internal/health. PUSH_SCOPE_EXPLAIN=1 appends "why:" lines per package.
 """
 import argparse
 import os
@@ -58,7 +60,6 @@ FULL_PATTERNS = [
     (r"^internal/health/prepush_hook\.sh$", "the embedded pre-push copy"),
     (r"^internal/policy/", "internal/policy"),
     (r"^go\.(mod|sum)$", "go.mod/go.sum"),
-    (r"^\.pre-commit-config\.yaml$", "hook configuration"),
     (r"^Makefile$", "Makefile"),
     (r"^scripts/(go_package_jobs\.py|nightly-suite\.sh)$", "test runner scripts"),
 ]
@@ -82,6 +83,86 @@ def always_run_names():
     if override is None:
         return ALWAYS_RUN
     return tuple(n for n in override.split(",") if n)
+
+
+CONFIG = ".pre-commit-config.yaml"
+# A config block that mentions any of these runs Go, tests or builds, or is the
+# scoping/test-runner machinery itself. Matched over the block's non-comment text.
+GO_HOOK_RE = re.compile(
+    r"(\bgo\b|go-|golang|\.go\b|\bgo\.(mod|sum)\b|pre-push|push-scope|go_package_jobs|"
+    r"nightly-suite|background-suite|tested-tree|test-runner|\bmake\b)"
+)
+SEGMENT_RE = re.compile(r"^\s*- (id|repo):")
+HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+
+
+class Unparseable(Exception):
+    pass
+
+
+def config_go_hunk(repo, base, head):
+    """None when no changed hunk of the hook config can affect Go tests or
+    builds; otherwise a string saying why (any doubt is a reason: fail closed).
+
+    The config is split into segments, each starting at a `- id:` or `- repo:`
+    line. A changed non-comment line makes its segment (in the old file for a
+    removed line, the new file for an added one) a candidate; a candidate that
+    matches GO_HOOK_RE forces full. A changed non-comment line before the first
+    segment (default_stages and the like) forces full."""
+    def show(rev):
+        r = run(["git", "show", rev + ":" + CONFIG], repo)
+        if r.returncode != 0:
+            raise Unparseable("config missing at %s" % rev[:12])
+        return r.stdout.split("\n")
+
+    old, new = show(base), show(head)
+    d = run(["git", "diff", "-U0", "--no-renames", base, head, "--", CONFIG], repo)
+    if d.returncode != 0 or "\0" in d.stdout:
+        raise Unparseable("diff failed")
+    if "Binary files" in d.stdout or "GIT binary patch" in d.stdout:
+        raise Unparseable("binary diff")
+
+    def segments(lines):
+        starts = [i for i, ln in enumerate(lines) if SEGMENT_RE.match(ln)]
+        return starts
+
+    def block_of(lines, starts, idx):
+        """Text of the non-comment lines of the segment holding line idx, or
+        None when idx precedes the first segment."""
+        prior = [s for s in starts if s <= idx]
+        if not prior:
+            return None
+        a = prior[-1]
+        later = [s for s in starts if s > idx]
+        b = later[0] if later else len(lines)
+        return "\n".join(ln for ln in lines[a:b] if not ln.strip().startswith("#"))
+
+    s_old, s_new = segments(old), segments(new)
+    hunks = 0
+    for ln in d.stdout.split("\n"):
+        m = HUNK_RE.match(ln)
+        if not m:
+            continue
+        hunks += 1
+        oa, ob = int(m.group(1)), int(m.group(2) if m.group(2) is not None else 1)
+        na, nb = int(m.group(3)), int(m.group(4) if m.group(4) is not None else 1)
+        for lines, starts, first, count in ((old, s_old, oa, ob), (new, s_new, na, nb)):
+            # With -U0 a zero count means an insertion point: no line there.
+            for idx in range(first - 1, first - 1 + count):
+                if idx < 0 or idx >= len(lines):
+                    raise Unparseable("hunk outside the file")
+                text = lines[idx].strip()
+                if not text or text.startswith("#"):
+                    continue
+                blk = block_of(lines, starts, idx)
+                if blk is None:
+                    return "a top-level setting changed (%s)" % text[:60]
+                hit = GO_HOOK_RE.search(blk)
+                if hit:
+                    return "a hook that runs Go or tests changed (matched %r near %r)" % (hit.group(0), text[:60])
+    if hunks == 0:
+        raise Unparseable("no hunks in the config diff")
+    return None
 
 
 def run(args, cwd):
@@ -119,6 +200,21 @@ def main():
         for pat, why in FULL_PATTERNS:
             if re.search(pat, p):
                 full("%s changed (%s)" % (why, p))
+
+    # Hook config: full only when a changed hunk can affect Go tests or builds
+    # (owner 2026-12-12: two landings forced 40 to 100 minute runs for edits to
+    # non-Go hooks). Any parse doubt is full. Otherwise it scopes like a non-Go
+    # file, plus the package that tests the embedded hook copy.
+    config_changed = CONFIG in changed
+    extra = {}  # import path suffix -> reason
+    if config_changed:
+        try:
+            why = config_go_hunk(repo, a.base, a.head)
+        except Unparseable as e:
+            full("hook configuration changed and its diff could not be read (%s)" % e)
+        if why:
+            full("hook configuration changed (%s: %s)" % (CONFIG, why))
+        extra["internal/health"] = "hook configuration changed, no Go hook touched: hook-related tests"
 
     fmt = "{{.ImportPath}}|{{.Dir}}|{{join .Imports \",\"}}|{{join .TestImports \",\"}}|{{join .XTestImports \",\"}}|{{join .TestGoFiles \",\"}}|{{join .XTestGoFiles \",\"}}"
     lp = run(["go", "list", "-e", "-f", fmt, "./..."], repo)
@@ -219,6 +315,13 @@ def main():
             if pkg in changed_set or (pkg in pkgs and pkgs[pkg][1] & changed_set):
                 required.add(pkg)
     scope |= required
+    reasons = {}
+    for p in changed_pkgs:
+        reasons[p] = "changed in the pushed range"
+    for p in required:
+        reasons.setdefault(p, "always-run (tests walk the repo root)" if p in always else "repo-wide lint (imports a changed package or changed)")
+    if reserved:
+        reasons.setdefault(e2e, "reserved file changed: e2e drives the built binary")
     if os.environ.get("COMMANDEM_PUSH_WIDE") != "1":
         # NARROW SCOPE (owner decision 2026-12-06): a push tests only the
         # changed packages plus the always-run set. No importer closure, no
@@ -230,11 +333,17 @@ def main():
         queue = []
     else:
         queue = list(changed_pkgs)
+    for suffix, why in extra.items():
+        pkg = mod + "/" + suffix
+        if pkg in pkgs:
+            scope.add(pkg)
+            reasons.setdefault(pkg, why)
     while queue:
         cur = queue.pop()
         for r in rdeps.get(cur, ()):
             if r not in scope and r not in heavy:
                 scope.add(r)
+                reasons[r] = "imports %s (wide scope)" % cur.replace(mod + "/", "")
                 queue.append(r)
 
     with open(a.out + ".packages", "w") as f:
@@ -245,6 +354,12 @@ def main():
         f.write("".join(p + "\n" for p in sorted(changed_pkgs)))
     print("scoped: %d of %d packages (%d changed, %d files in range; checks: %s%s)" % (
         len(scope), len(pkgs), len(changed_pkgs), len(changed), ",".join(checks) or "none", "; reserved + e2e" if reserved else ""))
+    if os.environ.get("PUSH_SCOPE_EXPLAIN") == "1":
+        # After the first line, so callers that match "scoped:*" are unaffected.
+        for p in sorted(scope):
+            print("  why: %s: %s" % (p.replace(mod + "/", "", 1), reasons.get(p, "selected")))
+        for c in checks:
+            print("  why: check %s: non-package files changed" % c)
 
 
 if __name__ == "__main__":
