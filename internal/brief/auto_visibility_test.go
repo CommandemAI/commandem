@@ -22,6 +22,9 @@ func TestAutoBriefRemoteVisibility(t *testing.T) {
 		}
 	}
 	git("init", "-q", "--template="+t.TempDir())
+	if got := autoBriefSkip(root); got != "unverified_remote_visibility" {
+		t.Errorf("no remote must fail closed: %q", got)
+	}
 	git("remote", "add", "origin", "https://github.com/example/private.git")
 	trace := filepath.Join(t.TempDir(), "calls")
 	t.Setenv("VISIBILITY_CALLS", trace)
@@ -45,7 +48,7 @@ printf '{"visibility":"%s"}\n' "$FIXTURE_VISIBILITY"
 	if data, err := os.ReadFile(trace); err != nil || strings.Count(string(data), "\n") != 1 {
 		t.Errorf("expected one visibility lookup, got %q (%v)", data, err)
 	}
-	aged := time.Now().Add(-25 * time.Hour)
+	aged := time.Now().Add(-11 * time.Minute)
 	if err := filepath.Walk(os.Getenv("COMMANDEM_HOME"), func(p string, info os.FileInfo, err error) error {
 		if err != nil || info.IsDir() {
 			return err
@@ -56,6 +59,23 @@ printf '{"visibility":"%s"}\n' "$FIXTURE_VISIBILITY"
 	}
 	if got := autoBriefSkip(root); got != "public_remote" {
 		t.Errorf("expired private result survived public refresh: %q", got)
+	}
+	git("remote", "set-url", "origin", "https://github.com/example/permissions.git")
+	t.Setenv("FIXTURE_VISIBILITY", "PRIVATE")
+	if got := autoBriefSkip(root); got != "" {
+		t.Fatalf("could not prime private cache: %q", got)
+	}
+	if err := filepath.Walk(os.Getenv("COMMANDEM_HOME"), func(p string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() {
+			return err
+		}
+		return os.Chmod(p, 0644)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FIXTURE_VISIBILITY", "PUBLIC")
+	if got := autoBriefSkip(root); got != "public_remote" {
+		t.Errorf("accepted a private cache with loose permissions: %q", got)
 	}
 	t.Setenv("FIXTURE_VISIBILITY", "unknown")
 	git("remote", "set-url", "origin", "https://github.com/example/unknown.git")

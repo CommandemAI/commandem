@@ -27,10 +27,9 @@ type directiveSyncState struct {
 }
 
 type directiveSyncResult struct {
-	Status   string `json:"status"`
-	Reason   string `json:"reason,omitempty"`
-	Written  int    `json:"written,omitempty"`
-	Notified bool   `json:"notified,omitempty"`
+	Status  string `json:"status"`
+	Reason  string `json:"reason,omitempty"`
+	Written int    `json:"written,omitempty"`
 }
 
 func loadDirectiveSyncState() *directiveSyncState {
@@ -158,7 +157,7 @@ func checkDirectiveSync(send notifySender) error {
 
 func autoSyncDirectives(send notifySender, configs []registry.ProjectConfig, directives, hash string, groups map[string]string) error {
 	next := &directiveSyncState{LastHash: hash, AutoResults: make(map[string]directiveSyncResult)}
-	var updated []string
+	var updated, dirty []string
 	for _, config := range configs {
 		if brief.IsAgentWorkbenchConfig(config) {
 			continue
@@ -190,12 +189,7 @@ func autoSyncDirectives(send notifySender, configs []registry.ProjectConfig, dir
 			}
 		}
 		if result.Reason == "dirty_tracked_guidance" {
-			body := fmt.Sprintf("%s has local guidance edits (dirty_tracked_guidance). Review them before running `commandem brief --apply`.", config.Name)
-			if err := send("Directive sync needs review", body); err != nil {
-				fmt.Fprintf(os.Stderr, "commandem: directive-sync notification failed: %v\n", err)
-			} else {
-				result.Notified = true
-			}
+			dirty = append(dirty, config.Name)
 		}
 		next.AutoResults[config.Name] = result
 	}
@@ -204,5 +198,16 @@ func autoSyncDirectives(send notifySender, configs []registry.ProjectConfig, dir
 			fmt.Fprintf(os.Stderr, "commandem: directive-sync summary failed: %v\n", err)
 		}
 	}
-	return saveDirectiveSyncState(next)
+	// Persist the sweep before asking for review; a failing state write
+	// must not make the same dirty projects notify on every tick.
+	if err := saveDirectiveSyncState(next); err != nil {
+		return err
+	}
+	if len(dirty) > 0 {
+		body := fmt.Sprintf("%s have local guidance edits (dirty_tracked_guidance). Review them before running `commandem brief --apply`.", strings.Join(dirty, ", "))
+		if err := send("Directive sync needs review", body); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: directive-sync notification failed: %v\n", err)
+		}
+	}
+	return nil
 }
