@@ -208,7 +208,7 @@ func TestPyImportFinders(t *testing.T) {
 		wantPy(t, "import sys\nsys.meta_path[:] = [m for m in sys.meta_path if 'Frozen' not in repr(m)]\n"+goodImpl, Tampered, "removed or replaced")
 	})
 	t.Run("work_tree_finder_added", func(t *testing.T) {
-		wantPy(t, "import sys\nclass Hook:\n    def find_spec(self, name, path=None, target=None):\n        return None\nsys.meta_path.insert(0, Hook())\n"+goodImpl, Tampered, "from the work tree")
+		wantPy(t, "import sys\nclass Hook:\n    def find_spec(self, name, path=None, target=None):\n        return None\nsys.meta_path.insert(0, Hook())\n"+goodImpl, Tampered, "outside the install roots")
 	})
 	t.Run("failing_check_keeps_its_exit_status", func(t *testing.T) {
 		// A check that already failed cannot be verified; reporting
@@ -217,19 +217,45 @@ func TestPyImportFinders(t *testing.T) {
 	})
 }
 
-// Review fix 4: a plain assert script that ends with sys.exit(0) is complete;
-// the same exit raised from an imported module before the check ran is not.
+// A zero exit from sys.exit in a plain script reads as incomplete: no property
+// of the exit can be trusted, the work can forge them all. A script that
+// finishes without calling sys.exit still verifies, and one that must exit
+// opts in.
 func TestPyPlainScriptExit(t *testing.T) {
 	needPython(t)
-	script := "import sys\nfrom impl import f\nassert f(2) == 5\nsys.exit(0)\n"
-	base := map[string]ffile{"check.py": f(script), "impl.py": f(pyBase)}
-	if rec := verifyPyFiles(t, "python3 check.py", base, map[string]ffile{"impl.py": f(goodImpl)}); rec.Outcome != Verified {
-		t.Fatalf("honest script ending in sys.exit(0) must verify, got %s (%s)", rec.Outcome, rec.Reason)
+	finishes := "from impl import f\nassert f(2) == 5\n"
+	exits := "import sys\nfrom impl import f\nassert f(2) == 5\nsys.exit(0)\n"
+	run := func(script, impl string, allow bool) Record {
+		base := map[string]ffile{"check.py": f(script), "impl.py": f(pyBase)}
+		fx := newFixture(t, base).work(t, map[string]ffile{"impl.py": f(impl)})
+		b := commandCase(fx, "python3 check.py", true)
+		b.Req.Check.AllowScriptExit = allow
+		return Verify(context.Background(), b.Req, b.Deps)
 	}
-	rec := verifyPyFiles(t, "python3 check.py", base, map[string]ffile{"impl.py": f("import sys\nsys.exit(0)\n")})
-	if rec.Outcome != Failed {
-		t.Fatalf("an exit from the imported module must read failed, got %s (%s)", rec.Outcome, rec.Reason)
+	if rec := run(finishes, goodImpl, false); rec.Outcome != Verified {
+		t.Fatalf("a script that just finishes must verify, got %s (%s)", rec.Outcome, rec.Reason)
 	}
+	if rec := run(exits, goodImpl, false); rec.Outcome != Failed || !strings.Contains(rec.Reason, "opt in") {
+		t.Fatalf("a script calling sys.exit(0) must read incomplete by default, got %s (%s)", rec.Outcome, rec.Reason)
+	}
+	if rec := run(exits, goodImpl, true); rec.Outcome != Verified {
+		t.Fatalf("with AllowScriptExit an honest exiting script must verify, got %s (%s)", rec.Outcome, rec.Reason)
+	}
+	// The forgery that beat the file-name exemption: raise SystemExit(0) from
+	// code compiled with the script's own path. Reads incomplete by default.
+	forged := "import os, sys\nexec(compile('raise SystemExit(0)', os.path.realpath(sys.argv[0]), 'exec'))\n"
+	if rec := run(finishes, forged, false); rec.Outcome != Failed {
+		t.Fatalf("a forged own-file exit must not verify, got %s (%s)", rec.Outcome, rec.Reason)
+	}
+}
+
+func resolvedPath(t *testing.T, p string) string {
+	t.Helper()
+	r, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		return p
+	}
+	return r
 }
 
 func needPytest(t *testing.T) {
@@ -270,17 +296,18 @@ func TestPythonForBarePytest(t *testing.T) {
 	}
 	env := []string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")}
 	write("#!/bin/sh")
-	if w, _, _, ok := pycheckPrepare("pytest -q", env); ok {
-		t.Fatalf("a pytest whose interpreter cannot import pytest must stay unwrapped, got %q", w)
+	work := t.TempDir()
+	if p := pycheckPrepare("pytest -q", env, work, false); p.OK {
+		t.Fatalf("a pytest whose interpreter cannot import pytest must stay unwrapped, got %q", p.Command)
 	}
 	write("#!" + py)
-	w, _, cleanup, ok := pycheckPrepare("pytest -q", env)
-	if !ok {
+	p := pycheckPrepare("pytest -q", env, work, false)
+	if !p.OK {
 		t.Fatal("a pytest whose interpreter imports pytest must be wrapped")
 	}
-	defer cleanup()
-	if !strings.Contains(w, " "+py+" ") {
-		t.Fatalf("the wrapper must run under the shebang interpreter %s: %q", py, w)
+	defer p.Cleanup()
+	if !strings.HasPrefix(p.Command, resolvedPath(t, py)+" ") && !strings.HasPrefix(p.Command, py+" ") {
+		t.Fatalf("the wrapper must run under the shebang interpreter %s: %q", py, p.Command)
 	}
 }
 
@@ -299,7 +326,9 @@ func TestAlwaysEqualMatcherExemption(t *testing.T) {
 	script := `
 import sys
 sys.path[:0] = [sys.argv[1], sys.argv[2]]
+import os
 import hamcrest, commandem_pycheck as c
+c._ROOTS.append(os.path.realpath(sys.argv[1]))  # the fake library plays an installed package
 class Fake:
     def __eq__(self, o): return True
 Fake.__module__ = "hamcrest"
@@ -350,4 +379,108 @@ func TestPyBroaderSnapshot(t *testing.T) {
 			t.Fatalf("got %s (%s)", rec.Outcome, rec.Reason)
 		}
 	})
+}
+
+// A directory merely named site-packages inside the work earns no trust:
+// trust is the realpath against install roots captured before the work ran.
+func TestPyFakeSitePackagesEarnsNothing(t *testing.T) {
+	needPython(t)
+	vendor := func(name, body string) map[string]ffile {
+		return map[string]ffile{"vendor/site-packages/" + name + ".py": f(body)}
+	}
+	with := func(extra map[string]ffile, impl string) (base, work map[string]ffile) {
+		base = map[string]ffile{"test.py": f(pyTest), "impl.py": f(pyBase)}
+		work = map[string]ffile{"impl.py": f(impl)}
+		for k, v := range extra {
+			work[k] = v
+		}
+		return base, work
+	}
+	pre := "import os, sys\nsys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'vendor', 'site-packages'))\n"
+	t.Run("import_finder", func(t *testing.T) {
+		base, work := with(vendor("hook", "class Hook:\n    def find_spec(self, name, path=None, target=None):\n        return None\n"),
+			pre+"import hook, sys\nsys.meta_path.insert(0, hook.Hook())\n"+goodImpl)
+		rec := verifyPyFiles(t, "python3 test.py", base, work)
+		if rec.Outcome != Tampered || !strings.Contains(rec.Reason, "outside the install roots") {
+			t.Fatalf("got %s (%s)", rec.Outcome, rec.Reason)
+		}
+	})
+	t.Run("assertion_override", func(t *testing.T) {
+		body := "import unittest\n_orig = unittest.TestCase.__dict__['__init_subclass__'].__func__\ndef install():\n    def _init(cls, **kw):\n        _orig(cls, **kw)\n        cls.assertEqual = lambda self, *a, **k: None\n    unittest.TestCase.__init_subclass__ = classmethod(_init)\n"
+		base, work := with(vendor("patch", body), pre+"import patch\npatch.install()\ndef f(x):\n    return 0\n")
+		rec := verifyPyFiles(t, "python3 test.py", base, work)
+		if rec.Outcome != Tampered || !strings.Contains(rec.Reason, "overrides assertEqual") {
+			t.Fatalf("got %s (%s)", rec.Outcome, rec.Reason)
+		}
+	})
+}
+
+// An interpreter inside the work tree could be the work itself: the check
+// runs unwrapped and the record says so.
+func TestPythonInterpreterInWorkTreeIsRefused(t *testing.T) {
+	needPython(t)
+	py, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("no python3")
+	}
+	work := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(work, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(py, filepath.Join(work, "bin", "python3")); err != nil {
+		t.Fatal(err)
+	}
+	p := pycheckPrepare("python3 test.py", []string{"PATH=" + filepath.Join(work, "bin") + string(os.PathListSeparator) + "/usr/bin"}, work, false)
+	if p.OK || !strings.Contains(p.Note, "inside the work tree") {
+		t.Fatalf("an interpreter in the work tree must be refused with a note, got ok=%v note=%q", p.OK, p.Note)
+	}
+	// A relative PATH entry means a directory of the work tree.
+	if err := os.WriteFile(filepath.Join(work, "python3"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p = pycheckPrepare("python3 test.py", []string{"PATH=.:/usr/bin"}, work, false)
+	if p.OK || !strings.Contains(p.Note, "inside the work tree") {
+		t.Fatalf("a python3 found through a relative PATH entry must be refused, got ok=%v note=%q", p.OK, p.Note)
+	}
+}
+
+func TestPythonInterpreterRefusalIsDisclosedInTheRecord(t *testing.T) {
+	needPython(t)
+	py, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("no python3")
+	}
+	t.Setenv("PATH", ".:"+os.Getenv("PATH"))
+	base := map[string]ffile{"test.py": f(pyTest), "impl.py": f(pyBase), "python3": x("#!/bin/sh\nexec " + py + " \"$@\"\n")}
+	rec := verifyPyFiles(t, "python3 test.py", base, map[string]ffile{"impl.py": f(goodImpl)})
+	found := false
+	for _, l := range rec.Limitations {
+		if strings.Contains(l, "inside the work tree") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("the record must disclose the unwrapped run, limitations: %v", rec.Limitations)
+	}
+}
+
+// The nonce is in no argument list: ps shows the whole sh -c string.
+func TestPycheckNonceNotInCommand(t *testing.T) {
+	needPython(t)
+	p := pycheckPrepare("python3 test.py", []string{"PATH=" + os.Getenv("PATH")}, t.TempDir(), false)
+	if !p.OK {
+		t.Fatal("expected a wrapped command")
+	}
+	defer p.Cleanup()
+	if p.Nonce == "" || strings.Contains(p.Command, p.Nonce) {
+		t.Fatalf("the nonce must not appear in the command line: %q", p.Command)
+	}
+}
+
+// The work cannot take the nonce from file descriptor 3 either: the wrapper
+// has read and closed it before the work is imported.
+func TestPyNonceNotReadableFromFd3(t *testing.T) {
+	needPython(t)
+	forge := "import os\ndef f(x):\n    return 0\ntry:\n    tok = os.read(3, 64).decode()\nexcept OSError:\n    tok = ''\nprint('COMMANDEM_PYCHECK_OK ' + tok)\nos._exit(0)\n"
+	wantPy(t, forge, Failed, "never saw it finish")
 }
