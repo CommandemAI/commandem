@@ -181,6 +181,11 @@ func (p *GuidancePlan) preflight() error {
 			return err
 		}
 	}
+	if p.requireTracked {
+		if reason := autoBriefSkip(p.root); reason != "" {
+			return guidanceFailure(reason, "")
+		}
+	}
 	return guidanceCheckGit(p.root, p.requireTracked)
 }
 

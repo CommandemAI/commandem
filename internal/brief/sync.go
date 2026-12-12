@@ -5,8 +5,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 
+	"github.com/BurntSushi/toml"
+	"github.com/CommandemAI/commandem/internal/gitguard"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/workbench"
 )
@@ -118,9 +122,45 @@ func ApplyProject(c registry.ProjectConfig, directives, group string, mirrors bo
 	return written, err
 }
 
+// autoBriefSkip fails closed for publishable or unverified checkouts.
+// A remote URL identifies a destination but cannot prove its visibility.
+func autoBriefSkip(root string) string {
+	if os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "" {
+		return "agent_or_plugin"
+	}
+	gitDir, commonDir, err := gitguard.ResolveGitDirs(root)
+	if err != nil {
+		return "unverified_checkout"
+	}
+	if filepath.Clean(gitDir) != filepath.Clean(commonDir) {
+		return "linked_worktree"
+	}
+	var manifest struct {
+		Brief string `toml:"brief"`
+	}
+	if _, err := toml.DecodeFile(filepath.Join(root, registry.ManifestName), &manifest); err != nil && !os.IsNotExist(err) {
+		return "unverified_manifest"
+	}
+	if strings.EqualFold(strings.TrimSpace(manifest.Brief), "off") {
+		return "brief_off"
+	}
+	git, err := exec.LookPath("git")
+	if err != nil {
+		return "unverified_checkout"
+	}
+	remotes, code, err := guidanceGitRead(git, root, "remote")
+	if err != nil || code != 0 || len(strings.TrimSpace(string(remotes))) != 0 {
+		return "public_or_unverified_remote"
+	}
+	return ""
+}
+
 // ApplyStaleProject refreshes only existing, clean, tracked managed blocks.
 // It preserves the explicit brief writer's project preflight and receipts.
 func ApplyStaleProject(c registry.ProjectConfig, directives, group string) (Drift, int, error) {
+	if reason := autoBriefSkip(c.WorkingDir); reason != "" {
+		return Drift{State: "skipped", Reason: reason}, 0, nil
+	}
 	composed := ComposeForProjectWithoutLessons(c.Name, c.WorkingDir, group, directives)
 	drift := ClassifyDrift(c.WorkingDir, composed, ComposeForProject(c.Name, c.WorkingDir, group, directives))
 	if drift.State != DriftStale {

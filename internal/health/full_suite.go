@@ -34,7 +34,7 @@ func checkFullSuiteAt(dir, ledger string, now time.Time) Result {
 	}
 	raw, err := os.ReadFile(ledger)
 	if err != nil {
-		r.StatusReason = ReasonNotConfigured
+		r.Status = StatusFail
 		r.Message = "no full-suite run recorded yet"
 		return r
 	}

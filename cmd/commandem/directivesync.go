@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/brief"
@@ -22,7 +23,7 @@ const directiveSyncStateFile = "directive_sync_state.json"
 
 type directiveSyncState struct {
 	LastHash    string                         `json:"last_hash"`
-	AutoResults map[string]directiveSyncResult `json:"project_results,omitempty"`
+	AutoResults map[string]directiveSyncResult `json:"project_results"`
 }
 
 type directiveSyncResult struct {
@@ -107,7 +108,7 @@ func checkDirectiveSync(send notifySender) error {
 		return fmt.Errorf("load preferences: %w", err)
 	}
 	mode := support.DirectiveSyncOrDefault(prefs.DirectiveSync)
-	if mode == "off" {
+	if mode == "off" || mode == "auto" && (os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "") {
 		return nil
 	}
 
@@ -118,7 +119,7 @@ func checkDirectiveSync(send notifySender) error {
 	hash := brief.ContentHash(directives, brief.LoadModuleConfig())
 
 	state := loadDirectiveSyncState()
-	if mode == "ask" && state.LastHash == hash && state.AutoResults == nil {
+	if state.LastHash == hash && (mode == "auto") == (state.AutoResults != nil) {
 		return nil // this exact directive state was already handled
 	}
 
@@ -129,7 +130,7 @@ func checkDirectiveSync(send notifySender) error {
 	gmap, _ := registry.GroupMap() // best-effort: no groups is a valid, common state
 
 	if mode == "auto" {
-		return autoSyncDirectives(send, state, configs, directives, hash, gmap)
+		return autoSyncDirectives(send, configs, directives, hash, gmap)
 	}
 
 	statuses, err := brief.OutOfDateProjects(configs, directives, false, groupDirectivesFor(gmap))
@@ -155,15 +156,11 @@ func checkDirectiveSync(send notifySender) error {
 	return saveDirectiveSyncState(next)
 }
 
-func autoSyncDirectives(send notifySender, state *directiveSyncState, configs []registry.ProjectConfig, directives, hash string, groups map[string]string) error {
+func autoSyncDirectives(send notifySender, configs []registry.ProjectConfig, directives, hash string, groups map[string]string) error {
 	next := &directiveSyncState{LastHash: hash, AutoResults: make(map[string]directiveSyncResult)}
+	var updated []string
 	for _, config := range configs {
 		if brief.IsAgentWorkbenchConfig(config) {
-			continue
-		}
-		previous, seen := state.AutoResults[config.Name]
-		if state.LastHash == hash && seen && previous.Status != "deferred" && previous.Status != "unavailable" {
-			next.AutoResults[config.Name] = previous
 			continue
 		}
 		if info, err := os.Stat(config.WorkingDir); err != nil || !info.IsDir() {
@@ -174,6 +171,7 @@ func autoSyncDirectives(send notifySender, state *directiveSyncState, configs []
 		result := directiveSyncResult{Status: string(drift.State), Reason: drift.Reason, Written: written}
 		if written > 0 {
 			result.Status = "auto_applied"
+			updated = append(updated, config.Name)
 			if err := recordDirectiveSyncActivity([]string{config.Name}, hash); err != nil {
 				fmt.Fprintf(os.Stderr, "commandem: directive-sync activity for %s: %v\n", config.Name, err)
 			}
@@ -186,17 +184,19 @@ func autoSyncDirectives(send notifySender, state *directiveSyncState, configs []
 			fmt.Fprintf(os.Stderr, "commandem: directive-sync incomplete for %s (written=%d): %v\n", config.Name, written, err)
 		}
 		if result.Reason == "dirty_tracked_guidance" {
-			result.Notified = previous.Notified && state.LastHash == hash
-			if !result.Notified {
-				body := fmt.Sprintf("%s has local guidance edits (dirty_tracked_guidance). Review them before running `commandem brief --apply`.", config.Name)
-				if err := send("Directive sync needs review", body); err != nil {
-					fmt.Fprintf(os.Stderr, "commandem: directive-sync notification failed: %v\n", err)
-				} else {
-					result.Notified = true
-				}
+			body := fmt.Sprintf("%s has local guidance edits (dirty_tracked_guidance). Review them before running `commandem brief --apply`.", config.Name)
+			if err := send("Directive sync needs review", body); err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: directive-sync notification failed: %v\n", err)
+			} else {
+				result.Notified = true
 			}
 		}
 		next.AutoResults[config.Name] = result
+	}
+	if len(updated) > 0 {
+		if err := send("Directives updated", strings.Join(updated, ", ")); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: directive-sync summary failed: %v\n", err)
+		}
 	}
 	return saveDirectiveSyncState(next)
 }

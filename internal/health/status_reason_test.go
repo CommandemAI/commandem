@@ -101,7 +101,7 @@ func TestHealthAuditsConfiguredOrPresentHooksOutsideCommandem(t *testing.T) {
 	}{
 		{name: "absent and unconfigured", want: StatusSkip},
 		{name: "manifest enabled", manifest: "\n[hooks]\nroadmap_push_binding=true\n", want: StatusFail},
-		{name: "fleet enabled", settings: "[hooks]\nroadmap_push_binding=true\n", want: StatusFail},
+		{name: "fleet enabled alone is not installed", settings: "[hooks]\nroadmap_push_binding=true\n", want: StatusSkip},
 		{name: "existing outdated", hook: "#!/bin/sh\n# " + prePushMarker + "\n", want: StatusFail},
 		{name: "existing current", hook: prePushHookScript, want: StatusPass},
 		{name: "foreign hook", hook: "#!/bin/sh\nexit 0\n", want: StatusFail},
