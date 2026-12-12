@@ -2,9 +2,14 @@ package main
 
 import (
 	"errors"
+	"fmt"
+	"io"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
+
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 // webPort is the port the web server and pairing advertise.
@@ -110,4 +115,47 @@ func serveWebBinds(srv *http.Server, lns []net.Listener) error {
 		}
 	}
 	return first
+}
+
+// planWebPort applies --port to the bind plan. An empty port keeps the default
+// (7375). Port 0 asks the OS for a free port and binds this machine only: one
+// listener, so the reported address is the only one (a desktop wrapper uses it
+// to avoid racing another process for a fixed port). --port and --listen
+// cannot be combined.
+func planWebPort(listen string, lan bool, port string, lister func() ([]net.Addr, error)) (webBindPlan, error) {
+	if port == "" {
+		return planWebBinds(listen, lan, webPort, lister), nil
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 0 || n > 65535 {
+		return webBindPlan{}, fmt.Errorf("invalid --port %q (want 0-65535)", port)
+	}
+	if listen != "" {
+		return webBindPlan{}, errors.New("--port and --listen cannot be combined; put the port in --listen")
+	}
+	if n == 0 {
+		if lan {
+			return webBindPlan{}, errors.New("--port 0 binds this machine only; it cannot be combined with --listen-lan")
+		}
+		return webBindPlan{Addrs: []string{"127.0.0.1:0"}, Explicit: true}, nil
+	}
+	return planWebBinds("", lan, port, lister), nil
+}
+
+// reportWebBound states the address the first listener actually bound
+// ("commandem: bound 127.0.0.1:53211") and, with addrFile, writes it there
+// (0600, atomically) so a launcher can read it instead of guessing a port.
+func reportWebBound(lns []net.Listener, addrFile string, w io.Writer) error {
+	if len(lns) == 0 {
+		return errors.New("no listener to report")
+	}
+	addr := lns[0].Addr().String()
+	fmt.Fprintf(w, "commandem: bound %s\n", addr)
+	if addrFile == "" {
+		return nil
+	}
+	if err := store.WriteAtomic(addrFile, []byte(addr+"\n"), 0o600); err != nil {
+		return fmt.Errorf("write --addr-file: %w", err)
+	}
+	return nil
 }
