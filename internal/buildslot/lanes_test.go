@@ -256,6 +256,9 @@ func TestRunLogRoundTripAndPercentiles(t *testing.T) {
 func TestScriptsDoNotUseTheGlobalSwiftLock(t *testing.T) {
 	for _, f := range []string{"scripts/beta-package.sh", "scripts/beta-tree-test.sh", "scripts/release_public.py", "menubar/build.sh", "scripts/git-hooks/swift-test-focused.sh", "Makefile"} {
 		b, err := os.ReadFile(filepath.Join("..", "..", f))
+		if os.IsNotExist(err) && f == "scripts/release_public.py" {
+			continue // private release tooling, withheld from the public export
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
