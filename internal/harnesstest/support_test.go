@@ -3,7 +3,9 @@ package harnesstest
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
@@ -77,6 +79,9 @@ func TestCacheEvolution(t *testing.T) {
 }
 
 func TestFrozenPreregistrationMatchesItsHash(t *testing.T) {
+	if _, _, err := FrozenPreregistration(); errors.Is(err, fs.ErrNotExist) {
+		t.Skip("the frozen preregistration is withheld from the public export")
+	}
 	if _, sum, err := FrozenPreregistration(); err != nil || len(sum) != 64 {
 		t.Fatalf("frozen preregistration: %v", err)
 	}
