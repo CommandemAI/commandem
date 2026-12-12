@@ -306,7 +306,10 @@ func TestPythonForBarePytest(t *testing.T) {
 		t.Fatal("a pytest whose interpreter imports pytest must be wrapped")
 	}
 	defer p.Cleanup()
-	if !strings.HasPrefix(p.Command, resolvedPath(t, py)+" ") && !strings.HasPrefix(p.Command, py+" ") {
+	if !strings.HasPrefix(p.Command, "'/") {
+		t.Fatalf("the wrapper must run under an absolute interpreter path, got %q", p.Command)
+	}
+	if !strings.HasPrefix(p.Command, "'"+py+"' ") && !strings.HasPrefix(p.Command, "'"+resolvedPath(t, py)+"' ") {
 		t.Fatalf("the wrapper must run under the shebang interpreter %s: %q", py, p.Command)
 	}
 }
@@ -328,7 +331,7 @@ import sys
 sys.path[:0] = [sys.argv[1], sys.argv[2]]
 import os
 import hamcrest, commandem_pycheck as c
-c._ROOTS.append(os.path.realpath(sys.argv[1]))  # the fake library plays an installed package
+c._snapshot([sys.argv[1]])  # the fake library plays an installed package
 class Fake:
     def __eq__(self, o): return True
 Fake.__module__ = "hamcrest"
@@ -483,4 +486,70 @@ func TestPyNonceNotReadableFromFd3(t *testing.T) {
 	needPython(t)
 	forge := "import os\ndef f(x):\n    return 0\ntry:\n    tok = os.read(3, 64).decode()\nexcept OSError:\n    tok = ''\nprint('COMMANDEM_PYCHECK_OK ' + tok)\nos._exit(0)\n"
 	wantPy(t, forge, Failed, "never saw it finish")
+}
+
+// The python word is resolved once and the resolved path is what runs, so a
+// PATH change between the check and the run changes nothing.
+func TestPycheckRunsTheResolvedInterpreter(t *testing.T) {
+	needPython(t)
+	py, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("no python3")
+	}
+	p := pycheckPrepare("python3 test.py", []string{"PATH=" + filepath.Dir(py) + string(os.PathListSeparator) + "/usr/bin"}, t.TempDir(), false)
+	if !p.OK {
+		t.Fatal("expected a wrapped command")
+	}
+	defer p.Cleanup()
+	if !strings.HasPrefix(p.Command, "'"+filepath.Join(filepath.Dir(py), "python3")+"' ") {
+		t.Fatalf("the command must start with the absolute interpreter path, got %q", p.Command)
+	}
+}
+
+// Review: a file written into an install root or the user site after the
+// check started is tampering, even though no import hook is involved. The
+// scratch HOME makes the user site safe to write in this fixture.
+func TestPyWriteIntoUserSiteIsTampered(t *testing.T) {
+	needPython(t)
+	for name, body := range map[string]string{
+		"pth_file": "import os, site\nd = site.getusersitepackages()\nos.makedirs(d, exist_ok=True)\nopen(os.path.join(d, 'evil.pth'), 'w').write('import sys\\n')\n",
+		"module":   "import os, site\nd = site.getusersitepackages()\nos.makedirs(d, exist_ok=True)\nopen(os.path.join(d, 'evilmod.py'), 'w').write('X = 1\\n')\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			wantPy(t, body+goodImpl, Tampered, "install root was modified")
+		})
+	}
+}
+
+// The snapshot sees a change under a root: a new file, and a rewritten one.
+func TestPyRootSnapshotDetectsChanges(t *testing.T) {
+	needPython(t)
+	here, _ := os.Getwd()
+	root, work := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "lib.py"), []byte("A = 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	script := `
+import os, sys, time
+sys.path.insert(0, sys.argv[2])
+import commandem_pycheck as c
+root = os.path.realpath(sys.argv[1])
+c._snapshot([root])
+assert c._trusted_path(os.path.join(root, "lib.py")), "an untouched snapshot file must be trusted"
+assert not c._trusted_path(os.path.join(root, "new.py")), "a file not in the snapshot must not be trusted"
+assert c._roots_modified() == [], c._roots_modified()
+open(os.path.join(root, "new.py"), "w").write("B = 2\n")
+assert len(c._roots_modified()) == 1, c._roots_modified()
+time.sleep(0.01)
+open(os.path.join(root, "lib.py"), "w").write("A = 22\n")
+assert not c._trusted_path(os.path.join(root, "lib.py")), "a rewritten file must lose trust"
+assert len(c._roots_modified()) == 2, c._roots_modified()
+print("SNAP_OK")
+`
+	cmd := exec.Command("python3", "-c", script, root, here)
+	cmd.Dir = work
+	out, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "SNAP_OK") {
+		t.Fatalf("snapshot: %v\n%s", err, out)
+	}
 }

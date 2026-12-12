@@ -162,15 +162,20 @@ func pythonFor(original string, env []string, dir string) (py, note string, ok b
 	if underDir(found, dir) || underDir(resolved, dir) {
 		return "", "the Python check ran unwrapped: its interpreter " + interp + " resolves inside the work tree", false
 	}
+	// Run the exact file that was checked, not the bare word: a PATH lookup
+	// at run time could find something else. found, not resolved, is used so
+	// a virtualenv's python (a symlink whose location matters) keeps working.
+	if strings.Contains(found, "'") {
+		return "", "", false
+	}
 	if isPytestWord(first) {
-		cmd := exec.Command(resolved, "-c", "import pytest")
+		cmd := exec.Command(found, "-c", "import pytest")
 		cmd.Env = env
 		if cmd.Run() != nil {
 			return "", "", false
 		}
-		return resolved, "", true
 	}
-	return interp, "", true
+	return "'" + found + "'", "", true
 }
 
 func pathOf(env []string) string {
