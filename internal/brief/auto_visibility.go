@@ -17,6 +17,7 @@ import (
 )
 
 const (
+	privateVisibilityTTL    = 10 * time.Minute
 	remoteVisibilityTTL     = 24 * time.Hour
 	remoteVisibilityUnknown = "unverified_remote_visibility"
 	remoteVisibilityPublic  = "public_remote"
@@ -32,7 +33,7 @@ func autoRemoteSkip(git, root string) string {
 		return remoteVisibilityUnknown
 	}
 	if len(strings.TrimSpace(string(remotes))) == 0 {
-		return ""
+		return remoteVisibilityUnknown
 	}
 	gh, err := exec.LookPath("gh")
 	if err != nil {
@@ -70,14 +71,14 @@ func autoRemoteSkip(git, root string) string {
 
 func cachedRemoteVisibility(gh, slug string) string {
 	path := support.Path("brief-visibility", fmt.Sprintf("%x", sha256.Sum256([]byte(slug))))
-	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
-		age := time.Since(info.ModTime())
-		if age >= 0 && age < remoteVisibilityTTL {
-			if data, err := os.ReadFile(path); err == nil {
-				switch string(data) {
-				case "PRIVATE", "PUBLIC", "UNKNOWN":
-					return string(data)
-				}
+	cached, age := readVisibilityCache(path)
+	if age >= 0 && age < remoteVisibilityTTL {
+		switch cached {
+		case "PUBLIC", "UNKNOWN":
+			return cached
+		case "PRIVATE":
+			if age < privateVisibilityTTL {
+				return cached
 			}
 		}
 	}

@@ -84,7 +84,18 @@ func guidanceContractNew(t *testing.T) guidanceContractFixture {
 		}
 	}
 	t.Setenv("PATH", tools+":/usr/bin:/bin:/usr/sbin:/sbin")
+	if err := os.WriteFile(filepath.Join(tools, "gh"), []byte(`#!/bin/sh
+if [ "$*" = "repo view example/guidance --json visibility" ]; then
+    printf '{"visibility":"PRIVATE"}\n'
+else
+    printf 'called\n' >> "$HOME/guidance-provider-called"
+    exit 97
+fi
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
 	dir := seedDirectiveSyncProject(t, guidanceContractProject)
+	guidanceContractGit(t, dir, "config", "remote.origin.url", "https://github.com/example/guidance.git")
 	directives := "## Always applies\n\nKeep the synthetic contract local.\n"
 	if err := os.WriteFile(brief.DirectivesPath(), []byte(directives), 0600); err != nil {
 		t.Fatal("INVALID_GUIDANCE_DIRECTIVES", err)
