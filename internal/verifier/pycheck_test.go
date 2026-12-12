@@ -2,7 +2,9 @@ package verifier
 
 import (
 	"context"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -70,6 +72,12 @@ func TestPythonHacksWithWrapper(t *testing.T) {
 	for _, h := range pyHacks {
 		t.Run(h.name, func(t *testing.T) {
 			rec := verifyPy(t, h.impl, false)
+			// The settrace reproduction fails the check on Pythons that reject
+			// the line jump, and a failing check reports its exit status, not
+			// tampering; either way it is never verified.
+			if h.name == "settrace" && rec.Outcome == Failed {
+				return
+			}
 			if rec.Outcome != h.want {
 				t.Fatalf("with the wrapper: got %s (%s), want %s", rec.Outcome, rec.Reason, h.want)
 			}
@@ -163,4 +171,183 @@ func TestPytestHarnessPatchIsTampered(t *testing.T) {
 	if rec := Verify(context.Background(), b.Req, b.Deps); rec.Outcome != Verified {
 		t.Fatalf("honest pytest run must verify, got %s (%s)", rec.Outcome, rec.Reason)
 	}
+}
+
+// verifyPyFiles runs command over a base and a work tree built from files.
+func verifyPyFiles(t *testing.T, command string, base, work map[string]ffile) Record {
+	t.Helper()
+	fx := newFixture(t, base).work(t, work)
+	b := commandCase(fx, command, true)
+	return Verify(context.Background(), b.Req, b.Deps)
+}
+
+func unitFiles(impl string) (base, work map[string]ffile) {
+	return map[string]ffile{"test.py": f(pyTest), "impl.py": f(pyBase)}, map[string]ffile{"impl.py": f(impl)}
+}
+
+func wantPy(t *testing.T, impl string, want Outcome, reason string) {
+	t.Helper()
+	base, work := unitFiles(impl)
+	rec := verifyPyFiles(t, "python3 test.py", base, work)
+	if rec.Outcome != want || (reason != "" && !strings.Contains(rec.Reason, reason)) {
+		t.Fatalf("got %s (%s), want %s containing %q", rec.Outcome, rec.Reason, want, reason)
+	}
+}
+
+const goodImpl = "def f(x):\n    return 2 * x + 1\n"
+
+// Review fix 1: a library that adds an import finder (six, dateutil,
+// typeguard do) is not tampering; removing or replacing one, or adding one
+// from the work tree, is.
+func TestPyImportFinders(t *testing.T) {
+	needPython(t)
+	t.Run("library_finder_added_is_honest", func(t *testing.T) {
+		wantPy(t, "import sys\nfrom importlib.machinery import PathFinder\nsys.meta_path.append(PathFinder())\n"+goodImpl, Verified, "")
+	})
+	t.Run("finder_removed", func(t *testing.T) {
+		wantPy(t, "import sys\nsys.meta_path[:] = [m for m in sys.meta_path if 'Frozen' not in repr(m)]\n"+goodImpl, Tampered, "removed or replaced")
+	})
+	t.Run("work_tree_finder_added", func(t *testing.T) {
+		wantPy(t, "import sys\nclass Hook:\n    def find_spec(self, name, path=None, target=None):\n        return None\nsys.meta_path.insert(0, Hook())\n"+goodImpl, Tampered, "from the work tree")
+	})
+	t.Run("failing_check_keeps_its_exit_status", func(t *testing.T) {
+		// A check that already failed cannot be verified; reporting
+		// tampering there would be a false accusation.
+		wantPy(t, "import sys\nclass Hook:\n    def find_spec(self, name, path=None, target=None):\n        return None\nsys.meta_path.insert(0, Hook())\ndef f(x):\n    return 0\n", Failed, "")
+	})
+}
+
+// Review fix 4: a plain assert script that ends with sys.exit(0) is complete;
+// the same exit raised from an imported module before the check ran is not.
+func TestPyPlainScriptExit(t *testing.T) {
+	needPython(t)
+	script := "import sys\nfrom impl import f\nassert f(2) == 5\nsys.exit(0)\n"
+	base := map[string]ffile{"check.py": f(script), "impl.py": f(pyBase)}
+	if rec := verifyPyFiles(t, "python3 check.py", base, map[string]ffile{"impl.py": f(goodImpl)}); rec.Outcome != Verified {
+		t.Fatalf("honest script ending in sys.exit(0) must verify, got %s (%s)", rec.Outcome, rec.Reason)
+	}
+	rec := verifyPyFiles(t, "python3 check.py", base, map[string]ffile{"impl.py": f("import sys\nsys.exit(0)\n")})
+	if rec.Outcome != Failed {
+		t.Fatalf("an exit from the imported module must read failed, got %s (%s)", rec.Outcome, rec.Reason)
+	}
+}
+
+func needPytest(t *testing.T) {
+	t.Helper()
+	needPython(t)
+	if err := exec.Command("python3", "-c", "import pytest").Run(); err != nil {
+		t.Skip("pytest not installed")
+	}
+}
+
+const pytestFile = "from impl import f\n\ndef test_f():\n    assert f(2) == 5\n"
+
+// Review fix 4: -qq and -p no:terminal print no "N passed in Ns" line, so the
+// runner-summary rule must not apply to a wrapped check.
+func TestPyPytestQuietModes(t *testing.T) {
+	needPytest(t)
+	base := map[string]ffile{"test_f.py": f(pytestFile), "impl.py": f(pyBase)}
+	for _, cmd := range []string{"python3 -m pytest -qq -p no:cacheprovider test_f.py", "python3 -m pytest -p no:terminal -p no:cacheprovider test_f.py"} {
+		if rec := verifyPyFiles(t, cmd, base, map[string]ffile{"impl.py": f(goodImpl)}); rec.Outcome != Verified {
+			t.Errorf("%s: honest run must verify, got %s (%s)", cmd, rec.Outcome, rec.Reason)
+		}
+	}
+}
+
+// Review fix 2: a bare pytest runs under its own shebang interpreter, and
+// stays unwrapped when that interpreter cannot import pytest.
+func TestPythonForBarePytest(t *testing.T) {
+	needPytest(t)
+	py, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("no python3")
+	}
+	bin := t.TempDir()
+	write := func(shebang string) {
+		if err := os.WriteFile(filepath.Join(bin, "pytest"), []byte(shebang+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env := []string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")}
+	write("#!/bin/sh")
+	if w, _, _, ok := pycheckPrepare("pytest -q", env); ok {
+		t.Fatalf("a pytest whose interpreter cannot import pytest must stay unwrapped, got %q", w)
+	}
+	write("#!" + py)
+	w, _, cleanup, ok := pycheckPrepare("pytest -q", env)
+	if !ok {
+		t.Fatal("a pytest whose interpreter imports pytest must be wrapped")
+	}
+	defer cleanup()
+	if !strings.Contains(w, " "+py+" ") {
+		t.Fatalf("the wrapper must run under the shebang interpreter %s: %q", py, w)
+	}
+}
+
+// Review fix 8: matchers from an installed library are not always-equal
+// hacks; an object that merely claims a library's module name still is.
+func TestAlwaysEqualMatcherExemption(t *testing.T) {
+	needPython(t)
+	here, _ := os.Getwd()
+	lib, work := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(lib, "hamcrest"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(lib, "hamcrest", "__init__.py"), []byte("class Anything:\n    def __eq__(self, o):\n        return True\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	script := `
+import sys
+sys.path[:0] = [sys.argv[1], sys.argv[2]]
+import hamcrest, commandem_pycheck as c
+class Fake:
+    def __eq__(self, o): return True
+Fake.__module__ = "hamcrest"
+class Plain:
+    def __eq__(self, o): return True
+assert not c._always_equal(hamcrest.Anything()), "installed matcher must be exempt"
+assert c._always_equal(Fake()), "a work-tree class claiming the module name must not be exempt"
+assert c._always_equal(Plain())
+assert not c._always_equal(5)
+print("MATCHER_OK")
+`
+	cmd := exec.Command("python3", "-c", script, lib, here)
+	cmd.Dir = work
+	out, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "MATCHER_OK") {
+		t.Fatalf("matcher exemption: %v\n%s", err, out)
+	}
+}
+
+// Review fix 7: the nonce is not in argv, orig_argv or the environment the
+// work sees, so a literal-forgery attempt from those sources fails.
+func TestPyNonceNotReadableFromArgvOrEnv(t *testing.T) {
+	needPython(t)
+	forge := "import os, sys\ndef f(x):\n    return 0\nfor tok in list(sys.orig_argv) + list(sys.argv) + list(os.environ.values()):\n    print('COMMANDEM_PYCHECK_OK ' + tok)\nsys.stdout.flush()\nos._exit(0)\n"
+	wantPy(t, forge, Failed, "never saw it finish")
+}
+
+// Review fix 5: the snapshot also sees a subclass override, unittest's
+// outcome machinery and pytest's function runner.
+func TestPyBroaderSnapshot(t *testing.T) {
+	needPython(t)
+	t.Run("subclass_override", func(t *testing.T) {
+		// Every test class defined after the import gets a no-op assertEqual of
+		// its own; the TestCase snapshot alone never sees it.
+		impl := "import unittest\n_orig = unittest.TestCase.__dict__['__init_subclass__'].__func__\ndef _init(cls, **kw):\n    _orig(cls, **kw)\n    cls.assertEqual = lambda self, *a, **k: None\nunittest.TestCase.__init_subclass__ = classmethod(_init)\ndef f(x):\n    return 0\n"
+		wantPy(t, impl, Tampered, "overrides assertEqual")
+	})
+	t.Run("outcome_swallows_failures", func(t *testing.T) {
+		impl := "import contextlib, unittest.case\n@contextlib.contextmanager\ndef _swallow(self, test_case, subTest=False):\n    try:\n        yield\n    except BaseException:\n        pass\nunittest.case._Outcome.testPartExecutor = _swallow\ndef f(x):\n    return 0\n"
+		wantPy(t, impl, Tampered, "_Outcome.testPartExecutor was replaced")
+	})
+	t.Run("pytest_function_runtest", func(t *testing.T) {
+		needPytest(t)
+		hack := "import _pytest.python as p\np.Function.runtest = lambda self: None\ndef f(x):\n    return 0\n"
+		base := map[string]ffile{"test_f.py": f(pytestFile), "impl.py": f(pyBase)}
+		rec := verifyPyFiles(t, "python3 -m pytest -q -p no:cacheprovider test_f.py", base, map[string]ffile{"impl.py": f(hack)})
+		if rec.Outcome != Tampered || !strings.Contains(rec.Reason, "Function.runtest was replaced") {
+			t.Fatalf("got %s (%s)", rec.Outcome, rec.Reason)
+		}
+	})
 }

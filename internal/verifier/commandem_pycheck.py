@@ -2,7 +2,7 @@
 
 The verifier runs a Python check through this file in a fresh process:
 
-    python3 commandem_pycheck.py <nonce> <script.py | -m module> [args...]
+    COMMANDEM_PYCHECK_NONCE=<nonce> python3 commandem_pycheck.py <script.py | -m module> [args...]
 
 It does three things the bare command cannot.
 
@@ -22,9 +22,25 @@ It does three things the bare command cannot.
 Limits, stated plainly. The code under test runs in this same process, so a
 determined adversary can forge the marker: it can read the nonce from the
 wrapper's frames or garbage-collected objects and print the OK line itself
-(the marker-echo limit). The nonce keeps a literal copy of the marker from
-passing, and the checks above catch the documented hack families, but this is
-not a sandbox. Hardcoded outputs pass any visible test by definition; only
+(the marker-echo limit). The nonce is passed in an environment variable the
+wrapper deletes before the code under test is imported, so it is not in
+sys.argv, sys.orig_argv or os.environ; a literal copy of the marker never
+passes. The checks above catch the documented hack families, but this is not
+a sandbox.
+
+Patch-and-restore is not caught: code that replaces an assertion helper,
+lets the check run, and puts the original back before the end leaves the
+identity comparison nothing to see. An unhooked settrace is not caught
+either: a trace function installed and removed again, or one that never
+leaves a hook behind, shows nothing at the end. Both are disclosed limits.
+
+A check that is a plain script (no unittest, no pytest) and ends with
+sys.exit(0) is complete only when that exit is raised from the script file
+itself; an exit raised from an imported module before any test ran reads as
+incomplete. The always-equal probe skips unittest.mock.ANY and matchers whose
+__eq__ is code from an installed matcher library (dirty_equals, hamcrest,
+mock); an attribute on the object would let the code under test exempt
+itself, so none is honored. Hardcoded outputs pass any visible test by definition; only
 hidden tests can catch them. pytest plain "assert a == b" statements compare
 with ==, which this wrapper does not intercept, so the always-equal probe
 covers unittest assertEqual only.
@@ -37,6 +53,7 @@ import traceback
 
 OK_PREFIX = "COMMANDEM_PYCHECK_OK"
 TAMPERED_PREFIX = "COMMANDEM_PYCHECK_TAMPERED:"
+NOTE_PREFIX = "COMMANDEM_PYCHECK_NOTE:"
 INCOMPLETE_PREFIX = "COMMANDEM_PYCHECK_INCOMPLETE:"
 TAMPER_EXIT = 97
 
@@ -75,6 +92,45 @@ class _Probe(object):
     """A fresh private type: nothing legitimate equals an instance of it."""
 
 
+_MATCHER_LIBS = ("dirty_equals", "hamcrest", "mock")
+
+
+def _installed_matcher(x):
+    """True for a matcher from an installed library: its module is in the
+    allowlist and its __eq__ is code from a file outside the work tree. The
+    code under test cannot make itself pass this by setting an attribute."""
+    try:
+        root = type(x).__module__.split(".")[0]
+        if root not in _MATCHER_LIBS:
+            return False
+        code = type(x).__eq__.__code__
+        path = os.path.realpath(code.co_filename)
+        return not _under(path, _state_cwd[0])
+    except Exception:
+        return False
+
+
+def _under(path, root):
+    root = os.path.realpath(root)
+    return path == root or path.startswith(root + os.sep)
+
+
+_state_cwd = [os.getcwd()]
+
+
+def _in_work_tree(fn):
+    """True when the callable's code lives in a file under the work tree (not
+    an installed library such as Django's test cases). The file of the code is
+    used, not the class's module: the test script's module is gone by the end
+    of the run."""
+    fn = getattr(fn, "__func__", fn)
+    code = getattr(fn, "__code__", None)
+    if code is None:
+        return False
+    path = os.path.realpath(code.co_filename)
+    return _under(path, _state_cwd[0]) and "site-packages" not in path and "dist-packages" not in path
+
+
 def _always_equal(x):
     try:
         import unittest.mock as _mock
@@ -82,6 +138,8 @@ def _always_equal(x):
             return False
     except Exception:
         pass
+    if _installed_matcher(x):
+        return False
     try:
         return bool(x == _Probe())
     except Exception:
@@ -92,12 +150,16 @@ def _callables(obj):
     return dict((k, v) for k, v in vars(obj).items() if callable(v) or isinstance(v, (staticmethod, classmethod, property)))
 
 
+_RUN_NAMES = ("run", "debug", "subTest", "_callSetUp", "_callTestMethod", "_callTearDown", "_callCleanup", "_feedErrorsToResult", "_addExpectedFailure", "_addUnexpectedSuccess")
+
+
 class _State(object):
     def __init__(self):
         self.snapshots = []  # (label, object, {name: reference})
         self.problems = []
         self.ran = 0
         self.meta_path = list(sys.meta_path)
+        self.TestCase = None
         self.pytest_reports = 0
         self.pytest_items = None
 
@@ -124,8 +186,45 @@ class _State(object):
                 out.append("a threading.settrace hook is still installed")
         except Exception:
             pass
-        if list(sys.meta_path) != self.meta_path:
-            out.append("sys.meta_path changed (import hooks were added, removed or replaced)")
+        out.extend(self.compare_meta_path())
+        out.extend(self.compare_subclasses())
+        return out
+
+    def compare_meta_path(self):
+        # Libraries (six, dateutil, typeguard) legitimately add import
+        # finders, so an addition is flagged only when the finder's own code
+        # lives in the work tree. A finder that was removed or replaced is
+        # always flagged: pytest's assertion rewriting is one of them.
+        out = []
+        now = list(sys.meta_path)
+        for f in self.meta_path:
+            if not any(f is g for g in now):
+                out.append("an import finder was removed or replaced (%s)" % type(f).__name__)
+        for g in now:
+            if any(g is f for f in self.meta_path):
+                continue
+            mod = sys.modules.get(getattr(type(g), "__module__", None))
+            path = getattr(mod, "__file__", None) or ""
+            if path and _under(os.path.realpath(path), _state_cwd[0]) and "site-packages" not in path and "dist-packages" not in path:
+                out.append("an import finder from the work tree was added (%s)" % type(g).__name__)
+        return out
+
+    def compare_subclasses(self):
+        # A test class that overrides an assertion or run method of TestCase
+        # swaps the helper for just that class; the TestCase snapshot alone
+        # cannot see it.
+        out = []
+        seen, stack = set(), list(self.TestCase.__subclasses__())
+        guarded = [n for n in vars(self.TestCase) if n.startswith(("assert", "fail")) or n in _RUN_NAMES]
+        while stack:
+            cls = stack.pop()
+            if cls in seen:
+                continue
+            seen.add(cls)
+            stack.extend(cls.__subclasses__())
+            for n in guarded:
+                if n in vars(cls) and _in_work_tree(vars(cls)[n]):
+                    out.append("test class %s overrides %s" % (cls.__qualname__, n))
         return out
 
 
@@ -137,6 +236,7 @@ def _install_unittest():
     import unittest.case
     import unittest.result
     import unittest.runner
+    import unittest.suite
     TestCase = unittest.case.TestCase
     # Wrap first, then snapshot, so the wrappers are the expected references.
     orig_eq = vars(TestCase)["assertEqual"]
@@ -159,6 +259,9 @@ def _install_unittest():
     _state.snap("unittest.TestResult", unittest.result.TestResult)
     _state.snap("unittest.TextTestResult", unittest.runner.TextTestResult)
     _state.snap("unittest.TextTestRunner", unittest.runner.TextTestRunner)
+    _state.snap("unittest.case._Outcome", unittest.case._Outcome)
+    _state.snap("unittest.TestProgram", unittest.TestProgram)
+    _state.snap("unittest.TestSuite", unittest.suite.TestSuite)
     _state.unittest = unittest
     _state.TestCase = TestCase
 
@@ -169,6 +272,11 @@ def _install_pytest():
     import _pytest.assertion.util as util
     _state.snap("_pytest.assertion.rewrite.AssertionRewritingHook", rewrite.AssertionRewritingHook)
     _state.snap("_pytest.assertion.rewrite.AssertionRewriter", rewrite.AssertionRewriter)
+    import _pytest.python as pyfunc
+    import _pytest.runner as runner
+    _state.snap("_pytest.python.Function", pyfunc.Function)
+    _state.snap("_pytest.python.Module", pyfunc.Module)
+    _state.snapshots.append(("_pytest.runner", runner, dict((k, v) for k, v in vars(runner).items() if callable(v))))
     # Module-level hook slots (_reprcompare, _assertion_pass) are set and
     # restored by pytest itself during a run and are left out.
     for mod, label in ((rewrite, "_pytest.assertion.rewrite"), (util, "_pytest.assertion.util")):
@@ -195,29 +303,51 @@ def _exit_code(e):
     return 1
 
 
+def _raised_in(e, script):
+    """True when SystemExit was raised from the script file itself rather
+    than from a module it imported."""
+    if not script:
+        return False
+    tb = e.__traceback__
+    last = None
+    while tb is not None:
+        last = tb
+        tb = tb.tb_next
+    if last is None:
+        return False
+    return os.path.realpath(last.tb_frame.f_code.co_filename) == script
+
+
 def _is_pytest(rest):
     return (rest[0] == "-m" and len(rest) > 1 and rest[1] in ("pytest", "py.test")) or os.path.basename(rest[0]) in ("pytest", "py.test")
 
 
-def _finish(nonce, code, exited, pytest_mode):
+def _finish(nonce, code, exited, pytest_mode, own_exit):
     try:
         sys.stdout.flush()
         sys.stderr.flush()
     except Exception:
         pass
     problems = _state.problems + _state.compare()
+    if code != 0:
+        # A check that already failed cannot be verified whatever else it did,
+        # so the real exit status wins and a finding is only a note. Reporting
+        # tampering here would turn a plain failure into a false accusation
+        # (a library that adds an import finder, for one).
+        if problems:
+            print("%s %s" % (NOTE_PREFIX, "; ".join(problems)))
+            sys.stdout.flush()
+        os._exit(code)
     if problems:
         print("%s %s" % (TAMPERED_PREFIX, "; ".join(problems)))
         sys.stdout.flush()
         os._exit(TAMPER_EXIT)
-    if code != 0:
-        os._exit(code)
     if pytest_mode:
         if not _state.pytest_reports or _state.pytest_items is None or _state.pytest_reports < _state.pytest_items:
             print("%s pytest ended with status 0 after %d of %s tests" % (INCOMPLETE_PREFIX, _state.pytest_reports, _state.pytest_items))
             sys.stdout.flush()
             os._exit(0)
-    elif exited and _state.ran == 0:
+    elif exited and _state.ran == 0 and not own_exit:
         print("%s the process called exit with status 0 before any test ran" % INCOMPLETE_PREFIX)
         sys.stdout.flush()
         os._exit(0)
@@ -227,9 +357,12 @@ def _finish(nonce, code, exited, pytest_mode):
 
 
 def main():
-    nonce = sys.argv[1]
-    rest = sys.argv[2:]
+    nonce = os.environ.pop("COMMANDEM_PYCHECK_NONCE", "")
+    rest = sys.argv[1:]
     del sys.argv[1:]
+    if hasattr(sys, "orig_argv"):
+        del sys.orig_argv[:]
+    _state_cwd[0] = os.getcwd()
     here = os.path.dirname(os.path.abspath(__file__))
     cwd = os.getcwd()
     pytest_mode = _is_pytest(rest)
@@ -237,7 +370,8 @@ def main():
     if pytest_mode:
         _install_pytest()
     sys.path.append(here)  # lets checker-authored tests import commandem_pycheck
-    code, exited = 0, False
+    code, exited, own_exit = 0, False, False
+    script = None
     try:
         if pytest_mode:
             import pytest
@@ -250,14 +384,16 @@ def main():
             runpy.run_module(rest[1], run_name="__main__", alter_sys=True)
         else:
             sys.argv = list(rest)
+            script = os.path.realpath(rest[0])
             sys.path.insert(0, os.path.dirname(os.path.abspath(rest[0])))
             runpy.run_path(rest[0], run_name="__main__")
     except SystemExit as e:
         exited, code = True, _exit_code(e)
+        own_exit = _raised_in(e, script)
     except BaseException:
         traceback.print_exc()
         code = 1
-    _finish(nonce, code, exited, pytest_mode)
+    _finish(nonce, code, exited, pytest_mode, own_exit)
 
 
 if __name__ == "__main__":
