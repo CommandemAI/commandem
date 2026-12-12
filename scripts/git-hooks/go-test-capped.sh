@@ -15,6 +15,14 @@ for argument in "$@"; do
 done
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 2
+# Opt-in: COMMANDEM_GO_TESTS_ON=linux-host runs the Linux-safe packages on the
+# AWS Linux test host over SSM instead of this machine (Mission m-b804d195).
+# The six macOS-only packages are not run, so this is a smaller scope than the
+# full suite; callers record a pass as suite go-linux, never go. Any extra
+# argument is passed to go test; --serial-split means the whole safe list.
+if [ "${COMMANDEM_GO_TESTS_ON:-}" = linux-host ]; then
+    exec "$script_dir/../linux-runner/remote-go-test.sh" "$@"
+fi
 jobs="$(python3 "$script_dir/../go_package_jobs.py")" || exit "$?"
 go_bin="$(command -v go)" || exit 127
 GOCACHE="${GOCACHE:-$("$go_bin" env GOCACHE)}" || exit "$?"
