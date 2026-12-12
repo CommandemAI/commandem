@@ -8,7 +8,11 @@ import (
 	"strings"
 )
 
-//go:embed testdata/PREREGISTRATION.md testdata/PREREGISTRATION.sha256 testdata/SPEC.md
+// The frozen study files are withheld from the public export, so the whole
+// testdata directory is embedded (it always holds README.md) and a missing
+// study file is a runtime "not available" error, not a build failure.
+//
+//go:embed testdata
 var frozen embed.FS
 
 // FrozenPreregistration returns the frozen preregistration text and its
