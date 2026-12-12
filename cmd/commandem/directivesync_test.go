@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -153,7 +154,10 @@ func TestCheckDirectiveSyncAutoAppliesAndLogsActivity(t *testing.T) {
 	write(public, f.original)
 	track(public)
 	guidanceContractGit(t, public, "remote", "add", "origin", "https://github.com/CommandemAI/commandem.git")
-	guidanceContractGit(t, f.dir, "remote", "add", "origin", "https://github.com/example/private.git")
+	guidanceContractGit(t, f.dir, "remote", "set-url", "origin", "https://github.com/example/private.git")
+	for _, dir := range []string{dirty, current, untracked, missing} {
+		guidanceContractGit(t, dir, "remote", "add", "origin", "https://github.com/example/private.git")
+	}
 	gh := filepath.Join(strings.Split(os.Getenv("PATH"), ":")[0], "gh")
 	if err := os.WriteFile(gh, []byte(`#!/bin/sh
 case "$3" in
@@ -242,5 +246,53 @@ func TestCheckDirectiveSyncAutoRefusesAgentAndPlugin(t *testing.T) {
 				t.Fatalf("%s allowed an automatic write (read error: %v)", key, err)
 			}
 		})
+	}
+}
+
+func TestCheckDirectiveSyncDirtySummaryAndSaveFailure(t *testing.T) {
+	f := guidanceContractNew(t)
+	dirty := func(dir string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "CLAUDE.md"), []byte("Local change\n"+f.original), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	second := seedDirectiveSyncProject(t, "second-dirty-fixture")
+	if err := os.WriteFile(filepath.Join(second, "CLAUDE.md"), []byte(f.original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	guidanceContractGit(t, second, "add", "CLAUDE.md")
+	guidanceContractGit(t, second, "commit", "-qm", "synthetic baseline")
+	for i, dir := range []string{f.dir, second} {
+		guidanceContractGit(t, dir, "config", "remote.origin.url", fmt.Sprintf("https://github.com/example/private-%d.git", i))
+		dirty(dir)
+	}
+	gh := filepath.Join(strings.Split(os.Getenv("PATH"), ":")[0], "gh")
+	if err := os.WriteFile(gh, []byte("#!/bin/sh\nprintf '{\"visibility\":\"PRIVATE\"}\n'\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	guidanceContractDirectiveChange(t, f)
+	statePath := support.Path(directiveSyncStateFile)
+	if err := os.Mkdir(statePath, 0700); err != nil {
+		t.Fatal(err)
+	}
+	cs := &captureSender{}
+	for range 2 {
+		if err := checkDirectiveSync(cs.send); err == nil {
+			t.Error("expected state save error")
+		}
+	}
+	if len(cs.calls) > 1 {
+		t.Errorf("repeated owner notice while state cannot be saved: %v", cs.calls)
+	}
+	if err := os.Remove(statePath); err != nil {
+		t.Fatal(err)
+	}
+	cs = &captureSender{}
+	if err := checkDirectiveSync(cs.send); err != nil {
+		t.Fatal(err)
+	}
+	if len(cs.calls) != 1 || !strings.Contains(cs.calls[0], guidanceContractProject) || !strings.Contains(cs.calls[0], "second-dirty-fixture") {
+		t.Errorf("wanted one dirty-project summary naming both projects: %v", cs.calls)
 	}
 }
