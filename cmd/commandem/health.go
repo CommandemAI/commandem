@@ -150,9 +150,11 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 	for i, c := range configs {
 		i, c := i, c
 		g.Go(func() error {
-			hp := health.RunProjectChecks(c)
+			var hp health.Project
 			if driftOnly {
 				hp = health.RunDriftCheck(c)
+			} else {
+				hp = health.RunProjectChecksWithHooks(c, onlySet)
 			}
 			mu.Lock()
 			results = append(results, indexedResult{idx: i, hp: hp})
@@ -252,14 +254,14 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 	anyFail := false
 	for _, c := range fleet {
 		totalChecks++
-		if c.Status != health.StatusPass {
+		if c.Status == health.StatusFail {
 			anyFail = true
 		}
 	}
 	for _, hp := range displayResults {
 		totalChecks += hp.Total
-		if hp.Passed < hp.Total {
-			anyFail = true
+		for _, c := range hp.Checks {
+			anyFail = anyFail || c.Status == health.StatusFail
 		}
 	}
 

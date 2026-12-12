@@ -13,7 +13,7 @@ import (
 )
 
 // Exercise real health output. The missing project directory keeps unrelated
-// project checks local and supplies a control for health's existing exit code.
+// project checks local and supplies a control for a skip-only health exit.
 func TestHealthReportsWeeklyNeedsYouFeedback(t *testing.T) {
 	ownerEyeEligibilityFixture(t)
 	const project = "Needs You Health Fixture"
@@ -45,7 +45,7 @@ func TestHealthReportsWeeklyNeedsYouFeedback(t *testing.T) {
 	}
 
 	code, raw, diagnostic := healthOwnerEyeCaptureCLI(t, "health", project, "--json")
-	if code != 1 || diagnostic != "" {
+	if code != 0 || diagnostic != "" {
 		t.Fatalf("unexpected health exit or diagnostic: code %d, stderr %q", code, diagnostic)
 	}
 	var report struct {

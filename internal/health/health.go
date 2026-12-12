@@ -31,6 +31,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/brief"
 	"github.com/CommandemAI/commandem/internal/claudemdaudit"
 	"github.com/CommandemAI/commandem/internal/experiment"
+	"github.com/CommandemAI/commandem/internal/gitguard"
 	"github.com/CommandemAI/commandem/internal/gitro"
 	"github.com/CommandemAI/commandem/internal/log"
 	"github.com/CommandemAI/commandem/internal/manifestfix"
@@ -40,6 +41,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
 	"github.com/CommandemAI/commandem/internal/tempclean"
+	"github.com/CommandemAI/commandem/internal/workbenchlane"
 )
 
 // Status is a check outcome. A named type (not a bare string) so the
@@ -57,13 +59,23 @@ const (
 	StatusSkip Status = "skip"
 )
 
+// StatusReason distinguishes informational outcomes without changing the
+// existing status vocabulary consumed by older clients.
+type StatusReason string
+
+const (
+	ReasonNotConfigured StatusReason = "not_configured"
+	ReasonStale         StatusReason = "stale"
+)
+
 // Result is the outcome of a single check on a single project.
 type Result struct {
-	Name    string `json:"name"`
-	Status  Status `json:"status"` // pass / fail / skip
-	Message string `json:"message"`
-	Fixable bool   `json:"fixable,omitempty"`
-	FixHint string `json:"fix_hint,omitempty"`
+	Name         string       `json:"name"`
+	Status       Status       `json:"status"` // pass / fail / skip
+	StatusReason StatusReason `json:"status_reason,omitempty"`
+	Message      string       `json:"message"`
+	Fixable      bool         `json:"fixable,omitempty"`
+	FixHint      string       `json:"fix_hint,omitempty"`
 	// State is an additive, check-specific word for checks whose outcome has
 	// more than pass/fail (directive_drift: current, stale, deferred, missing).
 	State string `json:"state,omitempty"`
@@ -81,12 +93,13 @@ type Project struct {
 // ----- persistence (health.json) --------------------------------------
 
 type Finding struct {
-	Check      string     `json:"check"`
-	Status     Status     `json:"status"`
-	Message    string     `json:"message"`
-	Hash       string     `json:"hash"`
-	FirstSeen  time.Time  `json:"first_seen"`
-	ResolvedAt *time.Time `json:"resolved_at"`
+	Check        string       `json:"check"`
+	Status       Status       `json:"status"`
+	StatusReason StatusReason `json:"status_reason,omitempty"`
+	Message      string       `json:"message"`
+	Hash         string       `json:"hash"`
+	FirstSeen    time.Time    `json:"first_seen"`
+	ResolvedAt   *time.Time   `json:"resolved_at"`
 }
 
 type ProjectState struct {
@@ -187,10 +200,11 @@ func UpdateFindings(prev ProjectState, checks []Result, now time.Time) ProjectSt
 		h := findingHash(c.Name, c.Status, c.Message)
 		currentHashes[h] = true
 		f := Finding{
-			Check:   c.Name,
-			Status:  c.Status,
-			Message: c.Message,
-			Hash:    h,
+			Check:        c.Name,
+			Status:       c.Status,
+			StatusReason: c.StatusReason,
+			Message:      c.Message,
+			Hash:         h,
 		}
 		if old, ok := prevByHash[h]; ok {
 			f.FirstSeen = old.FirstSeen
@@ -243,7 +257,7 @@ func checkPreCommitHooks(workingDir string) Result {
 
 	switch {
 	case configErr != nil && hookErr != nil:
-		r.Status = StatusSkip
+		r.Status, r.StatusReason = StatusSkip, ReasonNotConfigured
 		r.Message = "no .pre-commit-config.yaml"
 		return r
 	case configErr == nil && hookErr != nil:
@@ -317,7 +331,7 @@ func checkTestDirectory(workingDir string) Result {
 	}
 
 	if count == 0 {
-		r.Status = StatusFail
+		r.Status, r.StatusReason = StatusSkip, ReasonNotConfigured
 		r.Message = "no test files found"
 	} else {
 		r.Status = StatusPass
@@ -391,7 +405,7 @@ func checkLinterConfigured(workingDir string) Result {
 	sort.Strings(deduped)
 
 	if len(deduped) == 0 {
-		r.Status = StatusFail
+		r.Status, r.StatusReason = StatusSkip, ReasonNotConfigured
 		r.Message = "no linter configuration found"
 		// Fixable for Python and JS/TS projects (Go has go vet built-in).
 		lang := detectProjectLang(workingDir)
@@ -500,7 +514,7 @@ func checkTrunkBased(workingDir string, ackedBranches []string) Result {
 	r.Status = StatusPass
 	r.Message = fmt.Sprintf("%s, %d stale branch(es)", primary, stale)
 	if stale > 0 {
-		r.Status = StatusFail
+		r.Status, r.StatusReason = StatusSkip, ReasonStale
 		r.Message = fmt.Sprintf("%s, %d stale branch(es) (>30 days)", primary, stale)
 	}
 	if ackedStale > 0 {
@@ -545,12 +559,20 @@ const briefLessonsOnlyCurrentMessage = "brief directives current; recorded lesso
 
 // Keep the stable check ID for existing clients, while auditing every mirror.
 func checkCLAUDEMDBrief(name, workingDir string) Result {
-	result := Result{Name: "claudemd_brief", Status: StatusSkip, Message: "no CLAUDE.md"}
+	result := Result{Name: "claudemd_brief", Status: StatusSkip, StatusReason: ReasonNotConfigured, Message: "no CLAUDE.md"}
+	var advisory *Result
 	for _, filename := range brief.Targets(workingDir, false) {
 		r := checkAgentBrief(name, workingDir, filename)
 		if r.Status == StatusFail {
 			r.Message = filename + ": " + r.Message
 			return r
+		}
+		if r.StatusReason != "" {
+			if advisory == nil {
+				r.Message = filename + ": " + r.Message
+				advisory = &r
+			}
+			continue
 		}
 		if r.Status == StatusSkip && r.Message != "no "+filename {
 			r.Status = StatusFail
@@ -561,6 +583,9 @@ func checkCLAUDEMDBrief(name, workingDir string) Result {
 			// fully current mirror must not silently hide that distinction.
 			result = r
 		}
+	}
+	if advisory != nil {
+		return *advisory
 	}
 	return result
 }
@@ -621,6 +646,10 @@ func checkAgentBrief(name, workingDir, filename string) Result {
 				return r
 			}
 		}
+		r.Status, r.StatusReason = StatusSkip, ReasonStale
+		if action == brief.ActionAppend {
+			r.StatusReason = ReasonNotConfigured
+		}
 		r.Message = fmt.Sprintf("brief out of date (would %s)", action)
 		r.Fixable = true
 		r.FixHint = "run `commandem health --apply`"
@@ -654,7 +683,7 @@ func checkDirectiveDrift(name, workingDir string) Result {
 	case brief.DriftCurrent:
 		r.Status, r.Message = StatusPass, "current: managed block matches the standing directives"
 	case brief.DriftStale:
-		r.Status = StatusFail
+		r.Status, r.StatusReason = StatusSkip, ReasonStale
 		r.Message = "stale: managed block differs from the standing directives (" + files + ")"
 		r.FixHint = "run `commandem brief --apply " + name + "`"
 	case brief.DriftMissing:
@@ -671,7 +700,7 @@ func checkDirectiveDrift(name, workingDir string) Result {
 // is due but refused. One constructor, so the health audit and `brief --apply`
 // produce byte-identical findings (same hash, one entry, not two).
 func DeferredDriftResult(name, reason string) Result {
-	r := Result{Name: "directive_drift", Status: StatusFail, State: string(brief.DriftDeferred),
+	r := Result{Name: "directive_drift", Status: StatusSkip, StatusReason: ReasonStale, State: string(brief.DriftDeferred),
 		Message: "deferred: a sync is due but was refused (" + reason + ")"}
 	if reason == "dirty_tracked_guidance" {
 		r.FixHint = "commit or discard the local guidance edits, then run `commandem brief --apply " + name + "`"
@@ -693,6 +722,7 @@ func MergeFinding(prev ProjectState, c Result, now time.Time) ProjectState {
 	for _, f := range prev.Findings {
 		if f.Check == c.Name && f.ResolvedAt == nil {
 			if c.Status != StatusPass && f.Hash == h {
+				f.StatusReason = c.StatusReason
 				have = true
 			} else {
 				t := now
@@ -702,7 +732,7 @@ func MergeFinding(prev ProjectState, c Result, now time.Time) ProjectState {
 		next.Findings = append(next.Findings, f)
 	}
 	if c.Status != StatusPass && !have {
-		next.Findings = append(next.Findings, Finding{Check: c.Name, Status: c.Status, Message: c.Message, Hash: h, FirstSeen: now})
+		next.Findings = append(next.Findings, Finding{Check: c.Name, Status: c.Status, StatusReason: c.StatusReason, Message: c.Message, Hash: h, FirstSeen: now})
 	}
 	return next
 }
@@ -1147,6 +1177,12 @@ func RunDriftCheck(c registry.ProjectConfig) Project {
 
 // RunProjectChecks runs all health checks on a single project.
 func RunProjectChecks(c registry.ProjectConfig) Project {
+	return RunProjectChecksWithHooks(c, nil)
+}
+
+// RunProjectChecksWithHooks also honors a primary repo's explicit request
+// for managed-hook checks, including a targeted health --apply.
+func RunProjectChecksWithHooks(c registry.ProjectConfig, requestedHooks map[string]bool) Project {
 	hp := Project{
 		ProjectName: c.Name,
 		WorkingDir:  c.WorkingDir,
@@ -1166,10 +1202,10 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 	// branches are excluded from the stale count. Read-only, best-effort.
 	ackedBranches := LoadState().Projects[c.Name].AckedBranches
 
-	// Effective forge + per-hook posture (manifest > global > default). Absent
-	// everywhere = forge github + every hook enabled (today's behavior), so the
-	// hook checks below run exactly as before unless a user opted out.
-	posture := LoadPosture(c.WorkingDir)
+	gitDir, commonDir, _ := gitguard.ResolveGitDirs(c.WorkingDir)
+	workbench := workbenchlane.IsLaneProject(c.Tags, c.WorkingDir) || gitDir != commonDir
+	commandem := isCommandemCheckout(c.WorkingDir)
+	primaryCommandem := commandem && !workbench
 
 	checks := []Result{
 		// Commandem-readiness first: a registered project should carry the
@@ -1180,19 +1216,21 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 		checkRoadmap(c.WorkingDir),
 		checkRoadmapCurrency(c.WorkingDir),
 		checkPolicyReadable(c.WorkingDir),
-		checkPreCommitHooks(c.WorkingDir),
-		checkRoadmapPushBinding(c.WorkingDir, posture),
-		checkMemoryCaptureHook(c.WorkingDir, posture),
-		checkTicketStampHook(c.WorkingDir, posture),
+	}
+	if !workbench {
+		checks = append(checks, checkPreCommitHooks(c.WorkingDir))
+		checks = append(checks, checkManagedHooks(c.WorkingDir, primaryCommandem, requestedHooks)...)
+	}
+	checks = append(checks,
 		checkTestDirectory(c.WorkingDir),
 		checkLinterConfigured(c.WorkingDir),
 		checkTrunkBased(c.WorkingDir, ackedBranches),
 		checkGitClean(c.WorkingDir),
 		checkCLAUDEMDBrief(c.Name, c.WorkingDir),
-	}
+	)
 	// A workbench inherits its guidance from trunk, so it is never an
 	// independently stale project (brief skips it the same way).
-	if !brief.IsAgentWorkbenchConfig(c) {
+	if !workbench {
 		checks = append(checks, checkDirectiveDrift(c.Name, c.WorkingDir))
 	}
 	checks = append(checks,
@@ -1201,14 +1239,13 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 		checkLargeFiles(c.WorkingDir),
 		checkBackupStatus(c.WorkingDir),
 	)
-	if isCommandemCheckout(c.WorkingDir) {
+	if commandem {
 		checks = append(checks, checkCheckoutBinaryShadow(c.WorkingDir))
-		if !brief.IsAgentWorkbenchConfig(c) {
-			checks = append(checks, checkFullSuite(c.WorkingDir))
-			checks = append(checks, checkInstalledLag(c.WorkingDir))
-		}
 	}
-	checks = append(checks, checkResearchReproducibility(c.WorkingDir)...)
+	if primaryCommandem {
+		checks = append(checks, checkFullSuite(c.WorkingDir), checkInstalledLag(c.WorkingDir))
+		checks = append(checks, checkResearchReproducibility(c.WorkingDir)...)
+	}
 
 	hp.Checks = checks
 	hp.Total = len(checks)
@@ -1329,7 +1366,7 @@ func accountParityChecks() []Result {
 		}
 		parts = append(parts, g.Account+" lacks "+strings.Join(what, ", "))
 	}
-	return []Result{{Name: "account_parity", Status: StatusFail, State: "stale",
+	return []Result{{Name: "account_parity", Status: StatusSkip, StatusReason: ReasonStale, State: "stale",
 		Message: strings.Join(parts, "; "),
 		FixHint: "compare the named account home with the default home (~/.claude) and copy what is missing; nothing is copied automatically"}}
 }
@@ -1502,6 +1539,10 @@ func ApplyFix(name, workingDir string, c *Result) bool {
 	// is fixed by removing it, not installing it.
 	if c.Status == StatusSkip {
 		switch c.Name {
+		case "linter_configured":
+			return applyFixLinter(workingDir, c)
+		case "claudemd_brief":
+			return applyFixBrief(name, workingDir, c)
 		case "roadmap_push_binding", "memory_capture_hook", "ticket_stamp_hook":
 			return applyRemoveHook(c.Name, workingDir, c)
 		}
@@ -1855,7 +1896,7 @@ func applyFixLinter(workingDir string, c *Result) bool {
 				"commandem: write ruff.toml in %s: %v\n", workingDir, err)
 			return false
 		}
-		c.Status = StatusPass
+		c.Status, c.StatusReason = StatusPass, ""
 		c.Message = "ruff (applied)"
 		fmt.Printf("    (applied) created ruff.toml in %s\n", workingDir)
 		return true
@@ -1871,7 +1912,7 @@ func applyFixLinter(workingDir string, c *Result) bool {
 				"commandem: write .eslintrc.json in %s: %v\n", workingDir, err)
 			return false
 		}
-		c.Status = StatusPass
+		c.Status, c.StatusReason = StatusPass, ""
 		c.Message = "eslint (applied)"
 		fmt.Printf("    (applied) created .eslintrc.json in %s\n", workingDir)
 		return true

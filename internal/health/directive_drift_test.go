@@ -19,7 +19,7 @@ func TestDirectiveDriftFlagsStaleBlock(t *testing.T) {
 	}
 	briefGuardWrite(t, brief.DirectivesPath(), briefGuardNew)
 	r := checkDirectiveDrift(briefGuardProject, f.project)
-	if r.Name != "directive_drift" || r.Status != StatusFail || r.State != "stale" ||
+	if r.Name != "directive_drift" || r.Status != StatusSkip || r.StatusReason != ReasonStale || r.State != "stale" ||
 		!strings.Contains(r.FixHint, "commandem brief --apply "+briefGuardProject) {
 		t.Fatalf("stale block not flagged: %+v", r)
 	}
@@ -36,7 +36,7 @@ func TestDirectiveDriftReportsDirtyGuidanceDeferred(t *testing.T) {
 	briefGuardDirty(t, f, "CLAUDE.md", "unstaged")
 	before := briefGuardSnapshot(t, f)
 	r := checkDirectiveDrift(briefGuardProject, f.project)
-	if r.Status != StatusFail || r.State != "deferred" || !strings.Contains(r.Message, "dirty_tracked_guidance") {
+	if r.Status != StatusSkip || r.StatusReason != ReasonStale || r.State != "deferred" || !strings.Contains(r.Message, "dirty_tracked_guidance") {
 		t.Fatalf("dirty guidance must be deferred with its cause: %+v", r)
 	}
 	briefGuardAssertPreserved(t, f, before)
@@ -142,7 +142,7 @@ func TestFleetChecksFlagAccountHomeMissingSettingsAndMemory(t *testing.T) {
 			got = &c
 		}
 	}
-	if got == nil || got.Status != StatusFail || !strings.Contains(got.Message, "work lacks settings.json") ||
+	if got == nil || got.Status != StatusSkip || got.StatusReason != ReasonStale || !strings.Contains(got.Message, "work lacks settings.json") ||
 		!strings.Contains(got.Message, "memory for 1 of 1") {
 		t.Fatalf("parity gap not flagged: %+v", got)
 	}

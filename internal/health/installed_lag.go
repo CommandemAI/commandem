@@ -92,7 +92,7 @@ func checkInstalledLag(dir string) Result {
 		r.Message = "installed commandem " + sha + " is at or ahead of origin/main"
 		return r
 	}
-	r.Status = StatusFail
+	r.StatusReason = ReasonStale
 	r.Message = fmt.Sprintf("installed commandem is %d commits behind main (installed %s)", n, sha)
 	r.FixHint = "From the primary checkout on main HEAD, run: make install-native"
 	return r

@@ -804,6 +804,7 @@ func collectHealthSignals(ctx context.Context, now time.Time) ([]observeSignal, 
 		}
 		byCheck := map[string]int{}
 		counts := map[string]int{}
+		failures := map[string]int{}
 		for _, finding := range projectState.Findings {
 			if finding.ResolvedAt != nil {
 				continue
@@ -811,6 +812,7 @@ func collectHealthSignals(ctx context.Context, now time.Time) ([]observeSignal, 
 			severity := "info"
 			if finding.Status == health.StatusFail {
 				severity = "warning"
+				failures[finding.Check]++
 			}
 			counts[finding.Check]++
 			if i, exists := byCheck[finding.Check]; exists {
@@ -833,7 +835,11 @@ func collectHealthSignals(ctx context.Context, now time.Time) ([]observeSignal, 
 			})
 		}
 		for check, i := range byCheck {
-			out[i].Evidence = fmt.Sprintf("%d unresolved finding%s: %s", counts[check], plural(counts[check]), clipLine(out[i].Evidence, 180))
+			count := counts[check]
+			if failures[check] > 0 {
+				count = failures[check]
+			}
+			out[i].Evidence = fmt.Sprintf("%d unresolved finding%s: %s", count, plural(count), clipLine(out[i].Evidence, 180))
 		}
 	}
 	// Owner-wide health items are one signal for the fleet, never one per project.
@@ -841,9 +847,13 @@ func collectHealthSignals(ctx context.Context, now time.Time) ([]observeSignal, 
 		if c.Status == health.StatusPass {
 			continue
 		}
+		severity := "info"
+		if c.Status == health.StatusFail {
+			severity = "warning"
+		}
 		out = append(out, observeSignal{
 			ID: stableSignalID("health", "fleet", c.Name), Source: "health", Kind: "fleet-health",
-			State: string(c.Status), Severity: "warning", Summary: "All projects: " + c.Name,
+			State: string(c.Status), Severity: severity, Summary: "All projects: " + c.Name,
 			Evidence: clipLine(c.Message, 240), ObservedAt: now.UTC(), FreshUntil: now.Add(7 * 24 * time.Hour),
 			CorrelationKey: "fleet:" + c.Name, Actions: signalActions("open", "retry"),
 		})

@@ -82,6 +82,36 @@ func gitHooksDir(workingDir string) string {
 	return ""
 }
 
+// checkManagedHooks audits Commandem's managed hook set by default only at
+// its primary checkout. Other repos can explicitly request scoped checks.
+func checkManagedHooks(dir string, primaryCommandem bool, requested map[string]bool) []Result {
+	hooks := []struct {
+		name  string
+		check func(string, Posture) Result
+	}{
+		{"roadmap_push_binding", checkRoadmapPushBinding},
+		{"memory_capture_hook", checkMemoryCaptureHook},
+		{"ticket_stamp_hook", checkTicketStampHook},
+	}
+	var posture *Posture
+	results := make([]Result, 0, len(hooks))
+	for _, hook := range hooks {
+		if primaryCommandem || requested[hook.name] {
+			if posture == nil {
+				resolved := LoadPosture(dir)
+				posture = &resolved
+			}
+			results = append(results, hook.check(dir, *posture))
+		} else {
+			results = append(results, Result{
+				Name: hook.name, Status: StatusSkip, StatusReason: ReasonNotConfigured,
+				Message: "managed hook audit is scoped to the primary Commandem checkout; request this check explicitly to inspect this repo",
+			})
+		}
+	}
+	return results
+}
+
 // checkManagedHook is the shared shape of a whole-file distributed hook:
 // missing -> fixable; OURS (marker) but byte-different from the current
 // embedded script -> fixable "outdated" (re-apply UPDATES IN PLACE, so a

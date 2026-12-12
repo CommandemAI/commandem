@@ -24,8 +24,8 @@ func TestCheckFullSuiteSurfacesRedStaleAndGreen(t *testing.T) {
 	}{
 		{"fresh green", `{"schema":1,` + green + `}`, StatusPass},
 		{"red nightly", `{"schema":1,` + green + `,"last_run":{"result":"fail","at":"2026-12-10T11:00:00Z"}}`, StatusFail},
-		{"inconclusive", `{"schema":1,` + green + `,"last_run":{"result":"inconclusive","at":"2026-12-10T11:00:00Z"}}`, StatusFail},
-		{"stale", `{"schema":1,"last_green":{"at":"2026-12-05T10:00:00Z"}}`, StatusFail},
+		{"inconclusive", `{"schema":1,` + green + `,"last_run":{"result":"inconclusive","at":"2026-12-10T11:00:00Z"}}`, StatusSkip},
+		{"stale", `{"schema":1,"last_green":{"at":"2026-12-05T10:00:00Z"}}`, StatusSkip},
 	} {
 		if err := os.WriteFile(ledger, []byte(tc.body), 0o600); err != nil {
 			t.Fatal(err)

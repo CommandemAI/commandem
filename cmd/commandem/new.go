@@ -396,7 +396,11 @@ var gitHookTouchingHealthChecks = map[string]bool{
 // just a finding the project still carries, same as any project a human
 // scaffolded by hand.
 func applyFixableHealthFindings(name, workingDir string, onlyGitHookTouching bool) {
-	hp := health.RunProjectChecks(registry.ProjectConfig{Name: name, WorkingDir: workingDir})
+	var requestedHooks map[string]bool
+	if onlyGitHookTouching {
+		requestedHooks = gitHookTouchingHealthChecks
+	}
+	hp := health.RunProjectChecksWithHooks(registry.ProjectConfig{Name: name, WorkingDir: workingDir}, requestedHooks)
 	for i := range hp.Checks {
 		c := &hp.Checks[i]
 		if !c.Fixable || (c.Status != health.StatusFail && c.Status != health.StatusSkip) {
