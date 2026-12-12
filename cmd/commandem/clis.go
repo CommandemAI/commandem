@@ -54,6 +54,13 @@ type cliReport struct {
 	// `clis --update` would run for it (empty when the method is unknown).
 	InstallMethod string `json:"install_method,omitempty"`
 	UpdateCommand string `json:"update_command,omitempty"`
+	// Additive (2026-12-12, Mission m-da697044): a CLI version is supported
+	// only when this Commandem build declares it (contract/cli-compat.json).
+	// SupportState is supported | newer | unverified | known_broken for the
+	// installed version; LatestSupport is "supported" or "waiting_for_update".
+	SupportState  string `json:"support_state,omitempty"`
+	SupportReason string `json:"support_reason,omitempty"`
+	LatestSupport string `json:"latest_support,omitempty"`
 }
 
 // cliInstalledVersion uses the agent-specific bounded version contract. Unknown

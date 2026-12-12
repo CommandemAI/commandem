@@ -108,6 +108,9 @@ func depsAudit(asJSON bool) int {
 func depsAuditWithSetup(asJSON bool, report setupstate.InventoryReport, reportErr error) int {
 	var checks []depCheck
 	checks = append(checks, setupAgentAccountsDependency(report, reportErr))
+	if c, ok := cliCompatDependency(); ok {
+		checks = append(checks, c)
+	}
 
 	// --- required ---
 	if p := claudebin.Path(); p != "" {

@@ -191,10 +191,19 @@ func printCLITrackingReports(out io.Writer, reports []cliReport) {
 	fmt.Fprintln(out, "Agent CLI versions (official channels; no model canaries):")
 	for _, r := range reports {
 		line := "  " + r.Name + ": " + orDash(r.Installed) + " (" + r.Status + ")"
+		if r.SupportState != "" {
+			line = "  " + r.Name + ": " + orDash(r.Installed) + " (" + r.Status + ", " + r.SupportState + ")"
+		}
 		if r.Latest != "" {
 			line += "; " + r.LatestChannel + " " + r.Latest
 		}
 		fmt.Fprintln(out, line)
+		if r.SupportState != "" && r.SupportState != "supported" {
+			fmt.Fprintln(out, "    support: "+r.SupportState+"; "+r.SupportReason)
+		}
+		if r.LatestSupport == "waiting_for_update" {
+			fmt.Fprintln(out, "    latest "+r.Latest+" is available, waiting for a Commandem update (not installed by --update)")
+		}
 		if r.Note != "" {
 			fmt.Fprintln(out, "    "+r.Note)
 		}

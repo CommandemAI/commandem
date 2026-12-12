@@ -7,3 +7,8 @@ import _ "embed"
 //
 //go:embed agent_modes.json
 var AgentModesJSON string
+
+// CLICompatJSON declares which agent CLI versions a Commandem build supports.
+//
+//go:embed cli-compat.json
+var CLICompatJSON string
