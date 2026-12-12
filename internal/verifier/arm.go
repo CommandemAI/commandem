@@ -181,7 +181,7 @@ func (a *attempt) runCommand(armCtx context.Context, dir string, res *armResult)
 	command := a.req.Check.Command
 	nonce := ""
 	if !a.req.Check.NoPythonWrap {
-		if wrapped, n, cleanup, ok := pycheckPrepare(command); ok {
+		if wrapped, n, cleanup, ok := pycheckPrepare(command, a.env); ok {
 			defer cleanup()
 			command, nonce = wrapped, n
 		}
@@ -204,7 +204,14 @@ func (a *attempt) runCommand(armCtx context.Context, dir string, res *armResult)
 		}
 	}
 	if missing == "" && !sr.TimedOut && sr.StartErr == nil && !sr.Signaled && sr.ExitCode == 0 && res.facts.HarnessTampered == "" {
-		missing = signalMissing(a.req.Check.Command, a.req.Check.CompletionSignal, sr.Output)
+		// A wrapped check has the wrapper's own finish line, so the runner
+		// summary rule (which "pytest -qq" and "-p no:terminal" never print)
+		// is skipped; a declared marker still applies.
+		cmd := a.req.Check.Command
+		if nonce != "" {
+			cmd = ""
+		}
+		missing = signalMissing(cmd, a.req.Check.CompletionSignal, sr.Output)
 	}
 	if len(sr.Output) > a.limit {
 		sr.Output = sr.Output[:a.limit]
