@@ -148,11 +148,7 @@ func autoBriefSkip(root string) string {
 	if err != nil {
 		return "unverified_checkout"
 	}
-	remotes, code, err := guidanceGitRead(git, root, "remote")
-	if err != nil || code != 0 || len(strings.TrimSpace(string(remotes))) != 0 {
-		return "public_or_unverified_remote"
-	}
-	return ""
+	return autoRemoteSkip(git, root)
 }
 
 // ApplyStaleProject refreshes only existing, clean, tracked managed blocks.

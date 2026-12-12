@@ -153,6 +153,17 @@ func TestCheckDirectiveSyncAutoAppliesAndLogsActivity(t *testing.T) {
 	write(public, f.original)
 	track(public)
 	guidanceContractGit(t, public, "remote", "add", "origin", "https://github.com/CommandemAI/commandem.git")
+	guidanceContractGit(t, f.dir, "remote", "add", "origin", "https://github.com/example/private.git")
+	gh := filepath.Join(strings.Split(os.Getenv("PATH"), ":")[0], "gh")
+	if err := os.WriteFile(gh, []byte(`#!/bin/sh
+case "$3" in
+    example/private) printf '{"visibility":"PRIVATE"}\n';;
+    commandemai/commandem) printf '{"visibility":"PUBLIC"}\n';;
+    *) exit 1;;
+esac
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
 	linked := filepath.Join(t.TempDir(), "linked")
 	guidanceContractGit(t, off, "worktree", "add", "--detach", linked)
 	if code, out := execVerb(t, "init", linked, "--name", "linked-fixture"); code != 0 {
@@ -194,6 +205,9 @@ func TestCheckDirectiveSyncAutoAppliesAndLogsActivity(t *testing.T) {
 	log, err := os.ReadFile(support.Path("directive_sync.jsonl"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(string(log), "skipped (public_remote)") {
+		t.Errorf("Log did not disclose the public skip: %s", log)
 	}
 	if !strings.Contains(string(log), guidanceContractProject) || strings.Contains(string(log), `"missing"`) ||
 		strings.Contains(string(log), `"untracked"`) || strings.Contains(string(log), `"current"`) {

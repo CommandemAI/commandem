@@ -65,9 +65,9 @@ type directiveSyncActivityLine struct {
 	ContentHash string   `json:"content_hash"`
 }
 
-func recordDirectiveSyncActivity(projects []string, hash string) error {
+func recordDirectiveSyncActivity(projects []string, hash, outcome string) error {
 	line := directiveSyncActivityLine{
-		TS: time.Now().UTC().Format(time.RFC3339Nano), Outcome: "auto_applied",
+		TS: time.Now().UTC().Format(time.RFC3339Nano), Outcome: outcome,
 		Projects: projects, ContentHash: hash,
 	}
 	data, err := json.Marshal(line)
@@ -172,7 +172,7 @@ func autoSyncDirectives(send notifySender, configs []registry.ProjectConfig, dir
 		if written > 0 {
 			result.Status = "auto_applied"
 			updated = append(updated, config.Name)
-			if err := recordDirectiveSyncActivity([]string{config.Name}, hash); err != nil {
+			if err := recordDirectiveSyncActivity([]string{config.Name}, hash, "auto_applied"); err != nil {
 				fmt.Fprintf(os.Stderr, "commandem: directive-sync activity for %s: %v\n", config.Name, err)
 			}
 		}
@@ -182,6 +182,12 @@ func autoSyncDirectives(send notifySender, configs []registry.ProjectConfig, dir
 				result.Reason = "write_failed"
 			}
 			fmt.Fprintf(os.Stderr, "commandem: directive-sync incomplete for %s (written=%d): %v\n", config.Name, written, err)
+		}
+		switch result.Reason {
+		case "public_remote", "unverified_remote_visibility":
+			if err := recordDirectiveSyncActivity([]string{config.Name}, hash, "skipped ("+result.Reason+")"); err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: directive-sync activity for %s: %v\n", config.Name, err)
+			}
 		}
 		if result.Reason == "dirty_tracked_guidance" {
 			body := fmt.Sprintf("%s has local guidance edits (dirty_tracked_guidance). Review them before running `commandem brief --apply`.", config.Name)
