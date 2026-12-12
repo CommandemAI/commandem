@@ -1,0 +1,28 @@
+[Unit]
+Description=Commandem Server (local intake preview)
+
+[Service]
+Type=exec
+EnvironmentFile=%E/commandem-server/server.env
+LoadCredential=source.key:%E/commandem-server/source.key
+# Earlier systemd versions place user state under the config root.
+StateDirectory=commandem-server-state
+StateDirectoryMode=0700
+ExecStart=/usr/bin/commandem-server --mode local --listen 127.0.0.1:7380 --state ${STATE_DIRECTORY}/intake --secret-file ${CREDENTIALS_DIRECTORY}/source.key --source ${COMMANDEM_SOURCE} --project ${COMMANDEM_PROJECT} --workflow ${COMMANDEM_WORKFLOW}
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=yes
+# A user namespace enables filesystem isolation in the user manager.
+PrivateUsers=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=default.target

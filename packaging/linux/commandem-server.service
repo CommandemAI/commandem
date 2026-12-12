@@ -1,0 +1,42 @@
+[Unit]
+Description=Commandem Server (local intake preview)
+After=network.target
+
+[Service]
+Type=exec
+DynamicUser=yes
+EnvironmentFile=%E/commandem-server/server.env
+LoadCredential=source.key:%E/commandem-server/source.key
+# Use a child directory because the dynamic user's state root may be a symlink.
+StateDirectory=commandem-server
+StateDirectoryMode=0700
+RuntimeDirectory=commandem-server
+RuntimeDirectoryMode=0700
+# A credential ACL for the dynamic UID may add group-mask bits. The server
+# accepts a key only with owner-only mode bits, so copy it as the service UID.
+ExecStartPre=/usr/bin/install -m 0600 ${CREDENTIALS_DIRECTORY}/source.key ${RUNTIME_DIRECTORY}/source.key
+ExecStart=/usr/bin/commandem-server --mode local --listen 127.0.0.1:7380 --state ${STATE_DIRECTORY}/intake --secret-file ${RUNTIME_DIRECTORY}/source.key --source ${COMMANDEM_SOURCE} --project ${COMMANDEM_PROJECT} --workflow ${COMMANDEM_WORKFLOW}
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

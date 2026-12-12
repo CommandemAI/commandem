@@ -1,0 +1,29 @@
+name: commandem
+arch: ${GOARCH}
+platform: linux
+version: ${LINUX_VERSION}
+release: "1"
+section: utils
+maintainer: CommandemAI
+description: Commandem CLI and standalone review intake server
+homepage: https://github.com/CommandemAI/commandem
+license: Apache-2.0
+rpm:
+  buildhost: commandem
+contents:
+  - src: ${LINUX_BIN_DIR}/commandem
+    dst: /usr/bin/commandem
+    expand: true
+  - src: ${LINUX_BIN_DIR}/commandem-server
+    dst: /usr/bin/commandem-server
+    expand: true
+  - src: packaging/linux/commandem-server.service
+    dst: /usr/lib/systemd/system/commandem-server.service
+  - src: packaging/linux/commandem-server-user.service
+    dst: /usr/lib/systemd/user/commandem-server.service
+  - src: LICENSE
+    dst: /usr/share/doc/commandem/LICENSE
+    type: doc
+  - src: THIRD_PARTY_LICENSES.md
+    dst: /usr/share/doc/commandem/THIRD_PARTY_LICENSES.md
+    type: doc
