@@ -1608,7 +1608,8 @@ func mapClaudeEventForAccount(raw []byte, now time.Time, account string) []ChatE
 				msg = "claude reported an error result"
 			}
 			if r.Subtype != "" {
-				msg = r.Subtype + ": " + msg
+				// Suffix, not prefix: the classifiers match the message start.
+				msg += " (" + r.Subtype + ")"
 			}
 			return append(denialNote, ChatEvent{Event: "error", Ts: ts, Message: msg})
 		}

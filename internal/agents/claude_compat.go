@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/CommandemAI/commandem/internal/claudebin"
 	"github.com/CommandemAI/commandem/internal/clitracking"
 )
 
@@ -73,13 +74,26 @@ func claudeVersion(bin string, probe bool) string {
 	claudeVersionProbes.Add(1)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "--version")
-	cmd.WaitDelay = 100 * time.Millisecond
-	out, err := cmd.Output()
-	fields := strings.Fields(string(out))
+	// Neutral cwd and minimal environment: the probe must not see the
+	// caller's project directory or project env, and anything the binary
+	// writes lands in a directory removed afterwards.
 	v := ""
-	if err == nil && len(fields) > 0 {
-		v = fields[0]
+	if dir, derr := os.MkdirTemp("", "commandem-claude-version-"); derr == nil {
+		defer os.RemoveAll(dir)
+		cmd := exec.CommandContext(ctx, bin, "--version")
+		cmd.Dir = dir
+		cmd.Env = claudebin.EnsurePATH([]string{
+			"PATH=" + os.Getenv("PATH"),
+			"HOME=" + os.Getenv("HOME"),
+			"TMPDIR=" + dir,
+			"LANG=" + os.Getenv("LANG"),
+		})
+		cmd.WaitDelay = 100 * time.Millisecond
+		out, err := cmd.Output()
+		fields := strings.Fields(string(out))
+		if err == nil && len(fields) > 0 {
+			v = fields[0]
+		}
 	}
 	claudeVersionCache[k] = v
 	return v

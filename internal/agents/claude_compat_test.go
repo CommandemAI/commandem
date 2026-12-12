@@ -209,3 +209,31 @@ func TestClaudeVersionLearnedFromInitNeedsNoProbe(t *testing.T) {
 		t.Fatal("a remembered version still triggered a probe")
 	}
 }
+
+func TestClaudeVersionProbeIsolated(t *testing.T) {
+	dir := t.TempDir()
+	out := t.TempDir()
+	bin := filepath.Join(dir, "claude")
+	script := "#!/bin/sh\necho stray > agent-output.txt\necho \"$PROJECT_SECRET\" > '" + filepath.Join(out, "env") + "'\npwd > '" + filepath.Join(out, "cwd") + "'\necho '2.1.346 (Claude Code)'\n"
+	if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PROJECT_SECRET", "leaked")
+	t.Chdir(dir)
+	if got := claudeAccountSwitchArgs(bin); !contains(got, "--allow-account-switch") {
+		t.Fatalf("flag missing: %v", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "agent-output.txt")); err == nil {
+		t.Fatal("probe wrote into the caller's working directory")
+	}
+	if b, _ := os.ReadFile(filepath.Join(out, "env")); strings.Contains(string(b), "leaked") {
+		t.Fatal("probe inherited project environment")
+	}
+	cwd, _ := os.ReadFile(filepath.Join(out, "cwd"))
+	if p := strings.TrimSpace(string(cwd)); p == "" || p == dir {
+		t.Fatalf("probe cwd = %q", p)
+	}
+	if m, _ := filepath.Glob(filepath.Join(os.TempDir(), "commandem-claude-version-*")); len(m) != 0 {
+		t.Fatalf("probe temp dir not removed: %v", m)
+	}
+}
