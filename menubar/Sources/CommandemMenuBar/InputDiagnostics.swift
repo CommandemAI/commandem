@@ -130,7 +130,7 @@ enum InputDiagnosticsIO {
         let queues: [(String, DispatchQueue)] = [
             ("main", .main), ("userInitiated", .global(qos: .userInitiated)),
             ("utility", utility), ("background", .global(qos: .background)),
-            ("execPerf", CommandemExec.perfQueue),
+            ("execPerf", CommandemExec.perfWriter.queue),
         ]
         for (name, queue) in queues {
             group.enter()
