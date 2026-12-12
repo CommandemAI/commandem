@@ -670,6 +670,15 @@ func noteGateDemoted(emit func(ChatEvent), why string) {
 // agent runtime (claudeArgs) keeps the $5 backstop, where a runaway
 // loop genuinely needs one.
 func chatArgs(eff policy.Effective, mode, resumeID string, fork bool, model, effort, settingsJSON string, allowElevated, allowOverride bool, tier AutonomyTier) []string {
+	return chatArgsFor(eff, mode, resumeID, fork, model, effort, settingsJSON, allowElevated, allowOverride, tier, false)
+}
+
+// claudeReconnectKey marks the context of a reconnect respawn.
+type claudeReconnectKey struct{}
+
+// chatArgsFor is chatArgs; reconnect marks a respawn after a transient
+// failure, which never runs the binary to learn its version.
+func chatArgsFor(eff policy.Effective, mode, resumeID string, fork bool, model, effort, settingsJSON string, allowElevated, allowOverride bool, tier AutonomyTier, reconnect bool) []string {
 	if mode == "" {
 		mode = "default"
 	}
@@ -714,7 +723,11 @@ func chatArgs(eff policy.Effective, mode, resumeID string, fork bool, model, eff
 	}
 	if resumeID != "" {
 		a = append(a, "--resume", resumeID)
-		a = append(a, claudeAccountSwitchArgs(claudebin.Path())...)
+		if reconnect {
+			a = append(a, claudeAccountSwitchArgsKnown(claudebin.Path())...)
+		} else {
+			a = append(a, claudeAccountSwitchArgs(claudebin.Path())...)
+		}
 		// Fork: resume the prior conversation but branch it into a NEW
 		// session id, leaving the original untouched (claude's documented
 		// --fork-session). Only meaningful alongside --resume.
@@ -1350,6 +1363,14 @@ func mapClaudeEventForAccount(raw []byte, now time.Time, account string) []ChatE
 				Model         string   `json:"model"`
 			}
 			_ = json.Unmarshal(raw, &sc)
+			// init reports the CLI version; remember it so a reconnect
+			// resume needs no `--version` probe of the binary.
+			var ver struct {
+				Version string `json:"claude_code_version"`
+			}
+			if json.Unmarshal(raw, &ver) == nil {
+				rememberClaudeVersion(claudebin.Path(), ver.Version)
+			}
 			// Keep the MCP, tool, skill and plugin lists for a session-info
 			// panel, and say so when an MCP server failed to connect.
 			info := parseClaudeInit(raw)
@@ -1786,7 +1807,7 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 		if tierErr != nil {
 			return nil, nil, nil, false, tierErr
 		}
-		argv := chatArgs(eff, opts.Mode, *resumeID, opts.Fork, opts.Model, opts.Effort, settingsJSON, allowElevated, allowOverride, opts.Autonomy)
+		argv := chatArgsFor(eff, opts.Mode, *resumeID, opts.Fork, opts.Model, opts.Effort, settingsJSON, allowElevated, allowOverride, opts.Autonomy, ctx.Value(claudeReconnectKey{}) != nil)
 		if opts.Incognito {
 			argv = append(argv, "--no-session-persistence")
 		}
@@ -3020,7 +3041,7 @@ func chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer, close
 				}
 			}
 			newCmd, newStdin, newStdoutReader, fellBack, serr = spawnClaudeAttempt(
-				ctx, privacyAutomaticOpts(opts, "startup"), &opts.ResumeID, &stderr, claudeBin, eff, settingsJSON, allowElevated, allowOverride, tlog)
+				context.WithValue(ctx, claudeReconnectKey{}, true), privacyAutomaticOpts(opts, "startup"), &opts.ResumeID, &stderr, claudeBin, eff, settingsJSON, allowElevated, allowOverride, tlog)
 			if serr != nil {
 				var privacyFailure *privacyPreflightFailure
 				if errors.As(serr, &privacyFailure) {
