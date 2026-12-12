@@ -17,6 +17,9 @@ func TestCheckFullSuiteSurfacesRedStaleAndGreen(t *testing.T) {
 	}
 	ledger := filepath.Join(t.TempDir(), "l.json")
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	if got := checkFullSuiteAt(dir, ledger, now); got.Status != StatusFail {
+		t.Errorf("configured suite without a run must fail: %+v", got)
+	}
 	green := `"last_green":{"at":"2026-12-10T10:00:00Z"}`
 	for _, tc := range []struct {
 		name, body string

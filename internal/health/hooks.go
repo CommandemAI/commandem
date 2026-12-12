@@ -97,7 +97,7 @@ func checkManagedHooks(dir string, primaryCommandem bool, requested map[string]b
 	hooksDir := gitHooksDir(dir)
 	results := make([]Result, 0, len(hooks))
 	for _, hook := range hooks {
-		_, configured := posture.hooks[hook.name]
+		configured := posture.manifestHooks[hook.name]
 		if primaryCommandem || configured || requested[hook.name] || hookFilePresent(hooksDir, hookFiles[hook.name].file) {
 			results = append(results, hook.check(dir, posture))
 		} else {
