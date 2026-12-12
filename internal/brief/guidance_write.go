@@ -71,12 +71,13 @@ type guidanceSnapshot struct {
 // projection: Apply uses private snapshots, not caller-mutable exported fields.
 // This is a checked-preimage protocol, not a multi-file filesystem transaction.
 type GuidancePlan struct {
-	Targets []GuidanceTarget
-	root    string
-	mirrors bool
-	files   []guidanceSnapshot
-	mu      sync.Mutex
-	used    bool
+	Targets        []GuidanceTarget
+	root           string
+	mirrors        bool
+	requireTracked bool
+	files          []guidanceSnapshot
+	mu             sync.Mutex
+	used           bool
 }
 
 var guidanceNames = []string{"CLAUDE.md", "AGENTS.md", "GEMINI.md"}
@@ -128,7 +129,7 @@ func PlanGuidance(workingDir, composed string, mirrors, refreshLessons bool) (*G
 			// Preview must not offer writes that the current tracked state
 			// already forbids. This is only a point-in-time check: Apply
 			// still rechecks Git and preimages before any replacement.
-			if err := guidanceCheckGit(root); err != nil {
+			if err := guidanceCheckGit(root, false); err != nil {
 				return nil, err
 			}
 			break
@@ -180,7 +181,7 @@ func (p *GuidancePlan) preflight() error {
 			return err
 		}
 	}
-	return guidanceCheckGit(p.root)
+	return guidanceCheckGit(p.root, p.requireTracked)
 }
 
 func guidanceCheckPreimage(root string, file guidanceSnapshot) error {
@@ -411,17 +412,17 @@ func (p *GuidancePlan) appendReceipt(f *os.File, origin WriteOrigin, operation, 
 	return nil
 }
 
-func guidanceCheckGit(root string) error {
+func guidanceCheckGit(root string, requireTracked bool) error {
 	git, err := exec.LookPath("git")
 	if err != nil {
-		if guidanceGitMarker(root) {
+		if requireTracked || guidanceGitMarker(root) {
 			return guidanceFailure("guidance_git_state_unknown", "")
 		}
 		return nil
 	}
 	inside, code, err := guidanceGitRead(git, root, "rev-parse", "--is-inside-work-tree")
 	if err != nil || code != 0 || strings.TrimSpace(string(inside)) != "true" {
-		if guidanceGitMarker(root) || err != nil {
+		if requireTracked || guidanceGitMarker(root) || err != nil {
 			return guidanceFailure("guidance_git_state_unknown", "")
 		}
 		return nil // A plain non-Git project keeps its existing supported path.
@@ -471,6 +472,7 @@ func guidanceCheckGit(root string) error {
 	if err != nil || code != 0 {
 		return guidanceFailure("guidance_git_state_unknown", "")
 	}
+	trackedNames := make(map[string]bool)
 	for _, entry := range bytes.Split(tracked, []byte{0}) {
 		if len(entry) == 0 {
 			continue
@@ -480,6 +482,14 @@ func guidanceCheckGit(root string) error {
 		// evidence that a tracked guidance file is clean.
 		if len(entry) < 3 || entry[0] != 'H' || entry[1] != ' ' {
 			return guidanceFailure("guidance_git_state_unknown", "")
+		}
+		trackedNames[string(entry[2:])] = true
+	}
+	if requireTracked {
+		for _, name := range Targets(root, false) {
+			if !trackedNames[name] {
+				return guidanceFailure("untracked_guidance", name)
+			}
 		}
 	}
 	args = append([]string{"status", "--porcelain=v1", "-z", "--untracked-files=no", "--"}, guidanceNames...)
