@@ -1473,9 +1473,9 @@ func stallTimeout() time.Duration {
 }
 
 // stallWatchdog wraps a claude turn's stdout pipe to detect silence. Read
-// forwards to the underlying reader and resets the stall clock on any
-// non-empty read; run (in its own goroutine) cancels the turn the moment
-// `window` passes with no Read activity, and fired records that THIS
+// forwards bytes unchanged and resets the stall clock on complete progress
+// events, never keep_alive transport heartbeats. run cancels the turn when
+// `window` passes without progress, and fired records that THIS
 // watchdog -- not the outer turnTimeout or an outer caller's ctx -- is why
 // the process died, so the caller can report a diagnosis instead of a blank
 // error. Read/fired are safe to call concurrently: run only ever WRITES to
@@ -1486,6 +1486,8 @@ type stallWatchdog struct {
 	reset     chan struct{}
 	mu        sync.Mutex
 	firedFlag bool
+	line      []byte // owned by Read; bounded by the stream scanner's limit
+	oversize  bool
 }
 
 func newStallWatchdog(r io.Reader) *stallWatchdog {
@@ -1494,11 +1496,28 @@ func newStallWatchdog(r io.Reader) *stallWatchdog {
 
 func (w *stallWatchdog) Read(p []byte) (int, error) {
 	n, err := w.r.Read(p)
-	if n > 0 {
-		select {
-		case w.reset <- struct{}{}:
-		default:
+	for _, b := range p[:n] {
+		if b != '\n' {
+			if len(w.line) < maxStreamLineBytes && !w.oversize {
+				w.line = append(w.line, b)
+			} else {
+				w.oversize = true
+			}
+			continue
 		}
+		if !w.oversize {
+			var event struct {
+				Type string `json:"type"`
+			}
+			if json.Unmarshal(w.line, &event) == nil && knownClaudeTypes[event.Type] && event.Type != "keep_alive" {
+				select {
+				case w.reset <- struct{}{}:
+				default:
+				}
+			}
+		}
+		w.line = w.line[:0]
+		w.oversize = false
 	}
 	return n, err
 }
@@ -1510,8 +1529,8 @@ func (w *stallWatchdog) fired() bool {
 }
 
 // run blocks until ctx is done (the caller stops watching -- the normal
-// case, once the turn's stdout hits EOF) or `window` passes with no Read
-// activity, in which case it calls cancel and records that it fired.
+// case, once the turn's stdout hits EOF) or `window` passes with no progress
+// events, in which case it calls cancel and records that it fired.
 func (w *stallWatchdog) run(ctx context.Context, window time.Duration, cancel context.CancelFunc) {
 	timer := time.NewTimer(window)
 	defer timer.Stop()
@@ -1794,6 +1813,7 @@ func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, e
 	withResume = append(withResume, base[:n-1]...)
 	if resumeID != "" {
 		withResume = append(withResume, "--resume", resumeID)
+		withResume = append(withResume, claudeAccountSwitchArgs(claudeBin)...)
 	}
 	withResume = append(withResume, base[n-1])
 	args := withStreamJSON(withResume)
