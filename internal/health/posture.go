@@ -46,7 +46,8 @@ type Posture struct {
 	// value), manifest overriding global overriding the built-in "github".
 	Forge string
 	// hooks holds explicit effective preferences. An absent hook defaults to enabled.
-	hooks map[string]bool
+	hooks         map[string]bool
+	manifestHooks map[string]bool
 }
 
 // ForgeActive reports whether a code-forge is in play (anything other than the
@@ -110,6 +111,7 @@ func resolveHook(manifest, global *bool) bool {
 // it is unit-testable without touching disk.
 func ResolvePosture(mForge string, mHooks registry.HooksConfig, gForge string, gHooks support.HooksPref) Posture {
 	hooks := map[string]bool{}
+	manifestHooks := map[string]bool{}
 	for _, pref := range []struct {
 		name             string
 		manifest, global *bool
@@ -118,11 +120,14 @@ func ResolvePosture(mForge string, mHooks registry.HooksConfig, gForge string, g
 		{"memory_capture_hook", mHooks.MemoryCaptureHook, gHooks.MemoryCaptureHook},
 		{"ticket_stamp_hook", mHooks.TicketStampHook, gHooks.TicketStampHook},
 	} {
+		if pref.manifest != nil {
+			manifestHooks[pref.name] = true
+		}
 		if pref.manifest != nil || pref.global != nil {
 			hooks[pref.name] = resolveHook(pref.manifest, pref.global)
 		}
 	}
-	return Posture{Forge: resolveForge(mForge, gForge), hooks: hooks}
+	return Posture{Forge: resolveForge(mForge, gForge), hooks: hooks, manifestHooks: manifestHooks}
 }
 
 // LoadPosture reads a project's effective posture from disk: its in-repo

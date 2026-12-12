@@ -138,6 +138,29 @@ func TestCheckDirectiveSyncAutoAppliesAndLogsActivity(t *testing.T) {
 	write(dirty, dirtyBlock)
 	write(untracked, f.original)
 
+	off := seedDirectiveSyncProject(t, "opted-out")
+	write(off, f.original)
+	track(off)
+	manifest := filepath.Join(off, "commandem.toml")
+	data, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(manifest, append([]byte("brief = 'off'\n"), data...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	public := seedDirectiveSyncProject(t, "public-remote")
+	write(public, f.original)
+	track(public)
+	guidanceContractGit(t, public, "remote", "add", "origin", "https://github.com/CommandemAI/commandem.git")
+	linked := filepath.Join(t.TempDir(), "linked")
+	guidanceContractGit(t, off, "worktree", "add", "--detach", linked)
+	if code, out := execVerb(t, "init", linked, "--name", "linked-fixture"); code != 0 {
+		t.Fatalf("init linked: %s", out)
+	}
+	if code, out := execVerb(t, "add", linked); code != 0 {
+		t.Fatalf("add linked: %s", out)
+	}
 	cs := &captureSender{}
 	if err := checkDirectiveSync(cs.send); err != nil {
 		t.Fatal(err)
@@ -153,6 +176,20 @@ func TestCheckDirectiveSyncAutoAppliesAndLogsActivity(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(cs.calls, "\n"), "dirty_tracked_guidance") {
 		t.Errorf("dirty guidance did not ask the owner: %v", cs.calls)
+	}
+	if read(off) != f.original || read(public) != f.original || read(linked) != f.original {
+		t.Error("opted-out, remote or linked checkout was changed")
+	}
+	if !strings.Contains(strings.Join(cs.calls, "\n"), "Directives updated") {
+		t.Errorf("missing auto-update summary: %v", cs.calls)
+	}
+	write(dirty, f.original)
+	before := len(cs.calls)
+	if err := checkDirectiveSync(cs.send); err != nil {
+		t.Fatal(err)
+	}
+	if read(dirty) != f.original || len(cs.calls) != before {
+		t.Error("same directive hash retried deferred work or sent another notice")
 	}
 	log, err := os.ReadFile(support.Path("directive_sync.jsonl"))
 	if err != nil {
@@ -174,5 +211,22 @@ func TestCheckDirectiveSyncNoProjectsIsQuiet(t *testing.T) {
 	}
 	if len(cs.calls) != 0 {
 		t.Fatalf("send called %d times with no registered projects, want 0", len(cs.calls))
+	}
+}
+
+func TestCheckDirectiveSyncAutoRefusesAgentAndPlugin(t *testing.T) {
+	for _, key := range []string{"COMMANDEM_AGENT_RUN", "COMMANDEM_PLUGIN"} {
+		t.Run(key, func(t *testing.T) {
+			f := guidanceContractNew(t)
+			guidanceContractDirectiveChange(t, f)
+			t.Setenv(key, "1")
+			if err := checkDirectiveSync((&captureSender{}).send); err != nil {
+				t.Fatal(err)
+			}
+			got, err := os.ReadFile(filepath.Join(f.dir, "CLAUDE.md"))
+			if err != nil || string(got) != f.original {
+				t.Fatalf("%s allowed an automatic write (read error: %v)", key, err)
+			}
+		})
 	}
 }
