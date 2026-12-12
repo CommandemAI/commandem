@@ -178,11 +178,32 @@ func (a *attempt) timeoutCause(armCtx context.Context) (cause, hit string, ended
 }
 
 func (a *attempt) runCommand(armCtx context.Context, dir string, res *armResult) {
-	sr := a.shell(armCtx, dir, a.req.Check.Command)
+	command := a.req.Check.Command
+	nonce := ""
+	if !a.req.Check.NoPythonWrap {
+		if wrapped, n, cleanup, ok := pycheckPrepare(command); ok {
+			defer cleanup()
+			command, nonce = wrapped, n
+		}
+	}
+	sr := a.shell(armCtx, dir, command)
 	// The signal is looked for in the whole output; the cap below keeps the
 	// head, which would cut a summary line printed at the end.
 	missing := ""
-	if !sr.TimedOut && sr.StartErr == nil && !sr.Signaled && sr.ExitCode == 0 {
+	if nonce != "" {
+		// The wrapper reports tampering and completion itself.
+		done, tampered, incomplete := pycheckVerdict(sr.Output, nonce)
+		switch {
+		case tampered != "":
+			res.facts.HarnessTampered = tampered
+		case sr.ExitCode == 0 && !done:
+			missing = "the Python check exited 0 but the wrapper never saw it finish"
+			if incomplete != "" {
+				missing += " (" + incomplete + ")"
+			}
+		}
+	}
+	if missing == "" && !sr.TimedOut && sr.StartErr == nil && !sr.Signaled && sr.ExitCode == 0 && res.facts.HarnessTampered == "" {
 		missing = signalMissing(a.req.Check.Command, a.req.Check.CompletionSignal, sr.Output)
 	}
 	if len(sr.Output) > a.limit {
@@ -206,6 +227,9 @@ func (a *attempt) runCommand(armCtx context.Context, dir string, res *armResult)
 		res.fail("the check was killed by a signal")
 	case InfraForExit(sr.ExitCode) != "":
 		res.fail(InfraForExit(sr.ExitCode))
+	case res.facts.HarnessTampered != "":
+		res.facts.Status = gatecontract.ResultRejected
+		res.rec.Observed = string(gatecontract.ResultRejected)
 	case sr.ExitCode == 0 && missing != "":
 		// Not a behavioural reject: nothing was shown to fail, so it can never
 		// count as the base arm's red.

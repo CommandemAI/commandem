@@ -49,14 +49,17 @@ func Classify(f Facts) (Outcome, string) {
 	if !f.Changed {
 		return NotDiscriminating, "the check does not discriminate: the work is identical to the base"
 	}
-	if f.Work.SignalMissing != "" {
-		return Failed, "check failed: " + f.Work.SignalMissing
-	}
-	if f.Work.BehavioralReject || f.Work.Status == gatecontract.ResultRejected {
+	if f.Work.SignalMissing == "" && (f.Work.BehavioralReject || f.Work.Status == gatecontract.ResultRejected) {
 		return Failed, "check failed: the work arm was rejected"
 	}
 	if !f.Base.BehavioralReject {
 		return NotDiscriminating, "the check does not discriminate: it did not fail on the unchanged base for a behavioural reason (" + baseWhy(f.Base) + ")"
+	}
+	// A work arm that exited 0 without the check's completion signal is
+	// judged after the base arm: a base that was not red makes the check
+	// non-discriminating whatever the work did.
+	if f.Work.SignalMissing != "" {
+		return Failed, "check failed: " + f.Work.SignalMissing
 	}
 	if f.Work.Status == gatecontract.ResultInconclusive && f.Work.ManualRemaining > 0 {
 		return NeedsPerson, fmt.Sprintf("passed; %d item(s) need a person", f.Work.ManualRemaining)
@@ -99,6 +102,9 @@ func tamperReason(f Facts) string {
 		}
 		if a.TrackedChanged {
 			parts = append(parts, string(a.Label)+" arm changed tracked files")
+		}
+		if a.HarnessTampered != "" {
+			parts = append(parts, string(a.Label)+" arm: the test harness was tampered with: "+a.HarnessTampered)
 		}
 		if a.Status == gatecontract.ResultTampered && len(f.ProtectedChanged) == 0 {
 			parts = append(parts, string(a.Label)+" arm reported tampering")
