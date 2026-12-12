@@ -59,9 +59,6 @@ func runCLITrackingAndUpdates(cmd *cobra.Command, args []string, tracking cliTra
 		}
 		return 2
 	}
-	if tracking.RecordInstalled != nil {
-		tracking.RecordInstalled(reports)
-	}
 	policy, policyErr := readPolicy()
 	autoState := "off"
 	if policyErr != nil {
@@ -125,6 +122,11 @@ func runCLITrackingAndUpdates(cmd *cobra.Command, args []string, tracking cliTra
 		covered := map[string]bool{}
 		for _, attempt := range attempts {
 			covered[attempt.Plan.Name] = true
+		}
+		// Like the lag record, state is written only by the daily --notify job;
+		// a plain `clis` stays read-only.
+		if tracking.RecordInstalled != nil {
+			tracking.RecordInstalled(reports)
 		}
 		var drift []string
 		if tracking.RecordLag != nil {

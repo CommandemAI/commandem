@@ -13,7 +13,7 @@ import (
 
 const cliInstalledVersionsFile = "cli-installed-versions.json"
 
-// recordCLIInstalledVersions keeps the installed versions `clis` last observed,
+// recordCLIInstalledVersions keeps the versions the daily `clis --notify` job saw,
 // so doctor can judge them without launching any CLI.
 func recordCLIInstalledVersions(reports []cliReport) {
 	seen := map[string]string{}
@@ -55,6 +55,6 @@ func cliCompatDependency() (depCheck, bool) {
 	}
 	sort.Strings(flagged)
 	return dep("cli-versions", depWarn, false,
-		"unverified with this Commandem build (as of the last `commandem clis`): "+strings.Join(flagged, ", "),
+		"unverified with this Commandem build (as of the last daily `commandem clis --notify` check): "+strings.Join(flagged, ", "),
 		"run `commandem clis`; a Commandem update declares newer versions"), true
 }
