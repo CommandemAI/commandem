@@ -4,7 +4,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/CommandemAI/commandem/internal/brief"
 
 	"github.com/CommandemAI/commandem/internal/support"
 )
@@ -96,38 +99,68 @@ func TestCheckDirectiveSyncAskNotifiesOnceThenDedupes(t *testing.T) {
 	}
 }
 
-// TestCheckDirectiveSyncAutoAppliesAndLogsActivity: "auto" mode writes the
-// managed block directly (no notification) and records an informational
-// activity event instead.
 func TestCheckDirectiveSyncAutoAppliesAndLogsActivity(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	dir := seedDirectiveSyncProject(t, "autoproj")
-	prefs, err := support.LoadPreferences()
+	f := guidanceContractNew(t)
+	guidanceContractDirectiveChange(t, f)
+	missing := seedDirectiveSyncProject(t, "missing")
+	current := seedDirectiveSyncProject(t, "current")
+	dirty := seedDirectiveSyncProject(t, "dirty")
+	untracked := seedDirectiveSyncProject(t, "untracked")
+	directives, _, err := brief.LoadOrScaffoldDirectives()
 	if err != nil {
 		t.Fatal(err)
 	}
-	prefs.DirectiveSync = "auto"
-	if err := support.SavePreferences(prefs); err != nil {
-		t.Fatal(err)
+	write := func(dir, contents string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "CLAUDE.md"), []byte(contents), 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
+	read := func(dir string) string {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(dir, "CLAUDE.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	track := func(dir string) {
+		t.Helper()
+		guidanceContractGit(t, dir, "add", "--", "CLAUDE.md")
+		guidanceContractGit(t, dir, "commit", "-qm", "guidance baseline")
+	}
+	currentBlock := brief.RenderBlock(brief.ComposeForProjectWithoutLessons("current", current, "", directives))
+	write(current, currentBlock)
+	track(current)
+	write(dirty, f.original)
+	track(dirty)
+	dirtyBlock := "Local change\n" + f.original
+	write(dirty, dirtyBlock)
+	write(untracked, f.original)
 
 	cs := &captureSender{}
 	if err := checkDirectiveSync(cs.send); err != nil {
-		t.Fatalf("checkDirectiveSync: %v", err)
+		t.Fatal(err)
 	}
-	if len(cs.calls) != 0 {
-		t.Fatalf("send called %d times under auto, want 0 (no notification): %v", len(cs.calls), cs.calls)
+	if !strings.Contains(read(f.dir), "Deliver the exact synthetic directive.") {
+		t.Error("did not refresh clean tracked drift")
 	}
-	if _, err := os.Stat(filepath.Join(dir, "CLAUDE.md")); err != nil {
-		t.Fatalf("auto mode did not write CLAUDE.md: %v", err)
+	if read(current) != currentBlock || read(dirty) != dirtyBlock || read(untracked) != f.original {
+		t.Error("current, dirty or untracked guidance changed")
 	}
-	logPath := support.Path("directive_sync.jsonl")
-	data, err := os.ReadFile(logPath)
+	if _, err := os.Stat(filepath.Join(missing, "CLAUDE.md")); !os.IsNotExist(err) {
+		t.Error("auto created missing guidance")
+	}
+	if !strings.Contains(strings.Join(cs.calls, "\n"), "dirty_tracked_guidance") {
+		t.Errorf("dirty guidance did not ask the owner: %v", cs.calls)
+	}
+	log, err := os.ReadFile(support.Path("directive_sync.jsonl"))
 	if err != nil {
-		t.Fatalf("directive_sync.jsonl not written: %v", err)
+		t.Fatal(err)
 	}
-	if len(data) == 0 {
-		t.Fatal("directive_sync.jsonl is empty")
+	if !strings.Contains(string(log), guidanceContractProject) || strings.Contains(string(log), `"missing"`) ||
+		strings.Contains(string(log), `"untracked"`) || strings.Contains(string(log), `"current"`) {
+		t.Errorf("Log did not disclose only the project that was updated: %s", log)
 	}
 }
 

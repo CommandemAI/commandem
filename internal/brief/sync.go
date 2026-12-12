@@ -118,6 +118,29 @@ func ApplyProject(c registry.ProjectConfig, directives, group string, mirrors bo
 	return written, err
 }
 
+// ApplyStaleProject refreshes only existing, clean, tracked managed blocks.
+// It preserves the explicit brief writer's project preflight and receipts.
+func ApplyStaleProject(c registry.ProjectConfig, directives, group string) (Drift, int, error) {
+	composed := ComposeForProjectWithoutLessons(c.Name, c.WorkingDir, group, directives)
+	drift := ClassifyDrift(c.WorkingDir, composed, ComposeForProject(c.Name, c.WorkingDir, group, directives))
+	if drift.State != DriftStale {
+		return drift, 0, nil
+	}
+	plan, err := PlanGuidance(c.WorkingDir, composed, false, false)
+	if err != nil {
+		return drift, 0, err
+	}
+	for _, target := range plan.Targets {
+		switch target.Action {
+		case ActionCreate, ActionAppend, ActionSkip:
+			return drift, 0, guidanceFailure("preimage_changed", target.Name)
+		}
+	}
+	plan.requireTracked = true
+	written, err := plan.Apply(WriteOrigin{Writer: "directive_sync_auto", Trigger: "notify_tick"})
+	return drift, written, err
+}
+
 // ContentHash returns a stable sha256 of everything that can change a
 // project's composed managed block from the SOURCE side: the directives
 // text and the enabled module config (a module toggle changes Compose's
