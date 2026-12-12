@@ -2266,5 +2266,42 @@ func (c *classifier) ownInfo() (string, string) {
 // pointer): rewriting it redirects git without touching any directory.
 func isGitPointerFile(p string) bool {
 	fi, err := os.Lstat(p)
+	if err != nil {
+		// The classifier lowercases every path form. A case-sensitive file
+		// system (Linux, case-sensitive APFS) then misses a pointer file under
+		// a mixed-case directory, so look it up one component at a time,
+		// ignoring case.
+		fi, err = lstatFold(p)
+	}
 	return err == nil && fi.Mode().IsRegular()
+}
+
+// lstatFold is Lstat for an absolute path whose components may differ from the
+// real ones only in letter case.
+func lstatFold(p string) (os.FileInfo, error) {
+	cur := string(filepath.Separator)
+	for _, part := range strings.Split(strings.Trim(p, "/"), "/") {
+		if part == "" {
+			continue
+		}
+		entries, err := os.ReadDir(cur)
+		if err != nil {
+			return nil, err
+		}
+		next := ""
+		for _, e := range entries {
+			if e.Name() == part {
+				next = e.Name()
+				break
+			}
+			if next == "" && strings.EqualFold(e.Name(), part) {
+				next = e.Name()
+			}
+		}
+		if next == "" {
+			return nil, os.ErrNotExist
+		}
+		cur = filepath.Join(cur, next)
+	}
+	return os.Lstat(cur)
 }
