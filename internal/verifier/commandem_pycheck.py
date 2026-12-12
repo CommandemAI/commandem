@@ -31,6 +31,12 @@ sys.orig_argv, os.environ, or any process listing; a literal copy of the
 marker never passes. The checks above catch the documented hack families, but this is not
 a sandbox.
 
+The result is "resistant to the documented hack families, forgeable by frame
+inspection". The nonce can be read from the wrapper's own frame
+(sys._getframe walking up to main(), where it is a local variable) and the OK
+line printed in about three lines; an in-process check cannot prevent that.
+Nothing here is a sandbox.
+
 Patch-and-restore is not caught: code that replaces an assertion helper,
 lets the check run, and puts the original back before the end leaves the
 identity comparison nothing to see. An unhooked settrace is not caught
@@ -44,10 +50,15 @@ under test can forge all of them. A script that must end with sys.exit(0)
 opts in with --allow-script-exit (Check.AllowScriptExit); then an early
 sys.exit(0) from the work is accepted by design.
 
-Trust is judged against the install roots (stdlib, site-packages, the user
-site) captured before the work is imported, by the realpath of the file, and
-never for anything under the work tree. A path that merely contains the text
-"site-packages" earns nothing. A code object's file name and a class's module
+Trust is judged against a snapshot taken when the wrapper starts, before the
+work is imported: every file under the stdlib and site-packages roots, with
+its inode, mtime and size. A file is trusted only if it is in the snapshot and
+unchanged, by realpath, and never when it is under the work tree or the user
+site. The roots and the user site are walked again at the end, and any new or
+changed file there (a module or .pth written into site-packages or the user
+site) reads as tampering. A path that merely contains the text "site-packages"
+earns nothing. A check that legitimately writes into site-packages at runtime
+would read as tampered. A code object's file name and a class's module
 name can be forged, so a callable or class is trusted only when both its code
 file and its module's own file are in those roots; a work that forges both (a
 fabricated sys.modules entry plus a compiled-with-a-forged-name function) is a
@@ -134,26 +145,93 @@ def _capture_roots():
     try:
         import site
         roots.extend(site.getsitepackages())
-        roots.append(site.getusersitepackages())
     except Exception:
         pass
     return [_real(r) for r in roots if r]
 
 
+def _user_site():
+    try:
+        import site
+        return _real(site.getusersitepackages())
+    except Exception:
+        return ""
+
+
 _state_cwd = [_real(os.getcwd())]
-_ROOTS = _capture_roots()
+
+
+_SNAP = {}        # realpath -> (inode, mtime_ns, size) of every file under the roots at startup
+_MONITORED = []   # directories walked at startup and again at the end
+_USER = [""]      # the user site: watched, never trusted
+
+
+def _sig(st):
+    return (st.st_ino, st.st_mtime_ns, st.st_size)
+
+
+def _walk(root):
+    stack = [root]
+    while stack:
+        d = stack.pop()
+        try:
+            with os.scandir(d) as it:
+                for e in it:
+                    try:
+                        if e.is_dir(follow_symlinks=False):
+                            if e.name != "__pycache__":
+                                stack.append(e.path)
+                            continue
+                        key = _real(e.path) if e.is_symlink() else e.path
+                        yield key, _sig(os.stat(key))
+                    except OSError:
+                        pass
+        except OSError:
+            pass
+
+
+def _snapshot(roots):
+    """Record every file under the roots (inode, mtime, size). Called once at
+    startup, before the work is imported."""
+    roots = [_real(r) for r in roots if r]
+    roots = [r for r in roots if not any(r != o and _under(r, o) for o in roots)]
+    for r in roots:
+        if r not in _MONITORED:
+            _MONITORED.append(r)
+        for key, sig in _walk(r):
+            _SNAP[key] = sig
+
+
+def _roots_modified(limit=3):
+    """Files under the monitored roots that are new or changed since the
+    snapshot (a module or .pth written into site-packages or the user site)."""
+    out = []
+    for r in _MONITORED:
+        for key, sig in _walk(r):
+            if _SNAP.get(key) != sig:
+                out.append(key)
+                if len(out) >= limit:
+                    return out
+    return out
 
 
 def _trusted_path(path):
-    """True only for a real path inside an install root and outside the work
-    tree. The text of the path (a directory named site-packages in the work)
-    counts for nothing."""
+    """True only for a file that was under an install root at startup and is
+    unchanged (same inode, mtime and size), outside the work tree and outside
+    the user site. The text of the path counts for nothing, and a file added
+    or rewritten after startup is never trusted."""
     if not path:
         return False
     rp = _real(path)
-    if _under(rp, _state_cwd[0]):
+    if _under(rp, _state_cwd[0]) or (_USER[0] and _under(rp, _USER[0])):
         return False
-    return any(_under(rp, r) for r in _ROOTS)
+    want = _SNAP.get(rp)
+    if want is None:
+        return False
+    try:
+        return _sig(os.stat(rp)) == want
+    except OSError:
+        return False
 
 
 def _module_trusted(name):
@@ -243,6 +321,8 @@ class _State(object):
                 out.append("a threading.settrace hook is still installed")
         except Exception:
             pass
+        for key in _roots_modified():
+            out.append("an install root was modified after the check started (%s)" % key)
         out.extend(self.compare_meta_path())
         out.extend(self.compare_subclasses())
         return out
@@ -411,6 +491,8 @@ def main():
     if hasattr(sys, "orig_argv"):
         del sys.orig_argv[:]
     _state_cwd[0] = _real(os.getcwd())
+    _USER[0] = _user_site()
+    _snapshot(_capture_roots() + [_USER[0]])
     here = os.path.dirname(os.path.abspath(__file__))
     cwd = os.getcwd()
     pytest_mode = _is_pytest(rest)
