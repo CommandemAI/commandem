@@ -41,8 +41,21 @@ func TestReleaseVersionBetaOrdersAboveBuildsOf110(t *testing.T) {
 	script := filepath.Join(root, "scripts", "release-version.sh")
 	envFile := filepath.Join(root, "release", "version.env")
 
-	if v := runReleaseVersion(t, script, envFile, "--version"); v != "1.0.0-beta.1" {
-		t.Fatalf("marketing version = %q, want 1.0.0-beta.1 (release/version.env)", v)
+	envData, err := os.ReadFile(envFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := ""
+	for _, line := range strings.Split(string(envData), "\n") {
+		if v, ok := strings.CutPrefix(line, "MARKETING_VERSION="); ok {
+			want = strings.TrimSpace(v)
+		}
+	}
+	if want == "" {
+		t.Fatal("release/version.env has no MARKETING_VERSION")
+	}
+	if v := runReleaseVersion(t, script, envFile, "--version"); v != want {
+		t.Fatalf("marketing version = %q, want %s (release/version.env)", v, want)
 	}
 
 	// A fixture repo shaped like ours: a tag, then more commits. Sparkle's
