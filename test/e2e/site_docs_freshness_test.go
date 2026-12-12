@@ -67,6 +67,11 @@ func freshnessScratch(t *testing.T, root string) string {
 		t.Fatalf("listing reviewed files: %v", err)
 	}
 	files := strings.Fields(string(out))
+	for _, rel := range files {
+		if _, err := os.Stat(filepath.Join(root, rel)); err != nil {
+			t.Skipf("reviewed file %s is withheld from the public export; this gate needs the full source tree", rel)
+		}
+	}
 	tracked, err := exec.Command("git", "-C", root, "ls-files", "scripts").Output()
 	if err != nil {
 		t.Fatal(err)
