@@ -132,6 +132,26 @@ build:
 	mv "$$build_tmp/commandem" ./commandem && \
 	mv "$$build_tmp/commandem-server" ./commandem-server
 
+# CI-free local Linux release. nFPM runs on the build host.
+LINUX_OUT ?= dist/linux
+LINUX_VERSION ?= 0.0.0
+NFPM ?= nfpm
+
+.PHONY: linux-build linux-packages test-linux-packages
+linux-build:
+	@set -eu; for arch in amd64 arm64; do \
+		out="$(LINUX_OUT)/$$arch"; \
+		mkdir -p "$$out"; \
+		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch ./scripts/go-toolchain.sh build $(LDFLAGS) -trimpath -o "$$out/commandem" ./cmd/commandem; \
+		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch ./scripts/go-toolchain.sh build -trimpath -o "$$out/commandem-server" ./cmd/commandem-server; \
+	done
+
+linux-packages: linux-build
+	NFPM="$(NFPM)" sh packaging/linux/package.sh "$(LINUX_OUT)" "$(LINUX_VERSION)"
+
+test-linux-packages:
+	sh packaging/linux/check.sh
+
 # Generate the groff man page (man/commandem.1) from the live command tree.
 # Packagers install it into a $MANPATH/man1 directory.
 man: build
