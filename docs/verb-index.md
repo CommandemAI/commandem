@@ -872,6 +872,11 @@ commandem web --token-file F    # mobile web dashboard: status + dispatch
                               #   enforced), rate limiting, dark theme.
                               #   Binds this Mac + Tailscale on :7375;
                               #   --listen-lan opts in to the local network.
+                              #   --port N changes the default port; --port 0
+                              #   binds this machine only on a free port and
+                              #   prints "commandem: bound <addr>" (and
+                              #   --addr-file F writes it, 0600) for the
+                              #   desktop wrapper.
                               #   STATUS-ONLY by default; mutating dispatch
                               #   (ack/snooze/open/run/stop) requires the
                               #   opt-in --allow-dispatch (+ a >=32-char

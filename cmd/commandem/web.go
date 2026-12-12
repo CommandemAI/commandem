@@ -119,7 +119,13 @@ func cmdWeb(cmd *cobra.Command, _ []string) int {
 		return 1
 	}
 
-	plan := planWebBinds(listen, listenLAN, webPort, net.InterfaceAddrs)
+	portFlag, _ := cmd.Flags().GetString("port")
+	addrFile, _ := cmd.Flags().GetString("addr-file")
+	plan, perr := planWebPort(listen, listenLAN, portFlag, net.InterfaceAddrs)
+	if perr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", perr)
+		return 2
+	}
 	events, _ := cmd.Flags().GetBool("events")
 	httpSrv, startErr := buildWebServerEvents(plan.Addrs[0], token, binPath, interval, allowDispatch, events)
 	if startErr != nil {
@@ -129,6 +135,13 @@ func cmdWeb(cmd *cobra.Command, _ []string) int {
 	lns, lerr := plan.Listen()
 	if lerr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: server error: %v\n", lerr)
+		return 1
+	}
+	if err := reportWebBound(lns, addrFile, os.Stderr); err != nil {
+		for _, l := range lns {
+			_ = l.Close()
+		}
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
 

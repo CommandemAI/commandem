@@ -2007,6 +2007,8 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.String("listen", webDefaultListen, "Explicit host:port to bind (e.g. 0.0.0.0:7375). Default: this Mac and Tailscale only.")
 				fs.Bool("listen-lan", false, "Also accept devices on your local network (binds all interfaces; they must use HTTPS). Default off.")
+				fs.String("port", "", "Port for the default binds (default 7375). 0 binds this machine only on a free port and reports it.")
+				fs.String("addr-file", "", "Write the bound host:port to this file (0600) once listening.")
 				fs.String("token-file", "", "Path to a file whose contents are the required bearer token.")
 				fs.String("interval", "5s", "Status refresh interval.")
 				fs.Bool("allow-dispatch", false, "Enable the mutating dispatch endpoint (ack/snooze/open/run/stop). Off = status-only.")
