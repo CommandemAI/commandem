@@ -90,3 +90,55 @@ func TestHealthScopesCheckoutChecks(t *testing.T) {
 		}
 	}
 }
+
+func TestHealthAuditsConfiguredOrPresentHooksOutsideCommandem(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		manifest string
+		settings string
+		hook     string
+		want     Status
+	}{
+		{name: "absent and unconfigured", want: StatusSkip},
+		{name: "manifest enabled", manifest: "\n[hooks]\nroadmap_push_binding=true\n", want: StatusFail},
+		{name: "fleet enabled", settings: "[hooks]\nroadmap_push_binding=true\n", want: StatusFail},
+		{name: "existing outdated", hook: "#!/bin/sh\n# " + prePushMarker + "\n", want: StatusFail},
+		{name: "existing current", hook: prePushHookScript, want: StatusPass},
+		{name: "foreign hook", hook: "#!/bin/sh\nexit 0\n", want: StatusFail},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			support := t.TempDir()
+			t.Setenv("COMMANDEM_HOME", support)
+			dir := t.TempDir()
+			hooks := filepath.Join(dir, ".git", "hooks")
+			if err := os.MkdirAll(hooks, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "commandem.toml"), []byte("name='fixture'\n"+tc.manifest), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if tc.settings != "" {
+				if err := os.WriteFile(filepath.Join(support, "settings.toml"), []byte(tc.settings), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.hook != "" {
+				if err := os.WriteFile(filepath.Join(hooks, "pre-push"), []byte(tc.hook), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var got Result
+			for _, row := range checkManagedHooks(dir, false, nil) {
+				if row.Name == "roadmap_push_binding" {
+					got = row
+				}
+			}
+			if got.Status != tc.want {
+				t.Errorf("managed pre-push check = %+v, want %s", got, tc.want)
+			}
+			if tc.want == StatusSkip && got.StatusReason != ReasonNotConfigured {
+				t.Errorf("missing unconfigured hook must be informational: %+v", got)
+			}
+		})
+	}
+}

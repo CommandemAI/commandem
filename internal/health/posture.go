@@ -45,7 +45,7 @@ type Posture struct {
 	// Forge is the normalized effective forge ("github" | "none" | a future
 	// value), manifest overriding global overriding the built-in "github".
 	Forge string
-	// hooks holds the effective on/off for each named hook (true = enabled).
+	// hooks holds explicit effective preferences. An absent hook defaults to enabled.
 	hooks map[string]bool
 }
 
@@ -109,14 +109,20 @@ func resolveHook(manifest, global *bool) bool {
 // [forge]/[hooks] and the global settings.toml default. Pure + injectable so
 // it is unit-testable without touching disk.
 func ResolvePosture(mForge string, mHooks registry.HooksConfig, gForge string, gHooks support.HooksPref) Posture {
-	return Posture{
-		Forge: resolveForge(mForge, gForge),
-		hooks: map[string]bool{
-			"roadmap_push_binding": resolveHook(mHooks.RoadmapPushBinding, gHooks.RoadmapPushBinding),
-			"memory_capture_hook":  resolveHook(mHooks.MemoryCaptureHook, gHooks.MemoryCaptureHook),
-			"ticket_stamp_hook":    resolveHook(mHooks.TicketStampHook, gHooks.TicketStampHook),
-		},
+	hooks := map[string]bool{}
+	for _, pref := range []struct {
+		name             string
+		manifest, global *bool
+	}{
+		{"roadmap_push_binding", mHooks.RoadmapPushBinding, gHooks.RoadmapPushBinding},
+		{"memory_capture_hook", mHooks.MemoryCaptureHook, gHooks.MemoryCaptureHook},
+		{"ticket_stamp_hook", mHooks.TicketStampHook, gHooks.TicketStampHook},
+	} {
+		if pref.manifest != nil || pref.global != nil {
+			hooks[pref.name] = resolveHook(pref.manifest, pref.global)
+		}
 	}
+	return Posture{Forge: resolveForge(mForge, gForge), hooks: hooks}
 }
 
 // LoadPosture reads a project's effective posture from disk: its in-repo

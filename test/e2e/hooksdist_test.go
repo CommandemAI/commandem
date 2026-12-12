@@ -132,8 +132,8 @@ func TestHealthDistributesEnforcementHooks(t *testing.T) {
 		t.Fatalf("prepare-commit-msg hook not installed by --apply: %v", err)
 	}
 
-	// Explicit re-audit: all pass.
-	out, _, _ = c.run("health", "fleetproj", "--json", "--check", "roadmap_push_binding", "--check", "memory_capture_hook", "--check", "ticket_stamp_hook")
+	// Re-audit: installed hooks are in scope without explicit check flags.
+	out, _, _ = c.run("health", "fleetproj", "--json")
 	for _, check := range []string{"roadmap_push_binding", "memory_capture_hook", "ticket_stamp_hook"} {
 		if status, _ := healthCheckStatus(t, out, "fleetproj", check); status != "pass" {
 			t.Fatalf("%s after apply: status=%s, want pass", check, status)
@@ -146,7 +146,7 @@ func TestHealthDistributesEnforcementHooks(t *testing.T) {
 	if err := os.WriteFile(hookPath, []byte(foreignBytes), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	out, _, _ = c.run("health", "fleetproj", "--json", "--check", "roadmap_push_binding")
+	out, _, _ = c.run("health", "fleetproj", "--json")
 	if status, fixable := healthCheckStatus(t, out, "fleetproj", "roadmap_push_binding"); status != "fail" || fixable {
 		t.Fatalf("foreign pre-push: status=%s fixable=%v, want fail/not-fixable", status, fixable)
 	}
