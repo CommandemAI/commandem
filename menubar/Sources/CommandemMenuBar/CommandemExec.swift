@@ -173,20 +173,19 @@ enum CommandemExec {
         if environment["POLARIS_PERF"] != nil { return true }
         return markerExists()
     }
-    static let perfQueue = DispatchQueue(label: "commandem.perf")
-    // perfWrite serializes appends off the caller's thread, so tracing never
-    // adds cost to the main thread it's measuring.
+    static let perfWriter = PerfLogWriter(path: perfLogPath)
+    // perfWrite enqueues onto the writer's private queue, so tracing never
+    // adds cost to the main thread it's measuring. The log is capped at
+    // ~20 MB (one rotation to .1).
     static func perfWrite(_ s: String) {
         guard perfEnabled else { return }
-        perfQueue.async {
-            let line = (s.hasSuffix("\n") ? s : s + "\n")
-            guard let data = line.data(using: .utf8) else { return }
-            if let h = FileHandle(forWritingAtPath: perfLogPath) {
-                h.seekToEndOfFile(); h.write(data); try? h.close()
-            } else {
-                try? data.write(to: URL(fileURLWithPath: perfLogPath))
-            }
-        }
+        perfWriter.append(s)
+    }
+
+    /// SUBPROC line. The old "SUBPROC <n>ms -- <label>" prefix is unchanged;
+    /// an ISO-8601 timestamp is appended as " @<ts>" so the log can be windowed.
+    static func subprocLine(runMs: Int, label: String, at date: Date = Date()) -> String {
+        "SUBPROC \(runMs)ms -- \(label) @\(ISO8601DateFormatter().string(from: date))"
     }
 
     private static let captureActivityLock = NSLock()
@@ -247,7 +246,7 @@ enum CommandemExec {
                 }
                 if let runT0 {
                     let runMs = Int(Date().timeIntervalSince(runT0) * 1000)
-                    perfWrite("SUBPROC \(runMs)ms -- \(perfLabel)")
+                    perfWrite(subprocLine(runMs: runMs, label: perfLabel))
                 }
                 cont.resume(returning: result)
             }
