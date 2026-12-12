@@ -23,8 +23,7 @@ go test ./...
 replace your installed CLI, launch a provider, register your projects or install
 the app. The full Go suite uses temporary fixture state; tests requiring absent
 optional capabilities disclose skips. Python 3 is needed for the release-export
-fixture checks; without it that e2e check explicitly skips. Before release, run
-`python3 scripts/test_release_public.py` explicitly.
+fixture checks; without it that e2e check explicitly skips.
 
 Pick one bounded issue or propose a small change, add a regression test, and
 open a pull request from your branch. Do not work directly on the integration
