@@ -228,6 +228,8 @@ struct CommandemWindowView: View {
     /// This window's own NSWindow, so a one-shot window command runs only in
     /// the window the user is working in (WindowCommandRoute).
     @State private var windowHandle = WindowHandle()
+    /// Per-instance id for the dead-button instrument (m-9b9e1fca).
+    @State private var buttonInstrumentToken = ButtonInstrumentToken()
 
     private var lastSelectionRaw: String {
         get { windowPreferences.lastSelectionRaw }
@@ -1946,7 +1948,8 @@ struct CommandemWindowView: View {
     private var titlebarKey: [AnyHashable] {
         var key = [AnyHashable(selection ?? ""), AnyHashable(secondaryContent != nil),
                    AnyHashable(paneSplitVertical), AnyHashable(sidebarCollapsed),
-                   AnyHashable(homeActive), AnyHashable(selectMode)]
+                   AnyHashable(homeActive), AnyHashable(selectMode),
+                   AnyHashable(workPane?.rawValue ?? "")]
         key.append(contentsOf: Self.titlebarNotificationKey(
             count: needsYouBadgeCount, active: needsYouActive,
             complete: model.effectiveReviewProjection.isComplete))
@@ -2695,6 +2698,8 @@ struct CommandemWindowView: View {
     }
 
     private func selectProjectFromUser(_ name: String?) {
+        ButtonInstrument.shared.log("SELECTION-SET", id: buttonInstrumentToken,
+            "from=\(selection ?? "nil") to=\(name ?? "nil")")
         model.cancelCreatedProjectOpen()
         selection = name
     }
@@ -3638,7 +3643,10 @@ struct CommandemWindowView: View {
                     case .week: weekActive
                     }
                 },
-                onSelect: { destination in model.queueWindowCommand(destination.command, because: "workspace-toolbar") })
+                onSelect: { destination in
+                    ButtonInstrument.shared.log("STAGE-BUTTON", id: buttonInstrumentToken,
+                        "destination=\(destination.command) workPane=\(workPane?.rawValue ?? "nil") selection=\(selection ?? "nil")")
+                    model.queueWindowCommand(destination.command, because: "workspace-toolbar") })
             // Inbox (titled "Needs You" from the owner's 2026-10-28 Option C
             // merge until the 2026-10-29 rename back to "Inbox"): ONE icon +
             // ONE badge replacing the former separate Inbox (tray.full),
@@ -3648,6 +3656,8 @@ struct CommandemWindowView: View {
             // accelerator group and opens straight to the Notifications tab
             // (its prior exact behavior).
             Button {
+                ButtonInstrument.shared.log("INBOX-BUTTON", id: buttonInstrumentToken,
+                    "needsYouActive=\(needsYouActive)")
                 if needsYouActive {
                     withAnimation(Motion.animation(.easeInOut(duration: 0.18))) { needsYouActive = false }
                 } else {
@@ -4319,6 +4329,8 @@ struct CommandemWindowView: View {
             return true
         }
         .onChange(of: selection) { sel in
+            ButtonInstrument.shared.log("SELECTION-CHANGE", id: buttonInstrumentToken,
+                "selection=\(sel ?? "nil")")
             // Flush the OUTGOING project's active composer before anything
             // else below reads or mutates selection state. ChatPaneView
             // deliberately has no .id() across a project switch (the reused-
@@ -4519,7 +4531,10 @@ struct CommandemWindowView: View {
         .onChange(of: observedPendingWindowCommand, perform: model.receivingWindowCommand { cmd in
             // Independent windows: every open window sees the one shared
             // command; only the one the user is in runs and clears it.
-            guard MainWindowRegistry.shared.handlesCommand(windowHandle) else { return }
+            let handles = MainWindowRegistry.shared.handlesCommand(windowHandle)
+            ButtonInstrument.shared.log("COMMAND-CHANGE", id: buttonInstrumentToken,
+                "command=\(cmd ?? "nil") handlesCommand=\(handles)")
+            guard handles else { return }
 #if DEBUG
             let pendingHandler = GuidedAppTestDriverSlice.beginPendingCommandHandler(
                 model: model, generation: guidedAppTestDriverGeneration, command: cmd)
