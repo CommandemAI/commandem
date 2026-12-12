@@ -43,6 +43,11 @@ func buildCLIUpdatePlan(report cliReport, install cliInstall) cliUpdatePlan {
 		plan.Reason = "not_behind_selected_channel"
 		return plan
 	}
+	// A version is installed only when this Commandem build declares it.
+	if m, err := cliCompatLoader(); err != nil || !m.Allows(report.Name, report.Latest) {
+		plan.Reason = "latest_not_declared_by_this_commandem_build_waiting_for_a_commandem_update"
+		return plan
+	}
 	if install.Method == "unknown" || len(install.Command) == 0 {
 		plan.Reason = "owning_package_manager_unknown"
 		if report.Name == "antigravity" {

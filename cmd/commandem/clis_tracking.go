@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/CommandemAI/commandem/internal/contract"
 	"os/exec"
 	"strings"
 	"sync"
@@ -187,9 +188,35 @@ func collectCLITrackingReports(ctx context.Context, names []string, deps cliTrac
 			default:
 				r.Status = "ok"
 			}
+			applyCLISupport(&r)
 			reports[i] = r
 		}(i, target)
 	}
 	wg.Wait()
 	return reports, nil
+}
+
+// cliCompatLoader reads the declared set; tests replace it.
+var cliCompatLoader = contract.CLICompatActive
+
+// applyCLISupport sets the support fields. An unreadable manifest declares
+// nothing: every installed version reads as unverified and no update is offered.
+func applyCLISupport(r *cliReport) {
+	if r.InstalledStatus != "known" && r.LatestStatus != "known" {
+		return
+	}
+	m, err := cliCompatLoader()
+	if err != nil {
+		m = contract.CLICompat{}
+	}
+	if r.InstalledStatus == "known" {
+		r.SupportState, r.SupportReason = m.Classify(r.Name, r.Installed)
+	}
+	if r.LatestStatus == "known" {
+		if m.Allows(r.Name, r.Latest) {
+			r.LatestSupport = "supported"
+		} else {
+			r.LatestSupport = "waiting_for_update"
+		}
+	}
 }

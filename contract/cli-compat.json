@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "note": "A CLI version is supported only when a Commandem build declares it here. Additive: never rename a field. verified entries name one version, or a range with version..through (inclusive). basis is gate_tested (a checked run against this build's flags and sandbox) or in_use (installed and working for the owner, not gate-tested).",
+  "clis": {
+    "claude": {
+      "verified": [
+        {"version": "2.1.322", "basis": "in_use", "date": "2026-12-12", "evidence": "installed and in use on the owner's Mac; not gate-tested (commandem clis, 2026-12-12)"}
+      ],
+      "known_broken": []
+    },
+    "codex": {
+      "verified": [
+        {"version": "0.167.0", "basis": "in_use", "date": "2026-12-12", "evidence": "current, in use on the owner's Mac (commandem clis, 2026-12-12)"},
+        {"version": "0.177.3", "basis": "gate_tested", "date": "2026-12-12", "evidence": "all -c keys Commandem passes accepted and effective; sandbox enforced (no network, writes outside the root denied, read-only on resume); approvalsReviewer set explicitly; run output in /tmp/cxout"}
+      ],
+      "known_broken": []
+    },
+    "gemini": {
+      "verified": [
+        {"version": "0.66.0", "basis": "in_use", "date": "2026-12-12", "evidence": "installed and in use; not gate-tested (commandem clis, 2026-12-12)"}
+      ],
+      "known_broken": []
+    },
+    "grok": {
+      "verified": [
+        {"version": "1.0.106", "basis": "in_use", "date": "2026-12-12", "evidence": "installed and in use; not gate-tested (commandem clis, 2026-12-12)"}
+      ],
+      "known_broken": []
+    },
+    "copilot": {
+      "verified": [
+        {"version": "1.0.114", "basis": "in_use", "date": "2026-12-12", "evidence": "installed and in use; not gate-tested (commandem clis, 2026-12-12)"}
+      ],
+      "known_broken": []
+    },
+    "goose": {
+      "verified": [
+        {"version": "1.57.0", "basis": "in_use", "date": "2026-12-12", "evidence": "installed and in use; not gate-tested (commandem clis, 2026-12-12)"}
+      ],
+      "known_broken": []
+    },
+    "antigravity": {
+      "verified": [
+        {"version": "1.5.30", "basis": "in_use", "date": "2026-12-12", "evidence": "installed and in use; not gate-tested (commandem clis, 2026-12-12)"}
+      ],
+      "known_broken": []
+    },
+    "muse": {
+      "verified": [
+        {"version": "1.4.25", "basis": "in_use", "date": "2026-12-12", "evidence": "installed and in use; not gate-tested (commandem clis, 2026-12-12)"}
+      ],
+      "known_broken": []
+    },
+    "gh": {
+      "verified": [
+        {"version": "2.103.3", "basis": "in_use", "date": "2026-12-12", "evidence": "installed and in use; not gate-tested (commandem clis, 2026-12-12)"}
+      ],
+      "known_broken": []
+    }
+  }
+}
