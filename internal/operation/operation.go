@@ -1,7 +1,7 @@
 // Package operation is the durable record of an OPERATION ("op"): an ORDERED
 // PLAN of stages (each stage ultimately one swarm), spanning however many
 // quota windows it takes, that carries out a week's roadmap work and reports
-// at the end. See docs/design-operation-runner.md.
+// at the end. See the operation runner design note (internal).
 //
 // Renamed from (owner request) (Mission 850 P2, owner decision 2026-10-14): the
 // word collided with the existing roadmap Campaign (registry.Campaign goal
@@ -40,7 +40,7 @@
 // finish." Stage.Launcher and Lane.SwarmWorker stay unused in P3 (dispatch
 // is deliberately UNSTAMPED, not wired to internal/swarm, a scope reduction
 // recorded honestly rather than silently -- see the "P3 implementation
-// record" section in docs/design-operation-runner.md. Integration/SuiteRun/
+// record" section in the operation runner design note (internal). Integration/SuiteRun/
 // LaneVerdict are exactly the shape P1 reserved, now populated for real.
 package operation
 
@@ -197,7 +197,7 @@ type Proc = swarm.Proc
 
 // SuiteRun is one run of the project's check_command over a stacked
 // integration batch: the first full run, plus at most one single-rerun of a
-// flaky leaf (see docs/design-operation-runner.md section 7.2).
+// flaky leaf (see the operation runner design note (internal) section 7.2).
 type SuiteRun struct {
 	Scope       string                 `json:"scope"` // "full" | "rerun:<leaf>"
 	Command     string                 `json:"command"`
@@ -259,7 +259,7 @@ type Integration struct {
 // Lane is one unit of dispatch: one project, one roadmap Mission, one task.
 // DependsOn is a durable SNAPSHOT of the dependency edges the planner saw at
 // build time (the owner-reviewed plan's authored order is what stands, per
-// docs/design-operation-runner.md section 3.5 -- an operation never re-walks
+// the operation runner design note (internal) section 3.5 -- an operation never re-walks
 // the live roadmap graph to re-derive its own stage order).
 type Lane struct {
 	ID            string   `json:"id"`          // "s<stage>-l<n>", stable, never reused
@@ -290,7 +290,7 @@ type Lane struct {
 	EstCostUSD              float64                    `json:"est_cost_usd,omitempty"`   // planner's conservative estimate
 	Verify                  string                     `json:"verify,omitempty"`         // explicit legacy command; empty fallback is review-only repo health
 	GateContract            *gatecontract.GateContract `json:"gate_contract,omitempty"`  // frozen Mission outcome definition
-	SwarmWorker             string                     `json:"swarm_worker,omitempty"`   // "w<N>" once dispatched (P2+, unused -- P3 dispatches unstamped, see docs/design-operation-runner.md's "P3 implementation record" section)
+	SwarmWorker             string                     `json:"swarm_worker,omitempty"`   // "w<N>" once dispatched (P2+, unused -- P3 dispatches unstamped, see the operation runner design note (internal)'s "P3 implementation record" section)
 
 	// StudyIntents preserves only the reviewed explicit reference/phase.
 	StudyIntents []StudyIntent `json:"study_intents,omitempty"`
@@ -317,7 +317,7 @@ type Lane struct {
 
 // Stage is one ordered step of the plan. Index is the structural execution
 // dependency: stage N+1 never dispatches before stage N reaches a terminal,
-// reviewed state (Derive / docs/design-operation-runner.md section 7.4).
+// reviewed state (Derive / the operation runner design note (internal) section 7.4).
 type Stage struct {
 	Index        int          `json:"index"` // 0-based, execution order
 	Name         string       `json:"name,omitempty"`

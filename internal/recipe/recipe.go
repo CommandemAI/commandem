@@ -98,7 +98,7 @@ var descRe = regexp.MustCompile(`^<!--\s*(.*?)\s*-->\s*\n`)
 // recipeFacets is the frontmatter manifest shape, decoded from either a
 // `+++ TOML +++` block (Hugo style, commandem's own export format) or a
 // `--- YAML ---` block (the Claude skill / agent convention; owner decision
-// D1, 2026-10-13, docs/design-agent-builder.md section 1.1) -- the SAME
+// D1, 2026-10-13, the agent builder design note (internal) section 1.1) -- the SAME
 // struct either way, so a recipe authored for a different marketplace's
 // skill/agent convention is accepted as written.
 type recipeFacets struct {

@@ -27,7 +27,7 @@ import (
 // equivalent and are never emitted.
 //
 // CORRECTION against the design doc (recorded here and in
-// docs/design-agent-builder.md section 2.1): the target is a PER-AGENT
+// the agent builder design note (internal) section 2.1): the target is a PER-AGENT
 // DIRECTORY, not a flat file. The installed binary's own format string is
 // "{workspace}/.agents/agents/{agent_name}/", and its error strings
 // ("internal error: failed to write agent.md: %w", "...to format agent.md:

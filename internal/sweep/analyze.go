@@ -50,7 +50,7 @@ type Report struct {
 	KillReason string `json:"kill_reason"`
 }
 
-// thresholds (docs/routing-pilot-sweep.md, pre-registered).
+// thresholds (the routing pilot sweep note (internal), pre-registered).
 const (
 	minCostSaving     = 0.20 // < 20% saving at equal quality => no headroom
 	minBorderlineBand = 0.15 // < 15% of tasks disagree => routing rarely matters

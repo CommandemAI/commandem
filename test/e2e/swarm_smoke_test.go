@@ -16,7 +16,7 @@ import (
 )
 
 // TestSwarmSmoke is the S17 acceptance harness for the Swarms workspace
-// (Mission 772, docs/design-swarms-workspace.md section 11). It runs the REAL
+// (Mission 772, the swarms workspace design note (internal) section 11). It runs the REAL
 // binary: a 5-worker orchestrate swarm on a throwaway scratch repo under an
 // isolated COMMANDEM_HOME, every worker driven by a fake agent that does the
 // arithmetic honestly (no tokens). The per-worker gate asserts the

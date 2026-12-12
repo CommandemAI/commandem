@@ -66,7 +66,7 @@ func checkCategoryGate(category string, precision, floor float64, informational 
 // against Corpus and fails if any category's precision drops below its
 // floor, or if a sub-80%-precision category isn't marked Informational.
 // With COMMANDEM_UPDATE_CLAUDEMD_PRECISION_DOC=1 it regenerates
-// docs/claudemd-quality-precision.md.
+// the claudemd quality precision note (internal).
 func TestClaudemdQualityPrecision(t *testing.T) {
 	rep, err := RunCorpus(Corpus)
 	if err != nil {

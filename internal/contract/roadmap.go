@@ -52,7 +52,7 @@ type RoadmapMission struct {
 	LastCommentAt     string   `json:"last_comment_at,omitempty"`
 	LocalCommentCount int      `json:"local_comment_count,omitempty"`
 	// Pinned is owner view state from the support-dir pin store
-	// (internal/roadmap/pins.go); see docs/design-roadmap-pin-sort.md.
+	// (internal/roadmap/pins.go); see the roadmap pin sort design note (internal).
 	Pinned bool `json:"pinned,omitempty"`
 	// Theater mirrors internal/roadmap.MissionCard.Theater -- the
 	// cross-project Campaign group this card's own Campaign declares

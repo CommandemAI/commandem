@@ -112,7 +112,7 @@ func retiredHexLiterals() []string {
 }
 
 // TestHandCopiedHexLiteralsRemoved is the exact acceptance bar
-// docs/plans/2026-10-14-ios-macos.md wrote for this Mission before it was
+// the 2026 10 14 ios macos note (internal) wrote for this Mission before it was
 // scheduled (the "One shared design-token source" proposal): "a test
 // asserts the Mac's and iOS's status-color hex strings are read from
 // (equal to) the one shared source, and fails if either file contains a

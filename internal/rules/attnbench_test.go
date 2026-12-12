@@ -50,7 +50,7 @@ const (
 // TestAttentionPrecision computes per-reason precision/recall over the labelled
 // fixture against the REAL rules.Bucket/AttentionReason, gates each against its
 // measured baseline, and (with COMMANDEM_UPDATE_ATTENTION_DOC=1) regenerates
-// docs/attention-precision.md.
+// the attention precision note (internal).
 func TestAttentionPrecision(t *testing.T) {
 	rep := ScoreAttention(AttnCorpus)
 

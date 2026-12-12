@@ -10,7 +10,7 @@ import (
 
 // personaPath is the DRAFT Owner's Eye commandem.agent persona (Mission
 // 801). It deliberately lives under docs/, not internal/agentdef/templates
-// -- see docs/owners-eye.md's (owner request) section for why
+// -- see the owners eye note (internal)'s (owner request) section for why
 // (that directory's embedded template count is pinned by a separate,
 // coordinator-scoped slice's test).
 const personaPath = "../../docs/owners-eye-persona.toml"

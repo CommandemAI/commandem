@@ -18,7 +18,7 @@ package main
 // shells six --json verbs plus scans real session transcripts). The full
 // picture is always `commandem doctor --owner-eye`.
 //
-// See docs/owners-eye.md for the checks' design, scope, and the known
+// See the owners eye note (internal) for the checks' design, scope, and the known
 // cross-lane RED/GREEN dependency (zero-time fields are also being fixed
 // at the source by a parallel lane; this audit must see that bug today and
 // see it fixed once that lands).

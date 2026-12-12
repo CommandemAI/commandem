@@ -12,7 +12,7 @@ import (
 // discipline as accuracy.go's TestWasteAccuracy: a labelled corpus is scored
 // against the REAL detector (Analyze over a synthetic tokens.Report), yielding
 // precision/recall/accuracy that a regression test gates
-// (cache_accuracy_test.go) and docs/cache-hit-rate-detector-accuracy.md
+// (cache_accuracy_test.go) and the cache hit rate detector accuracy note (internal)
 // publishes.
 //
 // GROUND TRUTH, stated so the measurement is honest and not a plumbing check:
@@ -241,7 +241,7 @@ func (r cacheReport) HighConfidencePrecision() (precision float64, n int) {
 	return float64(tp) / float64(tp+fp), n
 }
 
-// renderCacheDoc regenerates docs/cache-hit-rate-detector-accuracy.md from the
+// renderCacheDoc regenerates the cache hit rate detector accuracy note (internal) from the
 // live benchmark, so the published table can never drift from the measured
 // numbers.
 func renderCacheDoc(r cacheReport) string {

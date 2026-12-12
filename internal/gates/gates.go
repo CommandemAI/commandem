@@ -116,7 +116,7 @@ func fromCheck(r *checks.Report) (Gate, bool) {
 		HowKnown: "stored report of `commandem check` (build, vet, gofmt)"}, true
 }
 
-// NightlyMarker is the result line scripts/nightly-suite.sh appends to its log.
+// NightlyMarker is the result line the nightly suite script (internal) appends to its log.
 const NightlyMarker = "nightly-suite: result="
 
 // fromNightly reads the newest log that carries a result line for project.

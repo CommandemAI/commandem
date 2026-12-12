@@ -412,7 +412,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		fmt.Printf("commandem: --read-only ACTIVE: base %s; committed, staged, unstaged, and untracked divergence will fail the run.\n", shortCommit(readOnlySnapshot.Base))
 	}
 
-	// Research-only opt-out (docs/real-repo-gates-design.md): disclosed, never
+	// Research-only opt-out (the real repo gates design design note (internal)): disclosed, never
 	// silent, like every other posture change at spawn.
 	if autopilot.TestGatedSentinel() {
 		fmt.Fprintf(os.Stderr, "commandem: %s=1: completion wording is TEST-GATED for this run (research arm).\n", autopilot.TestGatedSentinelEnv)
@@ -460,7 +460,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	// spawn); FAIL-CLOSED inside setupEgressSandbox when sandbox-exec is
 	// absent. Composes naturally with --worktree (the writable dir IS the
 	// throwaway worktree). The honest caveat is documented in
-	// docs/sandbox-spike.md: this confines the agent's directly-spawned
+	// the sandbox spike note (internal): this confines the agent's directly-spawned
 	// tools, not claude's own detached transcript helper.
 	if useSandbox {
 		writable := runDir

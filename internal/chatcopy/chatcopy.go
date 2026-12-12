@@ -3,7 +3,7 @@
 // the fallback behind the local history readers: the chat engine writes the
 // owner's sent text and the agent's final reply per turn, and reads the copy
 // back before "ready" only when an agent has no reader or its reader gave the
-// "unreadable format" notice. See docs/design-chat-fallback-copy.md.
+// "unreadable format" notice. See the chat fallback copy design note (internal).
 //
 // Layout and format (state file, schema 1, additive):
 //

@@ -12,7 +12,7 @@
 //
 // The idea generalizes the marketplace plugin `pr-review-toolkit`'s
 // silent-failure-hunter lens (see
-// docs/plans/2026-10-14-plugin-deepdive-claude-code.md); the severity
+// the 2026 10 14 plugin deepdive claude code note (internal)); the severity
 // taxonomy below (CRITICAL/HIGH/MEDIUM) and prompt text are written
 // independently for Commandem -- no prose or code from that (Apache-2.0)
 // plugin is reused.

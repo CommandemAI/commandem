@@ -10,7 +10,7 @@ package audit
 //
 // The idea generalizes the marketplace plugin `code-review`'s own
 // second-pass confidence filter (see
-// docs/plans/2026-10-14-plugin-deepdive-claude-code.md); the rubric text
+// the 2026 10 14 plugin deepdive claude code note (internal)); the rubric text
 // and prompt below are written independently for Commandem -- no prose or
 // code from that (Apache-2.0) plugin is reused.
 

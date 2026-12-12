@@ -1,6 +1,6 @@
 package agents
 
-// EXPERIMENTAL Meta Muse binding (docs/design-muse-adapter.md). Muse speaks
+// EXPERIMENTAL Meta Muse binding (the muse adapter design note (internal)). Muse speaks
 // the Muse Session Protocol (MSP, JSON-RPC 2.0 over newline-delimited stdio)
 // through `muse serve`, which is the only Muse transport that lets Commandem
 // answer an approval: `muse exec` has no approval round trip. The wire shapes

@@ -1,7 +1,7 @@
 package agents
 
 // Codex persona delivery. Established by the live checks
-// (docs/data-persona-live-checks.md, C1-C6) on codex-cli 0.167:
+// (the data persona live checks note (internal), C1-C6) on codex-cli 0.167:
 //
 //	app-server (watched)
 //	  thread/start developerInstructions   delivered (new thread only)

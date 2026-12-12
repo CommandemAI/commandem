@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// RenderMarkdown regenerates docs/code-content-security-precision.md from the
+// RenderMarkdown regenerates the code content security precision note (internal) from the
 // corpus, mirroring internal/redteam's RenderMarkdown (the "measured, not
 // stockpiled" doctrine: the published table is derived from the measurement,
 // never hand-edited).

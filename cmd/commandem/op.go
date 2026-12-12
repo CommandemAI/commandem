@@ -448,7 +448,7 @@ func opReport(cmd *cobra.Command, args []string) int {
 	return 0
 }
 
-// opStart is the ONE authorization event (docs/design-operation-runner.md
+// opStart is the ONE authorization event (the operation runner design note (internal)
 // section 6.5): for a still-draft op it confirms once (unless --yes), then
 // VALIDATES (Store.Update's own schema-ceiling + Validate() checks) and
 // PERSISTS the draft as scheduled, resolving and FREEZING AutoIntegrate (the
@@ -738,7 +738,7 @@ func opStartRemote(cmd *cobra.Command, args []string, nodeName string) int {
 }
 
 // resolveAutoIntegrate resolves Operation.AutoIntegrate at authorization
-// time, per the owner's resolved decision (docs/design-operation-runner.md,
+// time, per the owner's resolved decision (the operation runner design note (internal),
 // (owner request) item 2): AUTO-MERGE is the built-in default;
 // a GLOBAL settings.toml preference (`op_auto_integrate = "manual"`) flips
 // the default for every NEW operation; an explicit `--auto-integrate` or
@@ -803,7 +803,7 @@ func opResume(cmd *cobra.Command, args []string) int {
 	})
 }
 
-// opStop is a BRAKE, never self-gated (docs/design-operation-runner.md
+// opStop is a BRAKE, never self-gated (the operation runner design note (internal)
 // section 10: "a brake is never gated"), promptless like `kill`/`swarm
 // stop`: it only ever reduces future spend, so it must never block.
 func opStop(cmd *cobra.Command, args []string) int {
@@ -953,7 +953,7 @@ func opNextLaneID(stage *operation.Stage, stageIndex int) string {
 }
 
 // opIntegrateCmd is the manual escape valve out of "awaiting_review"
-// (docs/design-operation-runner.md section 10): preview (default) names
+// (the operation runner design note (internal) section 10): preview (default) names
 // which stage(s) have integratable lanes waiting; --execute actually runs
 // the integrator, attempting the merge for this one explicit, owner-typed
 // call regardless of the operation's own frozen AutoIntegrate preference --

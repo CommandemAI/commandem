@@ -12,7 +12,7 @@ import (
 // cmdCap is the CapBroker verb surface (phase 136). The floor never leaves
 // --disallowedTools; `cap exec` is the mediated path an unattended run takes
 // to a hard-floor capability, authorized by an in-memory grant a live human
-// minted at spawn (autopilot --cap). See docs/cap-broker-design.md.
+// minted at spawn (autopilot --cap). See the cap broker design design note (internal).
 //
 //	cap exec -- <argv>        run a floor command through the run's broker
 //	cap suggest -- <argv>     print the narrowest pattern that authorizes it

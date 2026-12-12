@@ -63,7 +63,7 @@ func TestRuleCorpusCoverage(t *testing.T) {
 // vibes" standing directive): scores the REAL, shipped Rules against Corpus
 // and fails if any rule's precision or recall drops below its floor. With
 // COMMANDEM_UPDATE_CODESCAN_DOC=1 it regenerates
-// docs/code-content-security-precision.md.
+// the code content security precision note (internal).
 func TestCodeScanPrecision(t *testing.T) {
 	rep := Run(Rules, Corpus)
 

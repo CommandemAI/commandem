@@ -18,7 +18,7 @@ import (
 )
 
 // Result is a single check outcome. Matches beacon's per-check schema
-// and what scripts/commandem_check.sh emits.
+// and what the commandem check script (internal) emits.
 type Result struct {
 	Name string `json:"name"`
 	OK   bool   `json:"ok"`

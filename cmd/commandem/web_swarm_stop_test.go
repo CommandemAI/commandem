@@ -1,7 +1,7 @@
 package main
 
 // Swarms S11 follow-up: the phone/web emergency brake for a swarm.
-// docs/design-swarms-workspace.md section 8 says "Stop rides the existing
+// the swarms workspace design note (internal) section 8 says "Stop rides the existing
 // --allow-dispatch gate" -- so, following the kill-is-a-brake doctrine
 // (never gated by unattended-run refusal, must never block), this is a
 // `--swarm` carve-out on the SAME /api/dispatch "kill" action every other

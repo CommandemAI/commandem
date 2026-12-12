@@ -10,7 +10,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/contract"
 )
 
-// The per-agent table in docs/modes.md is generated from the picker contract
+// The per-agent table in the modes note (internal) is generated from the picker contract
 // (contract/agent_modes.json) and the display labels in contract/vocab.json,
 // so the page cannot drift from what the app offers. Refresh it with
 // COMMANDEM_UPDATE_GOLDEN=1 go test ./internal/contract/ -run TestModesDocAgentTable

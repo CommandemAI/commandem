@@ -1,7 +1,7 @@
 package agentdef
 
 // Property glue: pure renderers from a Definition's Properties (section 3.1
-// of docs/design-agent-builder.md) into the shape the rest of commandem
+// of the agent builder design note (internal)) into the shape the rest of commandem
 // already understands -- a triggers rule, a gate contract file, a confined
 // artifact path. These functions never touch the filesystem for anything
 // other than READ-ONLY symlink resolution during artifact confinement; they

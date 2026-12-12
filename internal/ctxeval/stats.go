@@ -89,7 +89,7 @@ func legacyGroupOf(r Result) legacyGroupKey {
 // the 974 real rows on file when this was written, 934 carry no run_id, and
 // every one of the resulting 309 legacy groups alternates without/with
 // perfectly when sorted by ts -- zero anomalies (see
-// docs/measurement.md's "Recovering pre-run_id history" section for the
+// the measurement note (internal)'s "Recovering pre-run_id history" section for the
 // audit). The function still
 // defends against the case that audit did not have to exercise:
 //

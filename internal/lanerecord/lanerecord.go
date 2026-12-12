@@ -1,5 +1,5 @@
 // Package lanerecord is the per-lane record described in
-// docs/design/lane-record.md (Mission m-ec173beb): one JSON file per open
+// the lane record note (internal) (Mission m-ec173beb): one JSON file per open
 // tab, keyed by the tab namespace (lane_id). This wave is the contract and
 // the reader/writer only; nothing in the runtime uses it yet.
 package lanerecord

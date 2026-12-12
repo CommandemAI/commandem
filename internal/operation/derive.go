@@ -100,7 +100,7 @@ func ReadyStages(c *Operation) []int {
 }
 
 // Derive computes the operation LIFECYCLE Status from its stages, mirroring
-// swarm.Derive one level up (docs/design-operation-runner.md section 3.3).
+// swarm.Derive one level up (the operation runner design note (internal) section 3.3).
 // Pure: no I/O, no swarm/agents lookup needed in P1 because nothing has
 // dispatched yet -- a stage's state is read entirely from what the planner
 // (or, from P2 on, the scheduler) already wrote into the record. This is the

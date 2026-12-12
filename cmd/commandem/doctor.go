@@ -196,7 +196,7 @@ func depsAuditWithSetup(asJSON bool, report setupstate.InventoryReport, reportEr
 
 // Gemini owns authentication validation, including cached Google login.
 //
-// Aligned with `clis`'s gemini canary (unit Q4, docs/design-accounts-wizard.md;
+// Aligned with `clis`'s gemini canary (unit Q4, the accounts wizard design note (internal);
 // cliCanary in cmd/commandem/clis.go) rather than drifting its own verdict:
 // an observed IneligibleTierError (a non-transient account-tier rejection,
 // seen live 2026-10-13 -- retrying it does nothing) or a 429 quota

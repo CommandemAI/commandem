@@ -224,7 +224,7 @@ func deliverDecision(sock, id, decision, reason, nonce, scope, pattern, source s
 // requesting agent's own descendants). The ancestry read is one process-table
 // snapshot and fails closed. Limit: a process that detaches from the proxy's
 // tree (double fork, reparent to init) is not caught here; the socket owner
-// must authenticate its peer for that (see docs/security-regression-suite.md).
+// must authenticate its peer for that (see the security regression suite note (internal)).
 func approvalSelfAnswerRefusal(ownerPID int) string {
 	if os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1" {
 		return "an agent run or plugin cannot answer an approval."

@@ -2,7 +2,7 @@
 // editors (Zed, JetBrains, ...). It is a thin stdio bridge: each ACP session
 // is one Commandem chat, and this package only translates vocabularies.
 // Guardrails, gate, receipts and directives stay in the chat engine. See
-// docs/design-commandem-acp-agent.md.
+// the commandem acp agent design note (internal).
 //
 // stdio only: nothing here listens or dials. stdout carries protocol frames
 // and nothing else.

@@ -867,7 +867,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 			ms[i].DesignInfo = designs[i].DesignInfo
 		}
 
-		// Owner view-state pins (docs/design-roadmap-pin-sort.md), scoped to
+		// Owner view-state pins (the roadmap pin sort design note (internal)), scoped to
 		// THIS project's own name -- a mission merged in from a shared
 		// roadmap_source base (sharedSource != "") is addressed under its
 		// OWN project there, not cfg.Name, so it shows unpinned here; pin it
@@ -941,7 +941,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 // 1-based, matching --set/--rm/--move's own convention on THIS project's
 // own manifest), writes to the support-dir pin store (internal/roadmap's
 // PinMission/PinCampaign), and reports the result -- never touching
-// commandem.toml. See docs/design-roadmap-pin-sort.md.
+// commandem.toml. See the roadmap pin sort design note (internal).
 func cmdRoadmapPin(project string, missions []registry.Mission, campaigns []registry.Campaign,
 	pinIdx, unpinIdx, pinCampaignIdx, unpinCampaignIdx int, jsonOut bool) int {
 	type pinActionResult struct {
@@ -1333,7 +1333,7 @@ type campaignView struct {
 	MissionsDone  int `json:"missions_done"`
 	MissionsTotal int `json:"missions_total"`
 	// Pinned is owner view state from the support-dir pin store; see
-	// docs/design-roadmap-pin-sort.md. Annotated by the --json path in
+	// the roadmap pin sort design note (internal). Annotated by the --json path in
 	// cmdRoadmap, not by campaignViews itself (which has no project name
 	// to scope the lookup to).
 	Pinned bool `json:"pinned,omitempty"`

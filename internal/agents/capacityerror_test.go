@@ -6,7 +6,7 @@ import (
 )
 
 // TestAtCapacityIsCapacityNotQuota is unit G6's acceptance test
-// (docs/design-accounts-wizard.md): codex's "at capacity" wording and
+// (the accounts wizard design note (internal)): codex's "at capacity" wording and
 // claude's HTTP 529 / "overloaded" wording must classify as CapacityError,
 // never as QuotaExhaustedError -- and gemini's RESOURCE_EXHAUSTED / bare 429
 // must keep classifying as quota, never capacity, since gemini spells a real

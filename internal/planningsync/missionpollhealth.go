@@ -29,7 +29,7 @@ const MissionPollHealthSchemaVersion = 1
 // effect it explicitly refuses today, and it cannot live in collabsync's
 // push/pull CapabilityHealth/CapabilityOutbox store either: that store is
 // fed by capabilities that PERSIST operations, and Mission polling persists
-// none by design (see docs/design-planning-mission-poll-cli.md's addendum).
+// none by design (see the planning mission poll cli design note (internal)'s addendum).
 // So this is a separate, explicitly-scoped ledger, written ONLY by the
 // dedicated `sync planning --observe-mission-poll-health` surface
 // (cmd/commandem/planning_sync_mission_poll_health.go) -- never by the

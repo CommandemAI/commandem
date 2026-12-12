@@ -579,7 +579,7 @@ func firstNonEmptyLine(s string) string {
 
 // --- benchmark-v2 stage 1: difficulty ladders --------------------------------
 //
-// Design target (docs/benchmark-v2-design.md): baseline (WITHOUT) pass rate
+// Design target (the benchmark v2 design design note (internal)): baseline (WITHOUT) pass rate
 // near 50%, which maximises the discordant pairs McNemar spends. Rung 1 of
 // each ladder is deliberately close to the ORIGINAL single task above (so the
 // ladder's easy end stays calibrated against known behavior); later rungs

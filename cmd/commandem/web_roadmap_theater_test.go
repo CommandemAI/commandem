@@ -10,7 +10,7 @@ import (
 )
 
 // TestWebRoadmapTheaterField proves the "theater" field the Plan board needs
-// (owner decision 5, docs/design-operation-runner.md; shipped `op plan
+// (owner decision 5, the operation runner design note (internal); shipped `op plan
 // --theater`, commit 020821481) actually reaches GET /api/roadmap, the
 // endpoint the mobile/web client reads. internal/contract's
 // TestRoadmapTypesMirrorRoadmapPackage only proves the TYPES stay in

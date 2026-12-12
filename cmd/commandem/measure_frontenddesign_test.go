@@ -1,6 +1,6 @@
 package main
 
-// Mission 843 (docs/frontend-design-measurement-843-PREREGISTRATION.md):
+// Mission 843 (the frontend design measurement 843 PREREGISTRATION design note (internal)):
 // preparation-only validation for measuring whether Anthropic's frontend-design
 // skill (the #1 most-installed Claude Code marketplace plugin, pure prose,
 // Apache-2.0, internal/skill/builtin/frontend-design) actually changes
@@ -50,7 +50,7 @@ func TestFrontendDesignSkillResolvesAndLoads(t *testing.T) {
 		}
 	}
 	// The with-arm context must be the skill's REAL shipped text (several KB),
-	// never a placeholder -- docs/measurement.md's "real shipped text, not
+	// never a placeholder -- the measurement note (internal)'s "real shipped text, not
 	// paraphrases" doctrine, checked the same way the existing builtin-skill
 	// sizing regression test checks it.
 	if got := ctxeval.EstTokens(tasks[0].Context); got < 2000 {

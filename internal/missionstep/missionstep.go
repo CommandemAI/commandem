@@ -2,7 +2,7 @@
 // work has gotten -- independent of registry.Mission.Status, which only
 // records human scheduling intent ("when should someone work on this").
 //
-// Trigger (docs/design-mission-phase-trust.md): the evidence that could
+// Trigger (the mission phase trust design note (internal)): the evidence that could
 // answer "has this actually been attempted/evaluated/landed" already
 // exists, scattered across internal/agents (AgentRun.MissionRef,
 // Receipt.MissionRef/Gate/Graded/VacuousVerify), internal/sessiongraph
@@ -72,7 +72,7 @@ func Index(step string) int {
 
 // Trust is the quiet, progressive-disclosure glyph vocabulary: the ALWAYS
 // visible signal is the shape+color TrustGlyph derives from one of these
-// (Swift-side; see docs/design-mission-phase-trust.md). Six values, not the
+// (Swift-side; see the mission phase trust design note (internal)). Six values, not the
 // five the design doc opened with -- Ungated was added by the owner's
 // resolved decision 4 so "nobody ever attached a gate" renders distinctly,
 // quietly, from "a gate/test ran and could not establish anything" (amber).
@@ -106,7 +106,7 @@ const (
 	// stays reserved for a done Mission whose own activity postdates that
 	// cutoff and STILL has no Land evidence -- the genuinely suspicious
 	// case. Pending owner confirmation like every other value here; see
-	// docs/design-mission-phase-trust.md's vocabulary table for the
+	// the mission phase trust design note (internal)'s vocabulary table for the
 	// full rationale.
 	TrustLegacy = missiongrade.CardLegacy
 )
@@ -119,7 +119,7 @@ func Trusts() []string {
 
 // Source names WHICH kind of check passed when one did (an outcome gate or
 // the project's tests), so the hover card never collapses them (owner
-// decision 2, docs/design-mission-phase-trust.md "Owner decisions,
+// decision 2, the mission phase trust design note (internal) "Owner decisions,
 // resolved"). It is "none" unless a check passed. It does not say the pass
 // is verified: Trust and TrustState say that.
 const (
@@ -329,7 +329,7 @@ func applyReceiptEvidence(ev *evidence, rec agents.Receipt) {
 		add(f, "project-test evidence is vacuous or tampered")
 	case rec.Graded == "pass":
 		// A non-vacuous passing project test reaches the Verify step (owner
-		// decision 2, docs/design-mission-phase-trust.md), source kept
+		// decision 2, the mission phase trust design note (internal)), source kept
 		// distinct from a gate. It ran on the work only, so it reads "check
 		// passed, not shown to discriminate", never verified.
 		add(missiongrade.Finding{Kind: missiongrade.FindingProjectTests, Observed: missiongrade.ObservedPassed}, "project tests passed")
@@ -820,7 +820,7 @@ func Derive(in Input) Result {
 
 	// Ungated/claimed applies whenever SOME evidence exists -- a run,
 	// receipt or lane (Build) OR a landed commit -- and no check evaluated it
-	// (owner decision 4, docs/design-mission-phase-trust.md; a Mission can
+	// (owner decision 4, the mission phase trust design note (internal); a Mission can
 	// reach Land purely via its git trailer). A human-marked-done Mission
 	// with no Land evidence overrides whatever the evidence says: that
 	// mismatch is the signal (legacy when the Mission predates the project's

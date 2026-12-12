@@ -1,5 +1,5 @@
 // Package receiptstudy is the machinery for mission 527, the preregistered
-// receipt-comprehension experiment (design: docs/design-526-receipt-comprehension-experiment.md,
+// receipt-comprehension experiment (design: the 526 receipt comprehension experiment design note (internal),
 // mission id m-448a62f5). It is a research INSTRUMENT, not a study finding.
 //
 // What this package provides, and what it deliberately does NOT:

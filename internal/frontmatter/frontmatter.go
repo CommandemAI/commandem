@@ -1,7 +1,7 @@
 // Package frontmatter locates and strictly decodes the manifest block that
 // wraps commandem's two marketplace artifacts: a recipe .md
 // (internal/recipe) and a plugin .plugin script (internal/recipehub). Owner
-// decision D1 (2026-10-13, docs/design-agent-builder.md section 1.1) added a
+// decision D1 (2026-10-13, the agent builder design note (internal) section 1.1) added a
 // second accepted delimiter: `---` YAML front matter (the Claude skill /
 // agent convention) alongside the original `+++` TOML (Hugo convention),
 // both decoding into the SAME Go manifest struct. This package is the one

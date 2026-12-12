@@ -782,7 +782,7 @@ func checkCLAUDEMDQuality(workingDir string) Result {
 					// Scored vs informational matters here: an informational
 					// finding never moved the grade above, so it must read
 					// as a note, not as "why you got this grade" (see
-					// docs/claudemd-quality-precision.md).
+					// the claudemd quality precision note (internal)).
 					parts[i] += " (informational, not scored)"
 				}
 			}

@@ -8,7 +8,7 @@ package brief
 // prose -- no modules, no group section -- and flagged every briefed repo
 // "out of date" forever.)
 //
-// Two survey-driven features live here (docs/directive-survey.md):
+// Two survey-driven features live here (the directive survey note (internal)):
 //
 //   - C5, conditional sections: directive sections that only apply to SOME
 //     repos (iCloud hygiene, the OrbStack/container policy) render only

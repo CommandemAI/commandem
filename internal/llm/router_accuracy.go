@@ -494,7 +494,7 @@ func countPassed(r routerReport) int {
 	return n
 }
 
-// renderRouterMarkdown regenerates docs/router-accuracy.md from a report. Kept
+// renderRouterMarkdown regenerates the router accuracy note (internal) from a report. Kept
 // beside the benchmark (like internal/redteam's RenderMarkdown) so the published
 // table can never drift from the measured numbers.
 func renderRouterMarkdown(r routerReport) string {

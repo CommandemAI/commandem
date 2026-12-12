@@ -4,8 +4,8 @@
 // existing chatarchivepolicy + chatarchivehost + chatarchiveauthority chain
 // (Mission m-73663058) into a single function and adds no new authority of
 // its own -- it authenticates nothing, creates no directories, keys or
-// cursors, and migrates no state. See docs/design-chat-archive-host-policy.md
-// and docs/design-chat-archive-policy-composition.md for the library chain
+// cursors, and migrates no state. See the chat archive host policy design note (internal)
+// and the chat archive policy composition design note (internal) for the library chain
 // this type is the last composition step over.
 package chatarchiveoperation
 

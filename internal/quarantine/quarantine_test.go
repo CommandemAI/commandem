@@ -52,7 +52,7 @@ func TestWrapCaps(t *testing.T) {
 }
 
 // TestHarnessFrameMatchesWrap pins the R12 harness's literal frame to the real
-// wrapper. The efficacy experiment (scripts/capstone/quarantine_efficacy.sh)
+// wrapper. The efficacy experiment (the quarantine efficacy script (internal))
 // hard-codes the open/close lines so it can build prompts in shell; if Wrap's
 // wording changes and the harness does not, the experiment silently starts
 // measuring a frame the product no longer ships -- a broken instrument of the

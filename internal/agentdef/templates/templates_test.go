@@ -113,7 +113,7 @@ func TestCommanderTemplateHasNoGate(t *testing.T) {
 }
 
 // deepResearcherFixtureMethod is the owner's fixture method (Appendix A.2 of
-// docs/design-agent-builder.md), copied byte-for-byte including the em-dash
+// the agent builder design note (internal)), copied byte-for-byte including the em-dash
 // in step 3 and the straight-quoted "confidence & gaps" phrase in step 4. The
 // design doc requires the template's system prompt to carry this verbatim.
 const deepResearcherFixtureMethod = `You are a research agent. Given a question or topic:

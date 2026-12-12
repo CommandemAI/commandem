@@ -9,7 +9,7 @@ import (
 const decisionsPkg = "github.com/CommandemAI/commandem/internal/decisions"
 
 // TestPolicyPackagesDoNotImportDecisions is the hard boundary of
-// docs/design-decision-learning.md: attention and safety policy are
+// the decision learning design note (internal): attention and safety policy are
 // deterministic Go that no learned decision data feeds. Neither internal/rules
 // nor internal/policy may import internal/decisions, directly or through any
 // dependency.

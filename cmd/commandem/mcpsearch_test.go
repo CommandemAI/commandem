@@ -10,7 +10,7 @@ import (
 
 // Mission 835. The registry contract is pinned from a direct, live read of
 // https://registry.modelcontextprotocol.io/v0.1/servers on 2026-10-14 (see
-// docs/plans/2026-10-14-plugin-deepdive-mcp.md): anonymous GET, search is a
+// the 2026 10 14 plugin deepdive mcp note (internal)): anonymous GET, search is a
 // case-insensitive substring match on the server NAME only (never
 // description), and -- the detail the deep-dive doc's paraphrase flattened --
 // each `servers[]` item wraps the publisher-authored fields in a `server`

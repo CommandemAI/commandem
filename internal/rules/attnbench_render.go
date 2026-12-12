@@ -14,7 +14,7 @@ func pct(v float64) string {
 	return fmt.Sprintf("%.1f%%", v*100)
 }
 
-// RenderAttnMarkdown regenerates docs/attention-precision.md from a scored
+// RenderAttnMarkdown regenerates the attention precision note (internal) from a scored
 // report. The doc is a published artifact (like guardrail-escape-rate.md), so
 // it is DERIVED from the fixture -- unflattering rows included -- never
 // hand-tuned.

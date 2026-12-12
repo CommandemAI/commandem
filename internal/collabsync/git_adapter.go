@@ -21,7 +21,7 @@ import (
 // (git_adapter_skeleton.go, which proved only that the interface shape fit
 // and returned errGitAdapterSkeletonNotImplemented from every method). This
 // file is the real adapter the spike deferred: see
-// docs/design-collabsync-adapter-spike.md's "Generic Git" section for the
+// the collabsync adapter spike design note (internal)'s "Generic Git" section for the
 // capability/auth/conflict analysis this implementation follows.
 const (
 	GenericGitProvider         = "generic_git"

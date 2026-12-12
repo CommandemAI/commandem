@@ -1,4 +1,4 @@
-// docs/design-roadmap-pin-sort.md: owner-pinned Missions/Campaigns are
+// the roadmap pin sort design note (internal): owner-pinned Missions/Campaigns are
 // OWNER VIEW STATE, written to the support dir's roadmap_pins.json, never
 // to commandem.toml. These blackbox cases drive `roadmap --pin/--unpin/
 // --pin-campaign/--unpin-campaign` against the real shipped binary and

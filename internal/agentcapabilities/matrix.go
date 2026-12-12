@@ -6,7 +6,7 @@ import "github.com/CommandemAI/commandem/internal/providerparity"
 //
 // This file is the FIRST populated use of the pure Declaration/Scope/Claim
 // contract shipped by the prior bounded unit (t-a4876a19,
-// docs/design-753-capability-contract.md): real engine/transport scopes with
+// the 753 capability contract design note (internal)): real engine/transport scopes with
 // real, evidence-qualified claims, frozen as of the CLI versions installed on
 // 2026-10-12. It does not launch an agent, resolve an executable, read
 // credentials, or change any shipped routing/policy -- it is data, read by
@@ -14,7 +14,7 @@ import "github.com/CommandemAI/commandem/internal/providerparity"
 // routing predicates/adapters it describes, and by any future consumer via
 // the existing Resolve/Require API. No runtime or catalog promotion is in
 // scope here (that is task t-7575f3e8, explicitly deferred -- see
-// docs/agent-capability-matrix.md).
+// the agent capability matrix note (internal)).
 //
 // Scope is EXACT (Scope.Validate rejects "latest"/"unknown"/...), so this
 // matrix pins the installed CLI versions at freeze time rather than a vendor
@@ -64,7 +64,7 @@ import "github.com/CommandemAI/commandem/internal/providerparity"
 // an exact, pinned vendor_version, and both are server/model-configurable at
 // runtime with no fixed vendor release to pin -- forcing a placeholder value
 // through would be exactly the "version-placeholder" case the contract
-// refuses by design (see docs/agent-capability-matrix.md's Limitations
+// refuses by design (see the agent capability matrix note (internal)'s Limitations
 // section). antigravity's CLI is `agy`, not `antigravity`; the engine name
 // stays "antigravity" (LookupTurnAgent's routing id) while vendor_version is
 // read from the installed `agy --version`.
@@ -256,7 +256,7 @@ func codexExecDeclaration() Declaration {
 // stdio://` transport with an open RPC stdin (internal/agents/codexapproval.go
 // runCodexApprovalTurn, reached via chat --approve). Protocol version "v2" is
 // the schema file codex_app_server_protocol.v2.schemas.json observed against
-// this exact installed CLI (docs/design-codex-steering-investigation.md's
+// this exact installed CLI (the codex steering investigation design note (internal)'s
 // 2026-10-06 addendum); codex app-server does not itself return a numbered
 // protocolVersion the way gemini's ACP initialize does.
 func codexAppServerDeclaration() Declaration {

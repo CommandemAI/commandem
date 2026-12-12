@@ -15,7 +15,7 @@ import (
 )
 
 // TestOpPlanDispatchesNothingAndStartAuthorizesOnly is the P2 e2e case for
-// Mission 850's `op` verb (docs/design-operation-runner.md): it drives the
+// Mission 850's `op` verb (the operation runner design note (internal)): it drives the
 // REAL compiled binary (not an in-process cobra.Command, the cmd/commandem
 // unit tests' TestOpPlanDispatchesNothing already covers that) through
 // plan -> stage -> start -> status over a real registered project with a

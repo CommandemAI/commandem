@@ -940,7 +940,7 @@ func inboxRoadmapConflicts() []inboxItem {
 // inboxOwnedReminders surfaces every DUE (or overdue), still-active
 // project-agent-owned reminder (D6, internal/agentreminders) as a "needs
 // you" item -- the Inbox integration
-// docs/design-778-owned-reminders.md left open on purpose ("This unit
+// the 778 owned reminders design note (internal) left open on purpose ("This unit
 // implements the existing notify channel only. Inbox integration ... [is]
 // outside this unit."). Without this, a reminder past its due time is
 // invisible unless something already started `commandem notify` or
@@ -981,7 +981,7 @@ func inboxOwnedReminders(now time.Time) []inboxItem {
 			// agent acting for them) explicitly asked to be told about it.
 			// internal/notifications' Kind set mirrors the macOS app's
 			// NotifKind enum 1:1 (Swift-side work, out of scope for this
-			// Go-only pass -- see docs/design-778-owned-reminders.md), so
+			// Go-only pass -- see the 778 owned reminders design note (internal)), so
 			// there is no existing Kind to borrow DefaultOn from here; it is
 			// set directly instead of silently defaulting to false via an
 			// unrecognized-kind lookup.

@@ -135,7 +135,7 @@ func TestRolesResolveTask(t *testing.T) {
 }
 
 // TestResolveForTheaterPrecedence is theater synergy #5's own precedence
-// test (docs/design-operation-runner.md's extracted theater primitive +
+// test (the operation runner design note (internal)'s extracted theater primitive +
 // orchestration/evidence/theater-synergies-20261029/DESIGN.md section 5):
 // manifest > theater > global > default, with the theater layer only ever
 // consulted when an EXPLICIT theater name is passed in (never derived or

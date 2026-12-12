@@ -17,7 +17,7 @@ import "strings"
 //
 // Other engines: personadelivery.go carries the per-engine delivery seam
 // (Mission m-ff91ecf0 spike, then the live checks in
-// docs/data-persona-live-checks.md). This file's claude flags are one
+// the data persona live checks note (internal)). This file's claude flags are one
 // adapter of it. The system prompt is appended to claude's own, never replaced.
 type ChatPersona struct {
 	Slug   string

@@ -11,7 +11,7 @@ import (
 )
 
 // TestInboxSurfacesDueOwnedReminder is the end-to-end proof for the D6 Inbox
-// integration docs/design-778-owned-reminders.md left open ("This unit
+// integration the 778 owned reminders design note (internal) left open ("This unit
 // implements the existing notify channel only. Inbox integration ... [is]
 // outside this unit."): a due, project-agent-owned reminder must appear in
 // `commandem inbox --json` with no watcher (`notify`/`daemon --notify`)

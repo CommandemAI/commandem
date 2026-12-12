@@ -24,7 +24,7 @@ func fixtureMission(id, status string) registry.Mission {
 }
 
 // triple is the (step, trust, source) a Result reduces to for the
-// "each fixture must be distinct" gate docs/design-mission-phase-trust.md
+// "each fixture must be distinct" gate the mission phase trust design note (internal)
 // requires (Slice 1's non-vacuous test).
 type triple struct{ step, trust, source string }
 

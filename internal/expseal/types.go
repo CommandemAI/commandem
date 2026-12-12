@@ -2,7 +2,7 @@
 // records into <support>/sealed/<id>/ with a hash manifest, a per-attempt
 // unit ledger and a checkout capture, so the study's evidence can be proven
 // unmodified and its unit count cannot shrink silently. It never deletes or
-// moves anything in the source tree (docs/design-experiment-seal.md); the
+// moves anything in the source tree (the experiment seal design note (internal)); the
 // later `drop` step is deliberately not built.
 package expseal
 

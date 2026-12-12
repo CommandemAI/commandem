@@ -86,7 +86,7 @@ func extractMissionIDs(body string) []string {
 //
 // Rendering a whole roadmap (many Missions, one project) should call
 // LandEvidenceSet ONCE instead and look up each Mission's id in the
-// returned map -- see docs/design-mission-phase-trust.md's "Land evidence
+// returned map -- see the mission phase trust design note (internal)'s "Land evidence
 // cost" owner decision (ship uncached, measure, batch if the per-Mission
 // cost is real) and the Performance section in this Mission's commit for
 // the before/after numbers that convicted the batched path for

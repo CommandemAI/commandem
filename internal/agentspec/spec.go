@@ -126,7 +126,7 @@ var builtins = []Spec{
 		Models: ModelCatalog{DiscoverCmd: []string{"model", "--agent", "local", "--json"}},
 	},
 	{
-		// EXPERIMENTAL (Mission m-0dbd288f, docs/design-agent-portability.md):
+		// EXPERIMENTAL (Mission m-0dbd288f, the agent portability design note (internal)):
 		// native-agent routing only -- "Grok Build" is the coding-agent
 		// executable this binds, distinct from any future model-only
 		// "Grok Code Fast" API profile (which would be a separate
@@ -142,7 +142,7 @@ var builtins = []Spec{
 	},
 	{
 		// EXPERIMENTAL: Meta Muse over its MSP `serve` transport,
-		// docs/design-muse-adapter.md. No model/effort catalog: discovery needs
+		// the muse adapter design note (internal). No model/effort catalog: discovery needs
 		// a signed-in session and is unverified.
 		Name: "muse", Label: "Meta Muse (experimental)",
 		SessionNotices: SessionNotices{

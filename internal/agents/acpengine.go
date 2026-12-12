@@ -2,7 +2,7 @@ package agents
 
 // The generic Agent Client Protocol (ACP, https://agentclientprotocol.com)
 // engine. Extracted from geminiacp.go (roadmap Mission 806,
-// docs/plans/2026-10-14-paseo-superiority.md): Gemini's watched-turn adapter
+// the 2026 10 14 paseo superiority note (internal)): Gemini's watched-turn adapter
 // was the first, and so far only, ACP-speaking CLI Commandem drove, but
 // almost none of its logic is actually Gemini-specific -- session lifecycle,
 // tool-call/permission wire shapes, usage accounting, and the shared grant/

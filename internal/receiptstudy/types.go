@@ -216,7 +216,7 @@ type Instrument struct {
 	Format        string         `json:"format"`         // "commandem.receiptstudy.instrument"
 	SchemaVersion int            `json:"schema_version"` // 1
 	MissionID     string         `json:"mission_id"`     // m-448a62f5
-	Design        string         `json:"design"`         // docs/design-526-receipt-comprehension-experiment.md
+	Design        string         `json:"design"`         // the 526 receipt comprehension experiment design note (internal)
 	Config        Config         `json:"config"`
 	Exclusions    ExclusionRules `json:"exclusions"`
 	Scenarios     []Scenario     `json:"scenarios"`

@@ -3,7 +3,7 @@ package main
 // cmdRelease implements `commandem release <pattern>`: Conventional-Commits
 // driven semver + changelog automation (Track B of the 2026-10-28 release/
 // environments design). It is the CLI answer to
-// docs/release-proposal-2026-10-12.md, which documents a human doing this
+// the release proposal note (internal), which documents a human doing this
 // exact classification BY HAND (a manual `git log v1.1.0..HEAD --oneline`
 // count + a manual type breakdown) because no tool in the repo did it.
 //

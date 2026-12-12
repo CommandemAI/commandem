@@ -6,7 +6,7 @@ import (
 )
 
 // Project maps a definition onto one swarm worker's engine (design:
-// docs/design-swarm-agent-teams.md section 4.2). It is PURE: no I/O, no
+// the swarm agent teams design note (internal) section 4.2). It is PURE: no I/O, no
 // mutation of its input, deterministic.
 //
 // Section 5.1 invariant, by construction: Applied carries no deny-set,

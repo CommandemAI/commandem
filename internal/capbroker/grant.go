@@ -1,5 +1,5 @@
 // Package capbroker is the hard-floor authorization broker (CapBroker phase 1,
-// docs/cap-broker-design.md). It gives an unattended run a THIRD state between
+// the cap broker design design note (internal)). It gives an unattended run a THIRD state between
 // "denied forever" and "granted by config": mediated. The hard floor never
 // leaves --disallowedTools; the agent's only path to a floor capability is the
 // `cap exec` verb, which marshals argv (never a shell string) to a supervisor

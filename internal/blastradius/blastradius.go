@@ -2,7 +2,7 @@
 // being a minimal Language Server Protocol CLIENT, not by building a
 // proprietary code graph. It is the "route, never rebuild" answer to
 // CodeRabbit-style change-stack / blast-radius analysis (mission 631, see
-// docs/design-631-language-server-blast-radius.md): every language already
+// the 631 language server blast radius design note (internal)): every language already
 // ships a purpose-built server that answers textDocument/references, so
 // commandem drives one (gopls for the Go pilot) rather than parsing every
 // language's AST itself.

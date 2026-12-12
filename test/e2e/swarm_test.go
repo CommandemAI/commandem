@@ -1,6 +1,6 @@
 package e2e
 
-// Swarms S12 (Mission 772, docs/design-swarms-workspace.md section 11): the
+// Swarms S12 (Mission 772, the swarms workspace design note (internal) section 11): the
 // e2e acceptance for the plain `swarm` verb surface -- ls/show/report
 // against a SEEDED record (no real agent spawn, unlike the heavier S17
 // TestSwarmSmoke fan-out harness), stop on a fake in-flight run, and the

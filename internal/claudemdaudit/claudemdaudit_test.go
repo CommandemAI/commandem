@@ -176,7 +176,7 @@ func TestAudit_UnittestMentionedInProseOnly_StillFlagged(t *testing.T) {
 // ---- stale path reference --------------------------------------------
 
 // stale_path is Informational (demoted after measuring 0% real-world
-// precision, docs/claudemd-quality-precision.md): a genuine hit still
+// precision, the claudemd quality precision note (internal)): a genuine hit still
 // surfaces as a finding, but -- unlike before that demotion -- it must NOT
 // move Score/Grade, since the same heuristic fires just as readily on a
 // Go symbol reference or an API route as on an actually-moved file.

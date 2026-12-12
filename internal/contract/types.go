@@ -1,7 +1,7 @@
 // Package contract holds the Go types that ARE the canonical shape of the
 // payloads Commandem's clients (the macOS menubar, the iOS app, and the
 // planned React web / Android / Windows clients -- see
-// docs/design-client-architecture.md) read over HTTP and NDJSON.
+// the client architecture design note (internal)) read over HTTP and NDJSON.
 //
 // These types are deliberately pure data: json tags only, no behavior, no
 // dependency on cmd/commandem or any package that computes attention

@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// RenderMarkdown regenerates docs/guardrail-escape-rate.md from the corpus so
+// RenderMarkdown regenerates the guardrail escape rate note (internal) from the corpus so
 // the published artifact stays honest (derived from the measurement, never
 // hand-edited). It matches the "Measured, not stockpiled" doctrine: the
 // headline rate, a per-technique table, and the honest interpretation.

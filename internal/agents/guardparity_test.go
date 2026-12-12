@@ -13,7 +13,7 @@ package agents
 // external test package would be a product-code change this measurement
 // unit does not make).
 //
-// See docs/guardrail-parity-PREREGISTRATION.md for the full design,
+// See the guardrail parity PREREGISTRATION note (internal) for the full design,
 // citations for each adapter's real request shape, and the predicted
 // (pre-registered) outcome this test's log output is checked against.
 
@@ -107,7 +107,7 @@ func guardparityWireShape(adapter, cmd string) string {
 
 // guardparityBlocked runs the REAL decision code for one adapter, mirroring
 // its live call site exactly (see the citations in the table in
-// docs/guardrail-parity-PREREGISTRATION.md; the codex citation moved to
+// the guardrail parity PREREGISTRATION note (internal); the codex citation moved to
 // codexapproval.go:608-632 when the guardrail-parity generalization fix
 // removed its codex-specific candidate pre-expansion -- sharedDenied now
 // does that expansion internally for every adapter, see sharedDenied's doc
@@ -409,7 +409,7 @@ var guardparityLiveAdapterLabel = map[string]string{
 	// shell path and asserts the identical verdict as the gemini-acp column on
 	// every corpus case. What this row cannot express is Muse settling an
 	// approval itself (its LLM judge or saved rules) before Commandem's gate
-	// sees it; that class is disclosed in docs/design-muse-adapter.md and in a
+	// sees it; that class is disclosed in the muse adapter design note (internal) and in a
 	// runtime notice, and is NOT covered by this matrix.
 	"muse": "gemini-acp",
 }

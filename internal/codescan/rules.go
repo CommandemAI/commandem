@@ -17,7 +17,7 @@
 // reading the Claude Code marketplace plugin `security-guidance` (Apache-2.0,
 // David Dworken/Anthropic, anthropics/claude-plugins-official,
 // `plugins/security-guidance/hooks/patterns.py`) -- see
-// docs/plans/2026-10-14-plugin-deepdive-claude-code.md for the deep-dive that
+// the 2026 10 14 plugin deepdive claude code note (internal) for the deep-dive that
 // named the gap. Per the owner's explicit instruction, this package is an
 // independent, from-scratch Go implementation: it does not copy, translate,
 // or adapt patterns.py's text, regexes, rule IDs, or prose. It reuses only
@@ -34,7 +34,7 @@
 // also false-positive on a look-alike (e.g. `.eval()` called on a
 // non-Python/JS object that happens to share the method name). Both are
 // accepted, DISCLOSED tradeoffs -- the measured per-rule precision/recall in
-// codescan_test.go (and docs/code-content-security-precision.md, generated
+// codescan_test.go (and the code content security precision note (internal), generated
 // from it) is the honest receipt for that tradeoff, not an airtight claim.
 // Rule set is FROZEN and append-only: existing Rule IDs are a stable
 // wire-ish contract (state file + --json), never renamed or repurposed once

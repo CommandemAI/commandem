@@ -20,7 +20,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/roadmap"
 )
 
-// Tier is a candidate's priority band (docs/design-operation-runner.md
+// Tier is a candidate's priority band (the operation runner design note (internal)
 // section 4 step 2): carryover first (it already slipped once), then
 // explicit weekly commitments, then roadmap "now" Missions, then "next".
 type Tier int

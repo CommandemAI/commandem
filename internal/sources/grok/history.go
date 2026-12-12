@@ -3,7 +3,7 @@
 // A session lives at <root>/sessions/<percent-encoded cwd>/<id>/ with a
 // summary.json (format gate), chat_history.jsonl (the transcript) and
 // rewind_points.jsonl (the time of each prompt). See
-// docs/design-acp-history-readers.md.
+// the acp history readers design note (internal).
 package grok
 
 import (

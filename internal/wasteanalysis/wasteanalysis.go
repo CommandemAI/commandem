@@ -23,7 +23,7 @@
 // Both are a CLAIM about waste, so each is held to the project's measured-not-
 // asserted bar: a labelled corpus scores the real detector and gates its
 // accuracy before it ships (see accuracy.go / cache_accuracy.go and
-// docs/waste-detector-accuracy.md / docs/cache-hit-rate-detector-accuracy.md).
+// the waste detector accuracy note (internal) / the cache hit rate detector accuracy note (internal)).
 // Both are OBSERVATION ONLY -- neither ever writes, spends, or auto-acts.
 //
 // HONEST LIMITS, stated so a reader grades the output correctly:
@@ -34,7 +34,7 @@
 //     detected and ABSTAINED on by looksLikeNonTask, since they describe no
 //     task; they dominated the first real run before the guard.)
 //   - llm.EstimateComplexity is coarse and biased cheap (see
-//     docs/router-accuracy.md). Where it UNDER-rates a genuinely hard task,
+//     the router accuracy note (internal)). Where it UNDER-rates a genuinely hard task,
 //     this detector will FALSELY flag a justified Opus session. That shared
 //     bias is the detector's main false-positive mechanism.
 //   - The dominant-family label can hide a session that used an expensive

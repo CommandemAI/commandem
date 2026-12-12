@@ -7,7 +7,7 @@ package main
 // per-run turn/budget caps, receipts, queue-visible AgentRuns). It is a
 // direct, deliberate reuse of that existing dispatch core, not a new
 // dispatch primitive: `conduct --assign` already proved out "dispatch a
-// previously-resolved plan verbatim" (docs/design-operation-runner.md
+// previously-resolved plan verbatim" (the operation runner design note (internal)
 // section 6.1); calling runAcrossProjects in-process rather than shelling a
 // `conduct` subprocess gets the identical guarantees with a smaller surface
 // and keeps the SAME COMMANDEM_CLAUDE_BIN fake-claude test seam
@@ -19,7 +19,7 @@ package main
 // internal/worktree (runAcrossProjects' existing isolation), not a durable
 // internal/workbench (the design's WorktreeProvisioner seam, P2 in the full
 // design, never built). Both are named here and in
-// docs/design-operation-runner.md's "P3 implementation record" section rather than silently
+// the operation runner design note (internal)'s "P3 implementation record" section rather than silently
 // dropped; neither affects the guardrails a lane runs under.
 
 import (

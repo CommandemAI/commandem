@@ -35,7 +35,7 @@ package missionstep
 //      the last `roadmap`/board read skips the expensive `git log`
 //      entirely -- the ONLY git work is headInfo's single cheap
 //      `rev-parse` call (no history walk) to check whether the cache is
-//      still valid. Per docs/design-mission-phase-trust.md's "Land
+//      still valid. Per the mission phase trust design note (internal)'s "Land
 //      evidence cost" owner decision (owner decision), the FIRST measured
 //      latency (this Mission's own Slice 3 landing) did not warrant a
 //      cache; this SECOND, much larger measurement (a 2-3x regression on
