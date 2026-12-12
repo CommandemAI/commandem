@@ -405,12 +405,12 @@ swift-test-rerun-failed:
 # pre-push hook can skip an identical, clean tree (scripts/git-hooks/
 # tested-tree.sh). Not recorded when the suite fails or the tree is dirty.
 # COMMANDEM_GO_TESTS_ON=linux-host runs the Linux-safe packages on the AWS Linux
-# test host instead (scripts/linux-runner/remote-go-test.sh) and records the
-# SAME tree hash under suite go-linux: six macOS-only packages are not run, so
-# it never records as go.
+# test host and the macOS-only ones here, in parallel (scripts/linux-runner/
+# hybrid-go-test.sh). Both halves are the full scope, so a pass records suite
+# go for the same tree hash, with runner=linux-host+mac in the receipt.
 test-go-recorded:
 	scripts/git-hooks/go-test-capped.sh --serial-split
-	-scripts/git-hooks/tested-tree.sh record $(if $(filter linux-host,$(COMMANDEM_GO_TESTS_ON)),go-linux,go)
+	-COMMANDEM_TESTED_TREE_RUNNER=$(if $(filter linux-host,$(COMMANDEM_GO_TESTS_ON)),linux-host+mac,) scripts/git-hooks/tested-tree.sh record go
 # verify-install (395.5): prove the DELIVERED artifacts match what was built
 # and tested -- the check every provider-campaign session ran by hand, made
 # repeatable. Fails if: the installed app's executable differs from the

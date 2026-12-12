@@ -30,6 +30,8 @@
 #
 # <treeish> defaults to HEAD. Suites in use: go, swift-full.
 #
+# COMMANDEM_TESTED_TREE_RUNNER=<label>        written into the receipt as runner=
+#                                             (hybrid runs: linux-host+mac).
 # COMMANDEM_FORCE_TESTS=1                     always answer "run".
 # COMMANDEM_TESTED_TREE_TOOLCHAIN=<string>    override the toolchain probe
 #                                             (tests; also pins a CI image).
@@ -161,9 +163,13 @@ fi
 
 keyfile="$common/commandem-hook/tested.key"
 now_epoch() { printf '%s' "${COMMANDEM_TESTED_TREE_NOW:-$(date +%s)}"; }
-receipt_body() { # <epoch> <date>
+# runner= is written only when COMMANDEM_TESTED_TREE_RUNNER names where the
+# suite ran (for example linux-host+mac); old receipts have no such line and
+# still verify, because the check rebuilds the body from what the receipt says.
+receipt_body() { # <epoch> <date> [<runner>]
     printf 'tree=%s\nsuite=%s\ntoolchain=%s\nbinary=%s\ngates=%s\ngo=%s\nepoch=%s\ndate=%s\n' \
         "$tree" "$suite" "$tc" "$bin_id" "$gates" "$goid" "$1" "$2"
+    [ -z "${3:-}" ] || printf 'runner=%s\n' "$3"
 }
 mac_of() { { cat "$keyfile" 2>/dev/null || return 1; printf '%s' "$1"; } | hash; }
 
@@ -174,7 +180,8 @@ write_record() {
     if [ ! -s "$keyfile" ]; then
         (umask 077; head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$keyfile.tmp.$$" && mv "$keyfile.tmp.$$" "$keyfile") || return 1
     fi
-    body="$(receipt_body "$(now_epoch)" "$(date -u +%FT%TZ)")"
+    case "${COMMANDEM_TESTED_TREE_RUNNER:-}" in *[!A-Za-z0-9._+-]*) echo "tested-tree: bad COMMANDEM_TESTED_TREE_RUNNER" >&2; return 1 ;; esac
+    body="$(receipt_body "$(now_epoch)" "$(date -u +%FT%TZ)" "${COMMANDEM_TESTED_TREE_RUNNER:-}")"
     mac="$(mac_of "$body")" || return 1
     (umask 077; printf '%s\nmac=%s\n' "$body" "$mac" > "$file.tmp.$$") &&
         mv "$file.tmp.$$" "$file" || { rm -f "$file.tmp.$$"; return 1; }
@@ -237,7 +244,8 @@ check|check-tree)
     r_epoch="$(sed -n 's/^epoch=//p' "$file")"
     r_date="$(sed -n 's/^date=//p' "$file")"
     case "$r_epoch" in ""|*[!0-9]*) miss invalid-receipt "receipt has no valid epoch" ;; esac
-    r_body="$(receipt_body "$r_epoch" "$r_date")"
+    r_runner="$(sed -n 's/^runner=//p' "$file")"
+    r_body="$(receipt_body "$r_epoch" "$r_date" "$r_runner")"
     r_mac="$(mac_of "$r_body")" || miss invalid-receipt "receipt key missing"
     [ "$(cat "$file")" = "$r_body"$'\n'"mac=$r_mac" ] ||
         miss invalid-receipt "receipt failed verification (forged, edited, or recorded in another environment)"

@@ -788,7 +788,9 @@ if [ -f .pre-commit-config.yaml ] \
                     *)
                         if grep -q 'go-test-all' "$_pp_tree/.pre-commit-config.yaml" &&
                             grep -q 'pre-push' "$_pp_tree/.pre-commit-config.yaml"; then
-                            bash "$tt" record-export "$go_suite" "$tree" "$_pp_tree" >&2 || true
+                            _pp_runner=""
+                            if [ "${COMMANDEM_GO_TESTS_ON:-}" = linux-host ] && [ -z "$scope_file" ]; then _pp_runner="linux-host+mac"; fi
+                            COMMANDEM_TESTED_TREE_RUNNER="$_pp_runner" bash "$tt" record-export "$go_suite" "$tree" "$_pp_tree" >&2 || true
                         fi
                         ;;
                 esac
