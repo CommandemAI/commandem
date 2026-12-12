@@ -2942,8 +2942,10 @@ enum LiveSnapshot {
             ReviewDiffPaneDocs.plantBlankDocument = true
             log("PLANTED review-blank -- the Review diff document is empty; this run must come out red")
         }
+#if DEBUG
         ClickWindowCapture.review = BridgeFixtures.reviewDashboard
         ClickWindowCapture.reviewDiff = .ready(ReviewDiffSnapshotCatalog.diff)
+#endif
         let patch = "diff --git a/first.txt b/first.txt\n@@ -0,0 +1 @@\n+first commit file\n"
             + "diff --git a/second.txt b/second.txt\n@@ -0,0 +1 @@\n+second commit file"
         let row = BranchReviewView.BranchRow(project: "Harbor API", dir: "/tmp/none", branch: "agent/fix-retry",
@@ -3000,8 +3002,10 @@ enum LiveSnapshot {
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
         }
         // Use the real Run Reports handoff with synthetic Debrief contents.
+#if DEBUG
         DebriefView.liveFixtureLoader = { _ in DebriefFixture.decoded(DebriefFixture.realVacuousVerified) }
         defer { DebriefView.liveFixtureLoader = nil }
+#endif
         model.openDebrief(runID: "r-real")
         let deadline = ProcessInfo.processInfo.systemUptime + 10
         let name = "live-10b-debrief"
@@ -3053,7 +3057,9 @@ enum LiveSnapshot {
         }
         // Review's preview input suppresses live diff loading. Without a
         // matching preview diff the selected receipt stays on “Reading the diff”.
+#if DEBUG
         ClickWindowCapture.reviewDiff = .ready(ReviewDiffSnapshotCatalog.diff)
+#endif
         ReviewDiffPaneDocs.plantBlankDocument = planted("review-blank")
         if ReviewDiffPaneDocs.plantBlankDocument {
             log("PLANTED review-blank -- the Review capture must refuse an empty diff")
@@ -3950,7 +3956,9 @@ enum LiveSnapshot {
                 } catch {
                     log("Popover opened; composited pixels are unavailable: \(error). Rendering the same panel off-screen instead.")
                 }
+#if DEBUG
                 Snapshot.renderSavedViewPanel(savedViewFixture(), into: dir!)
+#endif
                 model.pendingWindowCommand = "savedViewsFixtureLeave"
                 await settle(1)
                 model.pendingWindowCommand = "savedViewsFixtureReopen"
@@ -4118,10 +4126,12 @@ enum LiveSnapshot {
             #endif
             if ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT_ONLY"] == "bridge-fleet" {
                 guard let window = mainWindow() else { log("Fleet cards: no main window"); exit(1) }
+#if DEBUG
                 let previousNow = BridgeFixtures.nowOverride
                 BridgeFixtures.nowOverride = Date()
                 BridgePaneView.harnessInput = BridgeFixtures.dashboardFleetCards
                 BridgeFixtures.nowOverride = previousNow
+#endif
                 window.setContentSize(NSSize(width: 1280, height: 900))
                 model.queueWindowCommand(WorkPane.bridge.command, because: "snapshot-capture")
                 await settle(2.0)
@@ -4788,7 +4798,9 @@ enum LiveSnapshot {
             // read the real CLI for a run that does not exist, so what they
             // capture is the honest failed-read state. Populated Replay/Context
             // layouts come from the off-screen fixture snapshots (44i/44j).
+#if DEBUG
             ReceiptsView.loaderOverride = { _ in RunPaneFixture.parsed }
+#endif
             model.pendingWindowCommand = WorkPane.receipts.command
             await settle(1.5)
             capture("live-10c-receipts-pane")
@@ -4802,13 +4814,17 @@ enum LiveSnapshot {
             await settle(2.5)
             capture("live-10e-context-pane-failed-read")
             // Failed read in Run Reports: a loader that returns the failure.
+#if DEBUG
             ReceiptsView.loaderOverride = { _ in RunPaneFixture.failed }
+#endif
             model.pendingWindowCommand = WorkPane.closeCommand
             await settle(0.5)
             model.pendingWindowCommand = WorkPane.receipts.command
             await settle(1.5)
             capture("live-10f-receipts-pane-failed-read")
+#if DEBUG
             ReceiptsView.loaderOverride = { _ in RunPaneFixture.parsed }
+#endif
             model.pendingWindowCommand = WorkPane.closeCommand
             await settle(0.5)
             // Idle census: lifetime body-eval counters before/after a quiet
@@ -4833,7 +4849,9 @@ enum LiveSnapshot {
             }
             // Idle census at a real 30-day size: 100 FIXTURE rows (the 12-row census
             // above understates an eager list of composed rows).
+#if DEBUG
             ReceiptsView.loaderOverride = { _ in RunPaneFixture.parsed(count: 100) }
+#endif
             model.pendingWindowCommand = WorkPane.receipts.command
             await settle(3)
             await stateLedger.runState(.runPanesIdleRender) {
@@ -4857,7 +4875,9 @@ enum LiveSnapshot {
                 win.setContentSize(NSSize(width: 900, height: 560))
                 await settle(0.8)
                 log("run-panes min-size window frame: \(win.frame.size)")
+#if DEBUG
                 ReceiptsView.loaderOverride = { _ in RunPaneFixture.parsed }
+#endif
                 model.pendingWindowCommand = WorkPane.receipts.command
                 await settle(1.5)
                 capture("live-10g-receipts-pane-900x560")
@@ -5092,6 +5112,7 @@ enum LiveSnapshot {
             // Pane census + real key events (LiveSnapshotPaneChecks).
             model.pendingWindowCommand = WorkPane.closeCommand
             await settle(0.8)
+#if DEBUG
             await LiveSnapshotPaneChecks.snapshotEqualityCost(model: model)
             await LiveSnapshotPaneChecks.idleCensus(model: model, pane: .monitor, view: "MonitorView")
             await LiveSnapshotPaneChecks.idleCensus(model: model, pane: .usage, view: "UsageView")
@@ -5099,6 +5120,7 @@ enum LiveSnapshot {
             if noActivate {
                 skipVMOnly("pane Esc checks (NSApp.keyWindow, real key path)")
             } else if let win = mainWindow() { await LiveSnapshotPaneChecks.escapeChecks(model: model, window: win) }
+#endif
             // The same three panes at the main window's 900x560 minimum.
             if let win = mainWindow() {
                 let original = win.frame

@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 import SwiftUI
 
@@ -230,15 +231,15 @@ extension Snapshot {
             m.timestamp = Date().addingTimeInterval(-3600 + minute * 60)
             return m
         }
-        let step = "@Admiral [commandem owner step t-0a1b2c3d] Owner step from Pathem: Pick the release channel\n\n"
+        let step = "@Admiral [commandem owner step t-0a1b2c3d] Owner step from Nimbus: Pick the release channel\n\n"
             + "Show this step to the owner as written, with its options, and wait for their reply. Do not answer for them and do not act on it yourself; the app relays the reply to the lane that asked.\n\n"
-            + "Project: Pathem | Mission: Ship the registry | Kind: decision | Waiting: 2h\n\n"
+            + "Project: Nimbus | Mission: Ship the registry | Kind: decision | Waiting: 2h\n\n"
             + "The beta can go out on the stable channel or on a separate beta channel. Stable reaches everyone at once."
         let messages = [
             msg("user", "What is waiting on me?", minute: 0),
-            msg("assistant", "One owner step from Pathem, and two lanes that are quiet. The step first.", minute: 5),
+            msg("assistant", "One owner step from Nimbus, and two lanes that are quiet. The step first.", minute: 5),
             msg("user", step, minute: 10),
-            msg("assistant", "Pick the release channel for Pathem: stable or a separate beta channel. Tell me which and I will relay it.", minute: 15),
+            msg("assistant", "Pick the release channel for Nimbus: stable or a separate beta channel. Tell me which and I will relay it.", minute: 15),
         ]
         let noop = ChatRowActions(
             copy: { _ in }, reply: { _ in }, editRewind: { _ in },
@@ -430,3 +431,4 @@ private struct ChatLookFixtureView: View {
                                             : NSColor.white))
     }
 }
+#endif

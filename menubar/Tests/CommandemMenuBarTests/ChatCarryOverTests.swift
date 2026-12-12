@@ -88,7 +88,7 @@ final class ChatCarryOverTests: XCTestCase {
         XCTAssertNotNil(model.failure)
     }
 
-    private static let longNotice = "Started with context from project memory (6 files: project_phase46_diff_wedge.md, feedback_fully_permissive_chat_posture.md, project_capstone_experiments.md) and the project handoff note (just now) and 2 recent sessions (example-account, just now, example-account, 2h ago)."
+    private static let longNotice = "Started with context from project memory (6 files: project_overview.md, feedback_style.md, project_notes.md) and the project handoff note (just now) and 2 recent sessions (share-acme-com, just now, share-acme-com, 2h ago)."
 
     /// 2026-11-28: the Details popover sized to the unwrapped notice text and
     /// drew across the screen. Its content must stay inside the banner's width.

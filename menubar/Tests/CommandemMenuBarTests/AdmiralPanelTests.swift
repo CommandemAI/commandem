@@ -42,7 +42,7 @@ final class AdmiralPanelTests: XCTestCase {
         let l1 = text.range(of: "Level 1 (1)")
         XCTAssertNotNil(l3); XCTAssertNotNil(l1)
         XCTAssertTrue(l3!.lowerBound < l1!.lowerBound)
-        XCTAssertTrue(text.contains("Pathem: Lane stalled"))
+        XCTAssertTrue(text.contains("Nimbus: Lane stalled"))
     }
 
     // MARK: per-window state
@@ -127,24 +127,24 @@ final class AdmiralPanelTests: XCTestCase {
     // MARK: @admiral from another project
 
     func testAdmiralSummonInAProjectChatCarriesThatProject() {
-        XCTAssertEqual(AdmiralTab.handoff("@admiral check the lanes", fromProject: "Pathem", namespace: "Pathem"),
-                       "@Admiral [from project Pathem] check the lanes")
-        XCTAssertEqual(AdmiralTab.handoff("Admiral, status", fromProject: "Pathem", namespace: "Pathem"),
-                       "@Admiral [from project Pathem] status")
-        XCTAssertNil(AdmiralTab.handoff("fix the bug", fromProject: "Pathem", namespace: "Pathem"))
-        XCTAssertNil(AdmiralTab.handoff("Admirals are great", fromProject: "Pathem", namespace: "Pathem"))
+        XCTAssertEqual(AdmiralTab.handoff("@admiral check the lanes", fromProject: "Nimbus", namespace: "Nimbus"),
+                       "@Admiral [from project Nimbus] check the lanes")
+        XCTAssertEqual(AdmiralTab.handoff("Admiral, status", fromProject: "Nimbus", namespace: "Nimbus"),
+                       "@Admiral [from project Nimbus] status")
+        XCTAssertNil(AdmiralTab.handoff("fix the bug", fromProject: "Nimbus", namespace: "Nimbus"))
+        XCTAssertNil(AdmiralTab.handoff("Admirals are great", fromProject: "Nimbus", namespace: "Nimbus"))
         let ns = AdmiralTab.ensureNamespace(host: "Commandem")
         XCTAssertNil(AdmiralTab.handoff("@admiral hi", fromProject: "Commandem", namespace: ns),
                      "typed in the Admiral's own chat it is addressed as before")
     }
 
     func testCommanderAliasInAProjectChatHandsOffLikeAdmiral() {
-        XCTAssertEqual(AdmiralTab.handoff("@commander check the lanes", fromProject: "Pathem", namespace: "Pathem"),
-                       "@Admiral [from project Pathem] check the lanes")
-        XCTAssertEqual(AdmiralTab.handoff("@Commander status", fromProject: "Pathem", namespace: "Pathem"),
-                       "@Admiral [from project Pathem] status")
-        XCTAssertNil(AdmiralTab.handoff("@commander", fromProject: "Pathem", namespace: "Pathem"), "a bare address has no task")
-        XCTAssertNil(AdmiralTab.handoff("ask the commander about it", fromProject: "Pathem", namespace: "Pathem"))
+        XCTAssertEqual(AdmiralTab.handoff("@commander check the lanes", fromProject: "Nimbus", namespace: "Nimbus"),
+                       "@Admiral [from project Nimbus] check the lanes")
+        XCTAssertEqual(AdmiralTab.handoff("@Commander status", fromProject: "Nimbus", namespace: "Nimbus"),
+                       "@Admiral [from project Nimbus] status")
+        XCTAssertNil(AdmiralTab.handoff("@commander", fromProject: "Nimbus", namespace: "Nimbus"), "a bare address has no task")
+        XCTAssertNil(AdmiralTab.handoff("ask the commander about it", fromProject: "Nimbus", namespace: "Nimbus"))
         let ns = AdmiralTab.ensureNamespace(host: "Commandem")
         XCTAssertNil(AdmiralTab.handoff("@commander status", fromProject: "Commandem", namespace: ns))
     }
@@ -165,8 +165,8 @@ final class AdmiralPanelTests: XCTestCase {
     }
 
     func testAdmiralSummonInAProjectChatStillHandsOff() {
-        XCTAssertEqual(AdmiralTab.handoff("@Admiral check status", fromProject: "Pathem", namespace: "Pathem"),
-                       "@Admiral [from project Pathem] check status")
+        XCTAssertEqual(AdmiralTab.handoff("@Admiral check status", fromProject: "Nimbus", namespace: "Nimbus"),
+                       "@Admiral [from project Nimbus] check status")
     }
 
     // MARK: polling

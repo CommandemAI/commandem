@@ -96,6 +96,14 @@ echo "Wrapping in ${APP}..."
 rm -rf "${APP}"
 mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources"
 cp ".build/${CONFIG}/CommandemMenuBar" "${APP}/Contents/MacOS/Commandem"
+# The build checkout's absolute path (a home path) is embedded by SwiftPM's
+# resource-bundle accessor. Swap it for a neutral prefix, same length, before
+# the check and before signing.
+if [ "${CONFIG}" = "release" ]; then
+  python3 ../scripts/scrub-build-path.py "${APP}/Contents/MacOS/Commandem" \
+    "$(cd .. && pwd)" "$(cd .. && git rev-parse --path-format=absolute --git-common-dir 2>/dev/null | sed 's|/\.git$||')" \
+    "$(pwd)"
+fi
 # Copy SwiftPM per-target resource bundles (SwiftTerm's, and the tree-sitter
 # grammar packages') into Contents/Resources -- the Apple-standard home for
 # resource bundles, and the only in-.app location codesign will SEAL (a bundle
@@ -130,11 +138,12 @@ mkdir -p "${APP}/Contents/Helpers"
 cp "${KEYCHAIN_HELPER_SRC}" "${APP}/Contents/Helpers/commandem-keychain"
 # commandem: the Go CLI from THIS checkout, so "Install command-line tool"
 # (CLIInstaller.bundledCLI) has something to link and the first-run card can
-# offer it. Same -ldflags version stamp as `make install`, so `setup cli
+# offer it. -trimpath keeps GOROOT, module-cache and checkout home paths out of
+# the shipped binary. Same -ldflags version stamp as `make install`, so `setup cli
 # --status` can compare builds. Signed with the rest of the bundle below.
 GO_VERSION="$(git describe --tags --always --dirty 2>/dev/null || echo dev)"
 GO_HELPER_TMP="$(mktemp -t commandem-cli)"
-( cd .. && slot_run go build -ldflags "-X main.version=${GO_VERSION}" -o "${GO_HELPER_TMP}" ./cmd/commandem ) \
+( cd .. && slot_run go build -trimpath -ldflags "-X main.version=${GO_VERSION}" -o "${GO_HELPER_TMP}" ./cmd/commandem ) \
   || { rm -f "${GO_HELPER_TMP}"; echo "build.sh: go build of the commandem CLI failed; cannot bundle it." >&2; exit 1; }
 install -m 0755 "${GO_HELPER_TMP}" "${APP}/Contents/Helpers/commandem"
 rm -f "${GO_HELPER_TMP}"
@@ -201,6 +210,14 @@ python3 ../scripts/verify-architectures.py "${ARCH_ARTIFACTS[@]}"
 # code) must never ship. Fails the build instead of signing or installing it.
 python3 -I ../scripts/check_no_codeedit_languages.py app "${APP}" \
   || { echo "build.sh: the app contains an unlicensed package; refusing to sign or install it." >&2; exit 1; }
+
+# A release app (main binary, Go helper, frameworks, resources) must carry no
+# fixture or private data (snapshot fixtures are `#if DEBUG`). Refuses before
+# anything is signed or installed.
+if [ "${CONFIG}" = "release" ]; then
+  ../scripts/check-release-binary-strings.sh "${APP}" \
+    || { echo "build.sh: the release binary carries private or fixture strings; refusing." >&2; exit 1; }
+fi
 
 # Codesign the ASSEMBLED bundle. `swift build` only linker-signs the
 # executable, which leaves the bundle with `Info.plist=not bound` and no sealed

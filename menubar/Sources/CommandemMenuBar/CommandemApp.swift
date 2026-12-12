@@ -1077,11 +1077,13 @@ struct CommandemApp: App {
                     // No services (stream, login-item reconcile, focus logger)
                     // under the snapshot harness -- it just renders and exits.
                     guard ProcessInfo.processInfo.commandemEnv("SNAPSHOT") == nil else { return }
+                    #if DEBUG
                     if LiveSnapshot.savedViewsOnly {
                         model.projects = Snapshot.fixtureModel().projects
                         model.commandemPath = "/usr/bin/false"
                         return // fixture-only; no stream, daemon or account mutation
                     }
+                    #endif
                     guard !CommandemApp.didStartServices else { return }
                     CommandemApp.didStartServices = true
                     if SeededDemoWorkspace.active {

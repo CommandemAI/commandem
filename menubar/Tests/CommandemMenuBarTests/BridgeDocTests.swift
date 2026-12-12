@@ -40,7 +40,7 @@ final class BridgeDocTests: XCTestCase {
         XCTAssertFalse(seen.contains("allow/appr-1"))
         XCTAssertTrue(seen.contains("retry/run-fail-1"))
         // Awkward ids survive the URL.
-        for id in ["Pathem#3", "a b/c:d", "run:with:colons", "unicode-é"] {
+        for id in ["Nimbus#3", "a b/c:d", "run:with:colons", "unicode-é"] {
             let url = BridgeDoc.url(for: BridgeAction(verb: .stop, targetID: id, label: "Stop"))!
             XCTAssertEqual(BridgeDoc.action(from: url)?.id, id)
         }
@@ -89,7 +89,7 @@ final class BridgeDocTests: XCTestCase {
 
     func testMissingAgeReadsUnknownNotZero() {
         var input = BridgeFixtures.busy
-        input.runs = [BridgeFixtures.run(id: "r", project: "Pathem", task: "t", phase: "queued")!]
+        input.runs = [BridgeFixtures.run(id: "r", project: "Nimbus", task: "t", phase: "queued")!]
         let row = BridgePlan.plan(input: input, scope: .all).sections.first { $0.section == .queued }!.rows[0]
         var noStamp = row; noStamp.stamp = nil
         XCTAssertTrue(String(BridgeDoc.rowText(noStamp, now: now, columns: 80).characters).contains("age unknown"))

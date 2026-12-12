@@ -132,9 +132,9 @@ final class ComposerWeeklyQuotaMeterTests: XCTestCase {
     func testChipNamesTheAccountItBelongsTo() {
         XCTAssertEqual(Meter.accountLabel(""), "default")
         XCTAssertEqual(Meter.accountLabel("default"), "default")
-        XCTAssertEqual(Meter.accountLabel("example-account"), "example-account")
+        XCTAssertEqual(Meter.accountLabel("share-acme-com"), "share-acme-com")
         let a = Meter.chipSubtitle(account: "default", stale: false)
-        let b = Meter.chipSubtitle(account: "example-account", stale: false)
+        let b = Meter.chipSubtitle(account: "share-acme-com", stale: false)
         XCTAssertNotEqual(a, b, "two panes on different accounts must render distinct labels")
         XCTAssertEqual(a, "default")
     }

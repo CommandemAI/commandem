@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 
 // Snapshot cases for the Bridge and Review dashboards (Mission m-92ecc379):
@@ -117,3 +118,4 @@ extension Snapshot {
         }
     }
 }
+#endif

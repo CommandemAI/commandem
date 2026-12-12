@@ -48,7 +48,7 @@ final class ActivitySignificanceTests: XCTestCase {
     }
 
     func testNonConventionalOrUnknownTypeTitleDefaultsToFeature() {
-        XCTAssertEqual(classify(title: "closed Pathem#12 and course-a#3 today"), .feature,
+        XCTAssertEqual(classify(title: "closed Nimbus#12 and course-a#3 today"), .feature,
                       "no colon at all -- never guessed as routine")
         XCTAssertEqual(classify(title: "wip: still figuring this out"), .feature,
                       "an unrecognized type must not silently fold into maintenance")
@@ -105,10 +105,10 @@ final class ActivityEventAdditiveDecodeTests: XCTestCase {
     func testNewerPayloadDecodesBothAdditiveFields() throws {
         let e = try decode("""
         {"id":"1","kind":"commit","project":"p","ts":"2026-10-20T00:00:00Z","title":"x",
-         "significance":"attention","also_in":["Beacon","Pathem"]}
+         "significance":"attention","also_in":["Beacon","Nimbus"]}
         """)
         XCTAssertEqual(e.significance, "attention")
-        XCTAssertEqual(e.alsoIn, ["Beacon", "Pathem"])
+        XCTAssertEqual(e.alsoIn, ["Beacon", "Nimbus"])
         XCTAssertEqual(e.classifiedSignificance, .attention)
     }
 }

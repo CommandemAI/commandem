@@ -137,8 +137,8 @@ final class BridgeEntryPointTests: XCTestCase {
     // MARK: actions
 
     private var context: BridgeActionContext {
-        BridgeActionContext(runProjects: ["run-1": "Pathem"], squadronProjects: ["sq-1": "Commandem"],
-                            pullRequestIDs: ["Pathem#7"], stopWithoutAsking: false)
+        BridgeActionContext(runProjects: ["run-1": "Nimbus"], squadronProjects: ["sq-1": "Commandem"],
+                            pullRequestIDs: ["Nimbus#7"], stopWithoutAsking: false)
     }
 
     func testSquadronStopUsesTheExistingArgumentBuilders() {
@@ -167,7 +167,7 @@ final class BridgeEntryPointTests: XCTestCase {
         }
         XCTAssertEqual(BridgeActionMap.effect(verb: .stop, id: "run-1", context: context),
                        .cli(["kill", "--run", "run-1"], success: "Run stopped"))
-        XCTAssertEqual(BridgeActionMap.effect(verb: .diff, id: "Pathem#7", context: context), .handoff(.pane(.reviews)))
+        XCTAssertEqual(BridgeActionMap.effect(verb: .diff, id: "Nimbus#7", context: context), .handoff(.pane(.reviews)))
         XCTAssertEqual(BridgeActionMap.effect(verb: .merge, id: "run-9", context: context), .handoff(.pane(.branchReview)))
         XCTAssertEqual(BridgeActionMap.effect(verb: .allow, id: "appr-1", context: context), .handoff(.approvals))
         XCTAssertEqual(BridgeActionMap.effect(verb: .debrief, id: "run-1", context: context), .debrief("run-1"))

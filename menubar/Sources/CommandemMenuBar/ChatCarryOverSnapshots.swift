@@ -37,7 +37,7 @@ extension Snapshot {
                             // width: it must wrap inside the box, never run past it.
                             ChatNoticeBanner(
                                 notice: ChatNoticeOccurrence(
-                                    text: "Started with context from project memory (6 files: project_phase46_diff_wedge.md, feedback_fully_permissive_chat_posture.md, project_capstone_experiments.md) and the project handoff note (just now) and 2 recent sessions (example-account, just now, example-account, 2h ago)."),
+                                    text: "Started with context from project memory (6 files: project_overview.md, feedback_style.md, project_notes.md) and the project handoff note (just now) and 2 recent sessions (share-acme-com, just now, share-acme-com, 2h ago)."),
                                 onDismiss: {})
                         default:
                             ChatCarryOverSettings(commandemPath: nil)

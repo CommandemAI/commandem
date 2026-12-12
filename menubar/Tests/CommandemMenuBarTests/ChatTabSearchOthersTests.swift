@@ -34,20 +34,20 @@ final class ChatTabSearchOthersTests: XCTestCase {
     }
 
     func testThisProjectFirstThenLabeledSeparatorThenOtherProjectsGroupedWithHeaders() {
-        let m = model([tab("Pathem", 0, title: "Pathem one", ago: 3600),
-                       tab("Quantem", 0, title: "Quantem one", ago: 60),
-                       tab("Pathem", 1, title: "Pathem two", ago: 120)])
+        let m = model([tab("Nimbus", 0, title: "Nimbus one", ago: 3600),
+                       tab("Orbit SDK", 0, title: "Orbit SDK one", ago: 60),
+                       tab("Nimbus", 1, title: "Nimbus two", ago: 120)])
         let ids = m.entries.map(\.id)
         XCTAssertEqual(ids.first, "row:0")
         XCTAssertEqual(ids[1], "row:1")
         XCTAssertEqual(ids[2], "divider", "separator comes after this project's tabs")
-        // Quantem has the newest tab, so its group leads; Pathem's tabs stay together.
-        XCTAssertEqual(ids[3], "project:Quantem")
-        XCTAssertEqual(ids.filter { $0.hasPrefix("project:") }, ["project:Quantem", "project:Pathem"])
+        // Orbit SDK has the newest tab, so its group leads; Nimbus's tabs stay together.
+        XCTAssertEqual(ids[3], "project:Orbit SDK")
+        XCTAssertEqual(ids.filter { $0.hasPrefix("project:") }, ["project:Orbit SDK", "project:Nimbus"])
         let pathem = m.entries.compactMap { e -> String? in
-            if case .row(let r) = e, r.project == "Pathem" { return r.caption }; return nil
+            if case .row(let r) = e, r.project == "Nimbus" { return r.caption }; return nil
         }
-        XCTAssertEqual(pathem, ["Pathem two", "Pathem one"], "newest first inside a project")
+        XCTAssertEqual(pathem, ["Nimbus two", "Nimbus one"], "newest first inside a project")
         XCTAssertEqual(m.entries.filter { $0 == .divider }.count, 1)
     }
 
@@ -59,10 +59,10 @@ final class ChatTabSearchOthersTests: XCTestCase {
 
     func testLiveTabsAreAlwaysIncludedHoweverOld() {
         let built = ChatTabSearch.otherRows([
-            tab("Pathem", 0, ago: 40 * day, busy: true),
-            tab("Pathem", 1, ago: 90 * day, needsYou: true),
-            tab("Pathem", 2, ago: 400 * day, failed: true),
-            tab("Pathem", 3, ago: 40 * day)], now: now)
+            tab("Nimbus", 0, ago: 40 * day, busy: true),
+            tab("Nimbus", 1, ago: 90 * day, needsYou: true),
+            tab("Nimbus", 2, ago: 400 * day, failed: true),
+            tab("Nimbus", 3, ago: 40 * day)], now: now)
         XCTAssertEqual(built.shown.map(\.tabID), [0, 1, 2], "working, waiting and failed stay; the idle old tab does not")
         XCTAssertEqual(built.pool.count, 4)
     }
@@ -94,11 +94,11 @@ final class ChatTabSearchOthersTests: XCTestCase {
     }
 
     func testSearchFiltersBothSectionsByCaptionAgentModelAndProjectName() {
-        let m = model([tab("Pathem", 0, title: "Release notes", agent: "codex", model: "GPT-5.1 Codex", ago: 60),
-                       tab("Quantem", 0, title: "Paper draft", ago: 90),
-                       tab("Quantem", 1, title: "Old idea", ago: 30 * day)])
-        m.query = "quantem"
-        XCTAssertEqual(m.visible.compactMap(\.project), ["Quantem", "Quantem"], "project name; searches beyond the default list")
+        let m = model([tab("Nimbus", 0, title: "Release notes", agent: "codex", model: "GPT-5.1 Codex", ago: 60),
+                       tab("Orbit SDK", 0, title: "Paper draft", ago: 90),
+                       tab("Orbit SDK", 1, title: "Old idea", ago: 30 * day)])
+        m.query = "orbit sdk"
+        XCTAssertEqual(m.visible.compactMap(\.project), ["Orbit SDK", "Orbit SDK"], "project name; searches beyond the default list")
         m.query = "codex"
         XCTAssertEqual(m.visible.map(\.caption), ["Fix soak", "Release notes"], "agent matches in both sections")
         m.query = "commandem"
@@ -111,7 +111,7 @@ final class ChatTabSearchOthersTests: XCTestCase {
 
     func testChoosingAnotherProjectsRowSelectsThatProjectThenThatTab() {
         var chosen: [ChatTabSearch.Row] = []
-        let m = model([tab("Pathem", 7, title: "Target", ago: 10)], selects: { chosen.append($0) })
+        let m = model([tab("Nimbus", 7, title: "Target", ago: 10)], selects: { chosen.append($0) })
         let row = try! XCTUnwrap(m.visible.first { $0.isOther })
         m.choose(row.id)
         XCTAssertEqual(chosen.map(\.tabID), [7])
@@ -121,7 +121,7 @@ final class ChatTabSearchOthersTests: XCTestCase {
         ChatTabSearchOthers.open(chosen[0], departingPane: nil, registry: nil,
                                  selectProject: { steps.append("project:\($0)") },
                                  showChat: { steps.append("chat:\($0)") }, refused: {})
-        XCTAssertEqual(steps, ["project:Pathem", "chat:Pathem"],
+        XCTAssertEqual(steps, ["project:Nimbus", "chat:Nimbus"],
                        "the tab was not in the store, so only the project switch and Chat view happen")
     }
 
@@ -137,7 +137,7 @@ final class ChatTabSearchOthersTests: XCTestCase {
         _ = NSApplication.shared
         var calls = 0
         let previous = ChatTabSearchRegistry.crossProject
-        ChatTabSearchRegistry.crossProject = { _ in calls += 1; return [self.tab("Pathem", 0, title: "Elsewhere", ago: 30)] }
+        ChatTabSearchRegistry.crossProject = { _ in calls += 1; return [self.tab("Nimbus", 0, title: "Elsewhere", ago: 30)] }
         defer { ChatTabSearchRegistry.crossProject = previous }
         let container = ChatTabBarContainerView()
         let content = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 48))

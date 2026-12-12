@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 import SwiftUI
 
@@ -165,3 +166,4 @@ enum LiveSnapshotPaneChecks {
         await settle(0.8)
     }
 }
+#endif

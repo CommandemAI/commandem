@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 import SwiftUI
 
@@ -166,3 +167,4 @@ private struct BadgeNativeStripSnapshot: NSViewRepresentable {
         CGSize(width: proposal.width ?? 1424, height: 36)
     }
 }
+#endif

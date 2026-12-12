@@ -10,7 +10,7 @@ final class WeekViewTests: XCTestCase {
           "committed":[{"ref":"Commandem#505","project":"Commandem","mission":505,"title":"Week","status":"now","committed_at":"2026-09-19T12:00:00Z"}],
           "carryover":[{"ref":"Commandem#506","project":"Commandem","mission":506,"title":"Carry","status":"next","committed_at":"2026-09-12T12:00:00Z"}],
           "review":[{"ref":"Commandem#505","project":"Commandem","mission":505,"title":"Week","status":"verified","receipt":{"project":"Commandem","task":"Build Week","kind":"autopilot","agent":"codex","account":"work","reason":"completed","run_id":"run-week-1","session_id":"session-week-1","finished_at":"2026-09-19T11:00:00Z"}}],
-          "candidates":[{"project":"Pathem","working_dir":"/tmp/p","id":"m-12abcdef","index":12,"title":"Ship","status":"next"}],
+          "candidates":[{"project":"Nimbus","working_dir":"/tmp/p","id":"m-12abcdef","index":12,"title":"Ship","status":"next"}],
           "finished":[{"project":"Commandem","task":"Build Week","kind":"autopilot","agent":"codex","account":"work","reason":"completed","run_id":"run-week-1","session_id":"session-week-1","branch":"agent/codex","roadmap_refs":["Commandem#505"],"finished_at":"2026-09-19T11:00:00Z"}],
           "reminders":[],
           "usage":{"demotions":0,"escalations":0,"schema_version":1,"rows":[{"provider":"openai","kind":"api","window":"7d","used_pct":null,"amount_usd":2.5,"freshness":3,"source":"receipts"}]},
@@ -21,8 +21,8 @@ final class WeekViewTests: XCTestCase {
         let snapshot = try JSONDecoder().decode(CommandemWeek.Snapshot.self, from: json)
         XCTAssertEqual(snapshot.week, "2026-W38")
         XCTAssertEqual(snapshot.committed.first?.ref, "Commandem#505")
-        XCTAssertEqual(snapshot.candidates.first?.id, "Pathem\tm-12abcdef")
-        XCTAssertEqual(snapshot.candidates.first?.ref, "Pathem@m-12abcdef")
+        XCTAssertEqual(snapshot.candidates.first?.id, "Nimbus\tm-12abcdef")
+        XCTAssertEqual(snapshot.candidates.first?.ref, "Nimbus@m-12abcdef")
         XCTAssertEqual(snapshot.finished.first?.reason, "completed")
         XCTAssertEqual(snapshot.finished.first?.run_id, "run-week-1")
         XCTAssertEqual(snapshot.finished.first?.session_id, "session-week-1")
@@ -186,8 +186,8 @@ final class WeekViewTests: XCTestCase {
           "needs_you":[],"committed":[],"candidates":[],"finished":[],"reminders":[],
           "usage":{"rows":[]},"digest":{"projects":[]},"source_ms":{},
           "theater_progress":[
-            {"theater":"products","projects":["Commandem","Pathem"],"missions_done":42,"missions_total":61,"campaigns_done":3,"campaigns_total":5},
-            {"theater":"public-launches","projects":["Pathem","demo-site"],"missions_done":8,"missions_total":20,"campaigns_done":1,"campaigns_total":4},
+            {"theater":"products","projects":["Commandem","Nimbus"],"missions_done":42,"missions_total":61,"campaigns_done":3,"campaigns_total":5},
+            {"theater":"public-launches","projects":["Nimbus","demo-site"],"missions_done":8,"missions_total":20,"campaigns_done":1,"campaigns_total":4},
             {"theater":"web-presence","projects":["demo-site"],"missions_done":15,"missions_total":15,"campaigns_done":2,"campaigns_total":2}
           ]
         }
@@ -195,7 +195,7 @@ final class WeekViewTests: XCTestCase {
         let snapshot = try JSONDecoder().decode(CommandemWeek.Snapshot.self, from: data)
         XCTAssertEqual(snapshot.theaterProgress.count, 3)
         XCTAssertEqual(snapshot.theaterProgress.map(\.theater), ["products", "public-launches", "web-presence"])
-        XCTAssertEqual(snapshot.theaterProgress.first?.projects, ["Commandem", "Pathem"])
+        XCTAssertEqual(snapshot.theaterProgress.first?.projects, ["Commandem", "Nimbus"])
         XCTAssertEqual(snapshot.theaterProgress.last?.missions_done, 15)
         XCTAssertEqual(snapshot.theaterProgress.last?.missions_total, 15)
         XCTAssertEqual(snapshot.theaterProgress.last?.campaigns_done, 2)
@@ -297,10 +297,10 @@ final class WeekViewTests: XCTestCase {
 
     func testWorkDraftCarriesCanonicalMissionIdentity() {
         XCTAssertEqual(CommandemWeek.workDraft(project: "Commandem", mission: 505,
-                                               title: "Power-worker planning"),
-                       "Let's work on roadmap mission Commandem#505: Power-worker planning.")
+                                               title: "Portable planning"),
+                       "Let's work on roadmap mission Commandem#505: Portable planning.")
         XCTAssertEqual(CommandemWeek.workRef(in:
-            "Let's work on roadmap mission Commandem#505: Power-worker planning."), "Commandem#505")
+            "Let's work on roadmap mission Commandem#505: Portable planning."), "Commandem#505")
         XCTAssertEqual(CommandemWeek.workRef(in:
             "Please work on roadmap phase API Server#12: Device flow."), "API Server#12")
         XCTAssertNil(CommandemWeek.workRef(in: "Let's work on roadmap phase Commandem#0: nope."))
@@ -323,17 +323,17 @@ final class WeekViewTests: XCTestCase {
     // ordinal -- so a draft anchored via CommandemWeek.ref(stableID:) still
     // round-trips through workRef at Send time.
     func testWorkRefParsesDurableMissionIDAlongsideLegacy() {
-        XCTAssertEqual(CommandemWeek.ref(project: "Commandem", stableID: "m-fed79cd3", ordinal: 7),
-                       "Commandem@m-fed79cd3")
+        XCTAssertEqual(CommandemWeek.ref(project: "Commandem", stableID: "m-ce2ce3c6", ordinal: 7),
+                       "Commandem@m-ce2ce3c6")
         XCTAssertEqual(CommandemWeek.ref(project: "Commandem", stableID: nil, ordinal: 7),
                        "Commandem#7")
 
         XCTAssertEqual(CommandemWeek.workRef(in:
-            "Let's work on roadmap mission Commandem@m-fed79cd3: Mission phase track."),
-                       "Commandem@m-fed79cd3")
+            "Let's work on roadmap mission Commandem@m-ce2ce3c6: Mission phase track."),
+                       "Commandem@m-ce2ce3c6")
         // Still recognizes the pre-existing legacy ordinal form unchanged.
         XCTAssertEqual(CommandemWeek.workRef(in:
-            "Let's work on roadmap mission Commandem#505: Power-worker planning."),
+            "Let's work on roadmap mission Commandem#505: Portable planning."),
                        "Commandem#505")
 
         // Malformed durable ids are rejected the same way a malformed
@@ -347,6 +347,6 @@ final class WeekViewTests: XCTestCase {
         XCTAssertNil(CommandemWeek.workRef(in:
             "Let's work on roadmap mission Commandem@fed79cd3: missing m- prefix."))
         XCTAssertNil(CommandemWeek.workRef(in:
-            "Let's work on roadmap mission @m-fed79cd3: empty project."))
+            "Let's work on roadmap mission @m-ce2ce3c6: empty project."))
     }
 }

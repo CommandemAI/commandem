@@ -60,7 +60,7 @@ machine. Optimize for that.
   commit.
 - **Never commit a secret, an API key, or raw human-subjects / PII data.**
   Use env vars + a `.env.example`; before the first push, scan the working
-  tree AND git history for leaked credentials or PII (a `a private project`-style
+  tree AND git history for leaked credentials or PII (a secret-scanner style
   pass) -- a research repo that goes public is the classic leak vector.
 - A README written for a stranger: what the question is, how to get the data,
   how to reproduce results from scratch (the one command), how to run the

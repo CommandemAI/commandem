@@ -84,7 +84,7 @@ final class ChatQueuedBurstMergeTests: XCTestCase {
         let withReference = CommandemChat()
         withReference.enterQuotaHold(kind: .limit, raw: "session limit")
         withReference.send("first")
-        withReference.send("second", roadmapRef: "Commandem@m-266611e7")
+        withReference.send("second", roadmapRef: "Commandem@m-2fa9ab52")
         XCTAssertNil(withReference.heldBurstMerge)
     }
 }

@@ -519,7 +519,7 @@ final class ChatModelLimitChatTests: XCTestCase {
         XCTAssertEqual(userBubbles(chat, "hello"), 1)
     }
 
-    /// Quantem tab 5 (owner, 2026-11-17): a hold recorded from a Fable refusal
+    /// Orbit SDK tab 5 (owner, 2026-11-17): a hold recorded from a Fable refusal
     /// kept blocking sends after the tab moved to Opus.
     private func holdThenSwitch(rateType: String, to model: String) async throws -> CommandemChat {
         // Fable refuses; Opus answers unless the window is account-wide.

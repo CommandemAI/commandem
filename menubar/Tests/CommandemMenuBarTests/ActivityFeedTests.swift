@@ -8,14 +8,14 @@ final class ActivityRefLinkTests: XCTestCase {
     }
 
     func testRefsBecomeDeepLinksAndPlainTextDoesNot() {
-        XCTAssertEqual(links("closed Pathem#12 and course-a#3 today"),
-                       ["commandem://roadmap/Pathem/12", "commandem://roadmap/course-a/3"])
+        XCTAssertEqual(links("closed Nimbus#12 and course-a#3 today"),
+                       ["commandem://roadmap/Nimbus/12", "commandem://roadmap/course-a/3"])
         XCTAssertEqual(links("continue Commandem@m-12abcdef"),
                        ["commandem://roadmap/Commandem/m-12abcdef"])
         XCTAssertTrue(links("no refs here").isEmpty)
         XCTAssertTrue(links("hex color #fff and issue #12 alone").isEmpty,
                       "a bare #n or #hex is not a project ref")
-        XCTAssertEqual(String(ActivityRefLink.attributed("Pathem#12").characters), "Pathem#12",
+        XCTAssertEqual(String(ActivityRefLink.attributed("Nimbus#12").characters), "Nimbus#12",
                        "linkifying never rewrites the text")
     }
 }
@@ -30,8 +30,8 @@ final class ActivityTrailerLinkTests: XCTestCase {
         let header = "fix(ui): a thing\n\nPhase: 411\nTicket: 7"
         XCTAssertEqual(links(header, project: "Commandem"),
                        ["commandem://roadmap/Commandem/411", "commandem://roadmap/Commandem/7"])
-        XCTAssertEqual(links("both Pathem#3 and Phase: 2", project: "Beacon"),
-                       ["commandem://roadmap/Pathem/3", "commandem://roadmap/Beacon/2"],
+        XCTAssertEqual(links("both Nimbus#3 and Phase: 2", project: "Beacon"),
+                       ["commandem://roadmap/Nimbus/3", "commandem://roadmap/Beacon/2"],
                        "explicit refs keep their own project; trailers take the event's")
         XCTAssertTrue(links("no trailers here", project: "X").isEmpty)
         XCTAssertTrue(links("Phase: 4", project: "").isEmpty,

@@ -62,7 +62,7 @@ final class PinOverlapProbeTests: XCTestCase {
         var campaigns = [
             RoadmapCampaign(title: "Ship publicly", why: nil, status: "now", due: nil,
                             missions_done: 1, missions_total: 2),
-            RoadmapCampaign(title: "Prove the moat", why: nil, status: "next", due: nil,
+            RoadmapCampaign(title: "Prove the model", why: nil, status: "next", due: nil,
                             missions_done: 1, missions_total: 2),
         ]
         campaigns[1].pinned = true

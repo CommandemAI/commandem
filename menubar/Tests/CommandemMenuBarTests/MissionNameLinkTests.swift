@@ -14,9 +14,9 @@ final class MissionNameLinkTests: XCTestCase {
         priorIndex = MissionNameIndex.snapshot()
         priorProjects = TranscriptDoc.knownProjectNames
         MissionNameIndex.replaceAll([
-            "m-3b4be1fb": .init(project: "Commandem", missionID: "m-3b4be1fb",
+            "m-414e9d82": .init(project: "Commandem", missionID: "m-414e9d82",
                                 title: "Chat shows Mission and task names"),
-            "t-22966361": .init(project: "Commandem", missionID: "m-3b4be1fb",
+            "t-22966361": .init(project: "Commandem", missionID: "m-414e9d82",
                                 title: "Link bare ids"),
         ])
         TranscriptDoc.knownProjectNames = ["Commandem"]
@@ -44,21 +44,21 @@ final class MissionNameLinkTests: XCTestCase {
     }
 
     func testBareMissionIDLinksAndShowsTitle() {
-        let s = NSMutableAttributedString(string: "see m-3b4be1fb now")
+        let s = NSMutableAttributedString(string: "see m-414e9d82 now")
         TranscriptDoc.linkBareMissionIDs(s)
-        XCTAssertEqual(s.string, "see m-3b4be1fb (Chat shows Mission and task names) now")
+        XCTAssertEqual(s.string, "see m-414e9d82 (Chat shows Mission and task names) now")
         // One coalesced run: the link covers the id and the appended name.
-        XCTAssertEqual(links(s), ["commandem://roadmap/Commandem/m-3b4be1fb"])
+        XCTAssertEqual(links(s), ["commandem://roadmap/Commandem/m-414e9d82"])
         var covered = NSRange(location: 0, length: 0)
         _ = s.attribute(.link, at: 4, effectiveRange: &covered)
         XCTAssertEqual((s.string as NSString).substring(with: covered),
-                       "m-3b4be1fb (Chat shows Mission and task names)")
+                       "m-414e9d82 (Chat shows Mission and task names)")
     }
 
     func testBacktickedTaskIDLinksToItsMissionAndKeepsCodeFont() {
         let doc = render("done: `t-22966361` today")
         XCTAssertTrue(doc.string.contains("t-22966361 (Link bare ids)"), doc.string)
-        XCTAssertEqual(Set(links(doc)), ["commandem://roadmap/Commandem/m-3b4be1fb"])
+        XCTAssertEqual(Set(links(doc)), ["commandem://roadmap/Commandem/m-414e9d82"])
         let at = (doc.string as NSString).range(of: "t-22966361").location
         let idFont = doc.attribute(.font, at: at, effectiveRange: nil) as? NSFont
         XCTAssertTrue(idFont?.fontDescriptor.symbolicTraits.contains(.monoSpace) == true,
@@ -77,16 +77,16 @@ final class MissionNameLinkTests: XCTestCase {
     }
 
     func testProjectPrefixedRefIsUnchanged() {
-        let doc = render("continue Commandem@m-3b4be1fb please")
+        let doc = render("continue Commandem@m-414e9d82 please")
         XCTAssertEqual(doc.string.trimmingCharacters(in: .whitespacesAndNewlines),
-                       "continue Commandem@m-3b4be1fb please")
-        XCTAssertEqual(links(doc), ["commandem://roadmap/Commandem/m-3b4be1fb"])
+                       "continue Commandem@m-414e9d82 please")
+        XCTAssertEqual(links(doc), ["commandem://roadmap/Commandem/m-414e9d82"])
     }
 
     func testLongTitleIsCapped() {
-        MissionNameIndex.replaceAll(["m-3b4be1fb": .init(project: "Commandem", missionID: "m-3b4be1fb",
+        MissionNameIndex.replaceAll(["m-414e9d82": .init(project: "Commandem", missionID: "m-414e9d82",
                                                          title: String(repeating: "x", count: 200))])
-        let s = NSMutableAttributedString(string: "m-3b4be1fb")
+        let s = NSMutableAttributedString(string: "m-414e9d82")
         TranscriptDoc.linkBareMissionIDs(s)
         XCTAssertLessThanOrEqual(s.length, 10 + 3 + 60)
     }
@@ -95,17 +95,17 @@ final class MissionNameLinkTests: XCTestCase {
     /// skip the namer, so the id stayed plain text. A fence stays literal.
     func testHeadingListAndQuoteBareIDsShowNames() {
         let doc = render("""
-        ## m-3b4be1fb
+        ## m-414e9d82
 
         - next `t-22966361`
 
-        > see m-3b4be1fb
+        > see m-414e9d82
         """)
         let text = doc.string
-        let named = "m-3b4be1fb (Chat shows Mission and task names)"
+        let named = "m-414e9d82 (Chat shows Mission and task names)"
         XCTAssertEqual(text.components(separatedBy: named).count - 1, 2, text)
         XCTAssertTrue(text.contains("t-22966361 (Link bare ids)"), text)
-        XCTAssertEqual(Set(links(doc)), ["commandem://roadmap/Commandem/m-3b4be1fb"])
+        XCTAssertEqual(Set(links(doc)), ["commandem://roadmap/Commandem/m-414e9d82"])
         let at = (text as NSString).range(of: "t-22966361").location
         let idFont = doc.attribute(.font, at: at, effectiveRange: nil) as? NSFont
         XCTAssertTrue(idFont?.fontDescriptor.symbolicTraits.contains(.monoSpace) == true,
@@ -119,15 +119,15 @@ final class MissionNameLinkTests: XCTestCase {
     func testFencedBareIDStaysLiteral() {
         let doc = render("```\nm-3b4be1fb\n```")
         XCTAssertFalse(doc.string.contains("(Chat shows Mission and task names)"), doc.string)
-        XCTAssertFalse(links(doc).contains("commandem://roadmap/Commandem/m-3b4be1fb"))
+        XCTAssertFalse(links(doc).contains("commandem://roadmap/Commandem/m-414e9d82"))
     }
 
     func testActivityFeedLinksBareIDs() {
-        let out = ActivityRefLink.attributed("landed m-3b4be1fb and unknown m-deadbeef")
+        let out = ActivityRefLink.attributed("landed m-414e9d82 and unknown m-deadbeef")
         let text = String(out.characters)
-        XCTAssertEqual(text, "landed m-3b4be1fb (Chat shows Mission and task names) and unknown m-deadbeef")
+        XCTAssertEqual(text, "landed m-414e9d82 (Chat shows Mission and task names) and unknown m-deadbeef")
         let linked = out.runs.compactMap { $0.link?.absoluteString }
         XCTAssertFalse(linked.isEmpty)
-        XCTAssertTrue(linked.allSatisfy { $0 == "commandem://roadmap/Commandem/m-3b4be1fb" })
+        XCTAssertTrue(linked.allSatisfy { $0 == "commandem://roadmap/Commandem/m-414e9d82" })
     }
 }

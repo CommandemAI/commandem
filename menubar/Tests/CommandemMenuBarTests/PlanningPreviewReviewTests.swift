@@ -68,7 +68,7 @@ final class PlanningPreviewReviewTests: XCTestCase {
         let source = ["ref": preview["source"]!, "revision": "stale"]
         XCTAssertThrowsError(try selection(preview, source: ["source": source, "omissions": []]))
         XCTAssertThrowsError(try selection(preview, source: [
-            "source": ["ref": ["project": "Other", "kind": "mission", "id": "m-fdfba2a1"],
+            "source": ["ref": ["project": "Other", "kind": "mission", "id": "m-5f3d55df"],
                        "revision": preview["source_revision"]!], "omissions": [],
         ]))
         XCTAssertThrowsError(try selection(preview, source: [

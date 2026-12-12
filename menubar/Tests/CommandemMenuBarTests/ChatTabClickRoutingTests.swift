@@ -299,16 +299,16 @@ final class ChatTabClickRoutingTests: XCTestCase {
             "snapshot() must render the chip's actual bounds, not a fixed/placeholder size.")
     }
 
-    /// The 6pt pickup threshold (Pathem's own, ported unchanged): a plain
+    /// The 6pt pickup threshold (Nimbus's own, ported unchanged): a plain
     /// click must not accidentally start a drag session, which would make
     /// every ordinary tab click briefly invoke AppKit's drag machinery.
-    func testChipDragThresholdMatchesPathemsSixPoints() throws {
+    func testChipDragThresholdMatchesNimbussSixPoints() throws {
         let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/CommandemMenuBar/ChatTabBarAppKit.swift")
         let source = try String(contentsOf: path, encoding: .utf8)
         XCTAssertTrue(source.contains("abs(point.x - start.x) > 6 || abs(point.y - start.y) > 6"),
-            "the drag-start threshold moved away from Pathem's 6pt; update this test and the design "
+            "the drag-start threshold moved away from Nimbus's 6pt; update this test and the design "
             + "doc's affordance ledger together if that was deliberate.")
     }
 }

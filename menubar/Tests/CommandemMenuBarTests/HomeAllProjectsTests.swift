@@ -15,9 +15,9 @@ final class HomeAllProjectsTests: XCTestCase {
     // in the binary's own order: approval 100, stalled 90 and 85, plan 70,
     // review 60, failed run 50.
     private static let nextJSON = #"""
-    {"next":{"id":"approval:Pathem:ap-1"},"index":1,"total":6,"line":"1 of 6: waiting on your approval",
+    {"next":{"id":"approval:Nimbus:ap-1"},"index":1,"total":6,"line":"1 of 6: waiting on your approval",
      "items":[
-      {"id":"approval:Pathem:ap-1","source":"inbox","kind":"approval","project":"Pathem","urgency":100,
+      {"id":"approval:Nimbus:ap-1","source":"inbox","kind":"approval","project":"Nimbus","urgency":100,
        "reason":"waiting on your approval: git push origin main (12m)","reason_kind":"waiting_on_you","age":"12m","ref":"ap-1","action":"approve-tool ap-1"},
       {"id":"stalled:Harvest:codex:s-9","source":"stalled","kind":"stalled","project":"Harvest","urgency":90,
        "reason":"quiet mid-task: you spoke last and the agent went silent (idle 5h)","reason_kind":"agent_silent","age":"5h","ref":"s-9"},
@@ -39,7 +39,7 @@ final class HomeAllProjectsTests: XCTestCase {
     private func merged(tiered: Bool = true) throws -> [NeedsYouItem] {
         NeedsYouBuilder.merged(
             wire: try wire(),
-            approvals: [NeedsYouApprovalInput(id: "ap-1", project: "Pathem", tool: "Bash"),
+            approvals: [NeedsYouApprovalInput(id: "ap-1", project: "Nimbus", tool: "Bash"),
                         NeedsYouApprovalInput(id: "ap-2", project: "Atlas", tool: "Edit")],
             attention: [NeedsYouAttentionInput(name: "Sampleform", reason: "investigate failing check: container"),
                         NeedsYouAttentionInput(name: "Harvest", reason: "investigate failing check: lint")],
@@ -53,7 +53,7 @@ final class HomeAllProjectsTests: XCTestCase {
      "sources":{"approvals":{"status":"ok","count":1},"runs":{"status":"error","count":0,"error":"queue unreadable"},
                 "snapshot":{"status":"ok","count":1},"stalled":{"status":"ok","count":0}},
      "items":[
-      {"id":"approval:Pathem:ap-1","source":"inbox","kind":"approval","tier":"decide","project":"Pathem","urgency":100,
+      {"id":"approval:Nimbus:ap-1","source":"inbox","kind":"approval","tier":"decide","project":"Nimbus","urgency":100,
        "reason":"waiting on your approval: git push (12m)","reason_kind":"waiting_on_you","age":"12m","detail":"git push origin main","ref":"ap-1"},
       {"id":"check:Exampleapp","source":"snapshot","kind":"check","tier":"check","project":"Exampleapp","urgency":50,
        "reason":"2 checks failing","reason_kind":"waiting_on_you","action":"commandem check Exampleapp"}]}
@@ -104,7 +104,7 @@ final class HomeAllProjectsTests: XCTestCase {
         // approvals (first) and unlisted checks (last), and never reorders.
         let items = try merged(tiered: false)
         XCTAssertEqual(items.map(\.project),
-                       ["Atlas", "Pathem", "Harvest", "Mesa-api", "Exampleapp", "Quill-web", "Relay-api", "Sampleform"])
+                       ["Atlas", "Nimbus", "Harvest", "Mesa-api", "Exampleapp", "Quill-web", "Relay-api", "Sampleform"])
     }
 
     func testFallbackStalledRowsAreSentencesNotShellCommands() throws {
@@ -159,7 +159,7 @@ final class HomeAllProjectsTests: XCTestCase {
         // (70) and a failed run (50); the tiering corrects that, and keeps the
         // binary's own order inside a tier.
         XCTAssertEqual(items.map(\.project),
-                       ["Atlas", "Pathem", "Exampleapp", "Relay-api", "Harvest", "Mesa-api", "Quill-web", "Sampleform"])
+                       ["Atlas", "Nimbus", "Exampleapp", "Relay-api", "Harvest", "Mesa-api", "Quill-web", "Sampleform"])
         XCTAssertEqual(items.map(\.kind),
                        [.approval, .approval, .plan, .failedRun, .stalled, .stalled, .review, .check])
         XCTAssertEqual(items.map { $0.kind.rank }, items.map { $0.kind.rank }.sorted(),
@@ -186,13 +186,13 @@ final class HomeAllProjectsTests: XCTestCase {
         XCTAssertEqual(harvest.agent, "codex")
         XCTAssertEqual(harvest.sessionID, "s-9")
         XCTAssertEqual(items.first { $0.project == "Mesa-api" }?.agent, "claude")
-        XCTAssertNil(items.first { $0.project == "Pathem" }?.agent,
+        XCTAssertNil(items.first { $0.project == "Nimbus" }?.agent,
                      "the merged list names no agent for an approval, so none is shown")
     }
 
     func testReasonDropsTheAgeTheColumnAlreadyShows() throws {
         let items = try merged()
-        XCTAssertEqual(items.first { $0.project == "Pathem" }?.reason, "waiting on your approval: git push origin main")
+        XCTAssertEqual(items.first { $0.project == "Nimbus" }?.reason, "waiting on your approval: git push origin main")
         XCTAssertEqual(items.first { $0.project == "Harvest" }?.reason,
                        "quiet mid-task: you spoke last and the agent went silent")
         XCTAssertEqual(NeedsYouBuilder.reasonWithoutAge("plain reason", age: "5m"), "plain reason")
@@ -206,7 +206,7 @@ final class HomeAllProjectsTests: XCTestCase {
         func route(_ project: String) -> NeedsYouRoute {
             NeedsYouRoute.route(for: items.first { $0.project == project }!)
         }
-        XCTAssertEqual(route("Pathem"), .windowCommand("approvals"))
+        XCTAssertEqual(route("Nimbus"), .windowCommand("approvals"))
         XCTAssertEqual(route("Exampleapp"), .windowCommand("inbox"))
         XCTAssertEqual(route("Relay-api"), .debrief(runID: "run-3"))
         XCTAssertEqual(route("Harvest"), .projectTab("Harvest", .chat), "owner unknown: never resume")

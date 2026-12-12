@@ -19,7 +19,7 @@ final class AgentTabAccountRestartTests: XCTestCase {
             TestPrefsOverride.active = old
             defaults.removePersistentDomain(forName: suite)
         }
-        AgentAccountPrefs.setGlobal("example-account", agent: "antigravity")
+        AgentAccountPrefs.setGlobal("work-gmail", agent: "antigravity")
         try body(project, key)
     }
 
@@ -31,8 +31,8 @@ final class AgentTabAccountRestartTests: XCTestCase {
                                       ("default", "default", "plan")] {
             let args = CommandemChat.launchArguments(project: "p", mode: mode, resume: "sess-1", fork: false,
                                                      model: model, effort: effort, agent: "antigravity",
-                                                     account: "example-account")
-            XCTAssertEqual(args.firstIndex(of: "--account").map { args[$0 + 1] }, "example-account", "\(args)")
+                                                     account: "work-gmail")
+            XCTAssertEqual(args.firstIndex(of: "--account").map { args[$0 + 1] }, "work-gmail", "\(args)")
         }
     }
 
@@ -42,8 +42,8 @@ final class AgentTabAccountRestartTests: XCTestCase {
         try withScratch { project, key in
             let r = ChatPaneView.loadoutPaneAccount(requested: "default", agent: "antigravity", project: project,
                                                     preferenceKey: key, catalogLoaded: true,
-                                                    known: ["default", "example-account"])
-            XCTAssertEqual(r.account, "example-account")
+                                                    known: ["default", "work-gmail"])
+            XCTAssertEqual(r.account, "work-gmail")
             XCTAssertFalse(r.commit, "inheriting must not write a per-tab override")
             XCTAssertFalse(AgentAccountPrefs.hasOverride(agent: "antigravity", for: project, preferenceKey: key))
         }
@@ -53,10 +53,10 @@ final class AgentTabAccountRestartTests: XCTestCase {
     /// A named Loadout account must not collapse to "default" and be saved.
     func testNamedLoadoutAccountSurvivesAnUnloadedCatalog() throws {
         try withScratch { project, key in
-            let r = ChatPaneView.loadoutPaneAccount(requested: "example-account", agent: "antigravity",
+            let r = ChatPaneView.loadoutPaneAccount(requested: "work-gmail", agent: "antigravity",
                                                     project: project, preferenceKey: key,
                                                     catalogLoaded: false, known: ["default"])
-            XCTAssertEqual(r.account, "example-account")
+            XCTAssertEqual(r.account, "work-gmail")
         }
     }
 
@@ -65,7 +65,7 @@ final class AgentTabAccountRestartTests: XCTestCase {
         try withScratch { project, key in
             let r = ChatPaneView.loadoutPaneAccount(requested: "other", agent: "antigravity", project: project,
                                                     preferenceKey: key, catalogLoaded: true,
-                                                    known: ["default", "example-account", "other"])
+                                                    known: ["default", "work-gmail", "other"])
             XCTAssertEqual(r.account, "other")
             XCTAssertTrue(r.commit)
         }

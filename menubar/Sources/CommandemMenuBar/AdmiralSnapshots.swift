@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 
 // Snapshot cases for the Admiral tab header and the Bridge tile (Mission
@@ -76,7 +77,7 @@ enum AdmiralSnapshotCatalog {
         generatedAt: BridgeFixtures.now, lastTick: BridgeFixtures.now.addingTimeInterval(-240), nextWake: nil,
         landedToday: 3,
         escalations: [
-            AdmiralEscalation(id: "e1", trigger: "T3", level: 3, project: "Pathem", subject: "Lane stalled",
+            AdmiralEscalation(id: "e1", trigger: "T3", level: 3, project: "Nimbus", subject: "Lane stalled",
                               evidence: "no heartbeat for 2h", since: "", sourceRef: "squadron:sq-1"),
             AdmiralEscalation(id: "e2", trigger: "T7", level: 1, project: "Commandem", subject: "Check never failed",
                               evidence: "gate passed on base", since: "", sourceRef: "mission:m-1")],
@@ -122,13 +123,13 @@ extension Snapshot {
                                     actions: [.init(destination: .accounts, label: "Open accounts", target: nil)]),
                     AdmiralAlertRow(id: "gate", title: "Push gate blocked",
                                     detail: "Release checks need attention.", lane: nil,
-                                    project: "Pathem", since: BridgeFixtures.now,
-                                    actions: [.init(destination: .checks, label: "Open checks", target: "Pathem")]),
+                                    project: "Nimbus", since: BridgeFixtures.now,
+                                    actions: [.init(destination: .checks, label: "Open checks", target: "Nimbus")]),
                     AdmiralAlertRow(id: "policy", title: "Policy review pending",
                                     detail: nil, lane: "reviewer", project: "Commandem", since: nil,
                                     actions: [.init(destination: .policy, label: "Open policy", target: nil)]),
                     AdmiralAlertRow(id: "slot", title: "Build slot unavailable",
-                                    detail: "Waiting for a cold build.", lane: nil, project: "Textem", since: nil, actions: []),
+                                    detail: "Waiting for a cold build.", lane: nil, project: "Acme Web", since: nil, actions: []),
                     AdmiralAlertRow(id: "status", title: "Status refresh delayed",
                                     detail: nil, lane: nil, project: "Commandem", since: nil, actions: []),
                 ]
@@ -255,7 +256,7 @@ extension Snapshot {
                                      containerWidth: Double = 1000,
                                      startExpanded: Bool = false, startEscalationsExpanded: Bool = false,
                                      deliverer: AdmiralWakeDeliverer? = nil, showProblems: Bool = false) -> some View {
-        let reply = Text("Two lanes are stalled in Pathem. I would restart the first and ask you about the second.")
+        let reply = Text("Two lanes are stalled in Nimbus. I would restart the first and ask you about the second.")
             .font(.callout).padding(Space.md).frame(maxWidth: .infinity, alignment: .leading)
         return AdmiralPanelSurface(
             store: AdmiralStatusStore.fixture(.loaded(AdmiralSnapshotCatalog.fixture)),
@@ -611,7 +612,7 @@ extension Snapshot {
 enum AdmiralStepsSnapshotFixture {
     /// 26 waiting steps, 6 answered task steps awaiting one tap (the 2026-11-27 owner screenshot).
     static let manyQueue: AdmiralStepQueue = {
-        let projects = ["Commandem", "Pathem", "Quantem", "Oralbiome", "Textem"]
+        let projects = ["Commandem", "Nimbus", "Orbit SDK", "Atlas Docs", "Acme Web"]
         let rows = (1...26).map { n -> AdmiralStepRow in
             let confirm = n <= 6
             return AdmiralStepRow(
@@ -625,19 +626,20 @@ enum AdmiralStepsSnapshotFixture {
 
     /// A stale step and a held-back empty step, each showing Go's reason on its row.
     static let reasonsQueue = AdmiralStepQueue(count: 2, awaiting: 0, nextID: "", rows: [
-        AdmiralStepRow(id: "Pathem:m-4:t-4", project: "Pathem", taskID: "t-4", title: "Rotate the staging key",
+        AdmiralStepRow(id: "Nimbus:m-4:t-4", project: "Nimbus", taskID: "t-4", title: "Rotate the staging key",
                        kind: "task", status: "pending", age: "20d", options: [], message: "",
                        stale: "stale, not auto-asked: filed 20 days ago (older than 14 days)"),
-        AdmiralStepRow(id: "Quantem:m-5:t-5", project: "Quantem", taskID: "t-5", title: "Pick a baseline",
+        AdmiralStepRow(id: "Orbit SDK:m-5:t-5", project: "Orbit SDK", taskID: "t-5", title: "Pick a baseline",
                        kind: "decision", status: "pending", age: "1d", options: [], message: "",
                        incomplete: "no options and no note; held back from the owner and returned to the lane that raised it (returned 2 of 2 times)")])
 
     /// One step asked and waiting, one answered task step to confirm, one queued.
     static let queue = AdmiralStepQueue(count: 3, awaiting: 1, nextID: "", rows: [
-        AdmiralStepRow(id: "Pathem:m-1:t-1", project: "Pathem", taskID: "t-1", title: "Pick the storage backend",
+        AdmiralStepRow(id: "Nimbus:m-1:t-1", project: "Nimbus", taskID: "t-1", title: "Pick the storage backend",
                        kind: "decision", status: "asked", age: "3h", options: ["Postgres", "SQLite"], message: ""),
         AdmiralStepRow(id: "Commandem:m-2:t-2", project: "Commandem", taskID: "t-2", title: "Sign in to the developer console",
                        kind: "task", status: "answered", age: "1d", options: [], message: ""),
-        AdmiralStepRow(id: "Quantem:m-3:t-3", project: "Quantem", taskID: "t-3", title: "Approve the dataset license",
+        AdmiralStepRow(id: "Orbit SDK:m-3:t-3", project: "Orbit SDK", taskID: "t-3", title: "Approve the dataset license",
                        kind: "decision", status: "pending", age: "2d", options: [], message: "")])
 }
+#endif

@@ -233,7 +233,9 @@ extension LiveSoak {
             await settle(0.5)
             model.navigate(to: host)
         case .bridge:
+#if DEBUG
             BridgePaneView.harnessInput = BridgeFixtures.dashboardCrowded
+#endif
             model.queueWindowCommand(WorkPane.bridge.command, because: "bridge-soak")
         case .plan:
             RoadmapBoardView.harnessCards = PlanLoadFixture.missions()

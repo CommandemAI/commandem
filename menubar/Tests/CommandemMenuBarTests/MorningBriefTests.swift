@@ -9,7 +9,7 @@ final class MorningBriefTests: XCTestCase {
     private let wire = #"""
     {"morning_brief":{"schema_version":1,"day":"2026-12-04","since":"2026-12-03T18:00:00Z",
      "headline":"2 finished, 1 failed, 4 waiting on you, nightly failing","quiet":false,
-     "landed":[{"project":"Commandem","text":"fix the slot race","at":"2026-12-04T09:00:00Z"},{"project":"Pathem","text":"tidy the readme"}],
+     "landed":[{"project":"Commandem","text":"fix the slot race","at":"2026-12-04T09:00:00Z"},{"project":"Nimbus","text":"tidy the readme"}],
      "landed_count":2,
      "failed":[{"project":"Commandem","text":"migrate the store (budget)"}],"failed_count":1,
      "owner_steps":{"count":4,"items":[{"project":"Commandem","text":"Pick the sample size"}]},

@@ -9,7 +9,7 @@ final class AdmiralStatusTests: XCTestCase {
     {"admiral":{"state":"watching","generated_at":"2026-11-25T16:00:00Z","last_tick":"2026-11-25T15:58:00Z",
      "next_wake":"2026-11-25T16:03:00Z","landed_today":3,"future_field":{"x":1},
      "escalations":[
-      {"id":"e1","trigger":"T3","level":3,"project":"Pathem","subject":"Lane stalled\nfor 2h","evidence":"no heartbeat since 13:50","since":"2026-11-25T13:50:00Z","source_ref":"squadron:sq-1","extra":true},
+      {"id":"e1","trigger":"T3","level":3,"project":"Nimbus","subject":"Lane stalled\nfor 2h","evidence":"no heartbeat since 13:50","since":"2026-11-25T13:50:00Z","source_ref":"squadron:sq-1","extra":true},
       {"id":"e2","trigger":"T7","level":1,"project":"Commandem","subject":"Check never failed on base","evidence":"gate passed on base","since":"2026-11-25T15:00:00Z","source_ref":"mission:m-1"}],
      "sources":[{"name":"landings","ok":true},{"name":"usage","ok":false,"error":"timeout"}]}}
     """#
@@ -58,7 +58,7 @@ final class AdmiralStatusTests: XCTestCase {
     func testWakePacketListsEveryEscalationFact() throws {
         let packet = try XCTUnwrap(AdmiralWakePacket.draft(for: try status()))
         XCTAssertTrue(packet.hasPrefix("@Admiral wake: 2 open escalations."))
-        for fact in ["[T3 L3] Pathem: Lane stalled for 2h", "Evidence: no heartbeat since 13:50",
+        for fact in ["[T3 L3] Nimbus: Lane stalled for 2h", "Evidence: no heartbeat since 13:50",
                      "Since: 2026-11-25T13:50:00Z", "Source: squadron:sq-1",
                      "[T7 L1] Commandem: Check never failed on base", "Source: mission:m-1"] {
             XCTAssertTrue(packet.contains(fact), "missing: \(fact)\n\(packet)")

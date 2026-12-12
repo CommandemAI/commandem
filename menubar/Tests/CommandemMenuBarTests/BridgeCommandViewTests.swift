@@ -33,7 +33,7 @@ final class BridgeCommandViewTests: XCTestCase {
         XCTAssertEqual(v.busy, 3)
         XCTAssertEqual(v.waiting_on_you, 1)
         XCTAssertEqual(v.sources?["landings"]?.status, "partial")
-        let notReported = v.lanes?.first { $0.id == "Pathem-claude-1" }
+        let notReported = v.lanes?.first { $0.id == "Nimbus-claude-1" }
         XCTAssertNil(notReported?.agent, "an optional fact the source did not report stays nil")
         XCTAssertNil(notReported?.last_update)
         XCTAssertNil(v.campaigns?.first { $0.id == "c-2" }?.at_risk, "at_risk null is not false")
@@ -81,7 +81,7 @@ final class BridgeCommandViewTests: XCTestCase {
         let member = try XCTUnwrap(c.lanes.first { $0.id == "sq-1/claude-1" })
         XCTAssertEqual(member.actions.map(\.verb), [.openSquadronChat, .openSquadronWorkbench])
         XCTAssertEqual(member.actions.first?.targetID, "sq-1/claude-1", "the squadron/member key the action map resolves")
-        XCTAssertEqual(member.missionRef, "Commandem@m-e1371166")
+        XCTAssertEqual(member.missionRef, "Commandem@m-3a7f10c4")
     }
 
     func testPartialLaneSourceIsNamedNextToTheCounts() throws {
@@ -95,10 +95,10 @@ final class BridgeCommandViewTests: XCTestCase {
     }
 
     func testProjectScopeFiltersEveryList() throws {
-        let c = BridgeCommand.build(try view(BridgeFixtures.commandBusy), scope: .project("Pathem"), now: now)
-        XCTAssertEqual(Set(c.lanes.map(\.project)), ["Pathem"])
-        XCTAssertEqual(Set(c.campaigns.map(\.project)), ["Pathem"])
-        XCTAssertEqual(Set(c.missions.map(\.project)), ["Pathem"])
+        let c = BridgeCommand.build(try view(BridgeFixtures.commandBusy), scope: .project("Nimbus"), now: now)
+        XCTAssertEqual(Set(c.lanes.map(\.project)), ["Nimbus"])
+        XCTAssertEqual(Set(c.campaigns.map(\.project)), ["Nimbus"])
+        XCTAssertEqual(Set(c.missions.map(\.project)), ["Nimbus"])
         XCTAssertEqual(c.laneHeader, "1 busy, 0 waiting on you", "a scoped header counts its own lanes")
     }
 
@@ -153,14 +153,14 @@ final class BridgeCommandViewTests: XCTestCase {
     func testCampaignsShowLateThenAtRiskThenUnreportedRisk() throws {
         let c = BridgeCommand.build(try view(BridgeFixtures.commandBusy), scope: .all, now: now)
         XCTAssertEqual(c.campaigns.map(\.risk).prefix(3).map { $0 }, [.late, .atRisk, .notReported])
-        XCTAssertEqual(c.campaigns.first?.project, "Huntem")
+        XCTAssertEqual(c.campaigns.first?.project, "Beacon Jobs")
         XCTAssertEqual(c.atRisk, 1)
         XCTAssertEqual(c.late, 1)
         let late = c.campaigns[0]
         XCTAssertEqual(late.progressText, "1 of 7 Missions done")
         XCTAssertEqual(late.dueText, "Due 2026-10-10")
         XCTAssertEqual(c.campaigns.last?.dueText, "No due date")
-        XCTAssertEqual(c.campaigns.first { $0.title.hasPrefix("Folder") }?.risk, .notReported,
+        XCTAssertEqual(c.campaigns.first { $0.title.hasPrefix("Sidebar") }?.risk, .notReported,
                        "a dated Campaign whose risk the source did not report says so")
         XCTAssertEqual(c.campaigns.first { $0.title.hasPrefix("Replace") }?.risk, RiskNone, "no deadline means no risk chip")
         let items = derive(BridgeFixtures.dashboardCommandBusy).items
@@ -170,12 +170,12 @@ final class BridgeCommandViewTests: XCTestCase {
     func testMissionsShowOwnedFirstAndSayNotReported() throws {
         let c = BridgeCommand.build(try view(BridgeFixtures.commandBusy), scope: .all, now: now)
         XCTAssertEqual(c.missions.prefix(2).map(\.id).map { $0.split(separator: "/").last.map(String.init) },
-                       ["m-e1371166", "m-110a300a"])
+                       ["m-3a7f10c4", "m-9b2e5d17"])
         let owned = c.missions[0]
         XCTAssertEqual(owned.ownerText, "Lane claude-1")
         XCTAssertEqual(owned.progressText, "1 of 6 tasks done")
         XCTAssertEqual(owned.updateText, "Updated 2m ago")
-        let none = try XCTUnwrap(c.missions.first { $0.title.hasPrefix("Supporter") })
+        let none = try XCTUnwrap(c.missions.first { $0.title.hasPrefix("Customer") })
         XCTAssertEqual(none.progressText, "No tasks recorded")
         XCTAssertEqual(none.fraction, 0)
         XCTAssertEqual(none.ownerText, "No lane linked")

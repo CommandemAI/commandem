@@ -16,17 +16,17 @@ import XCTest
 final class RoadmapStalenessTests: XCTestCase {
 
     /// The companion keeps one view identity while selection changes. A late
-    /// Textem subprocess result must therefore be rejected after Sampletool is
+    /// Acme Web subprocess result must therefore be rejected after Sampletool is
     /// activated, even if the subprocess itself ignored task cancellation.
     func testProjectSwitchRejectsPreviousProjectsResult() {
         var fence = RoadmapLoadFence()
-        let textem = fence.activate("Textem")
+        let webApp = fence.activate("Acme Web")
         let sampletool = fence.activate("Sampletool")
 
-        XCTAssertFalse(fence.accepts(textem),
+        XCTAssertFalse(fence.accepts(webApp),
                        "a previous project's roadmap must never enter the active view")
         XCTAssertTrue(fence.accepts(sampletool))
-        XCTAssertNil(fence.request(for: "Textem"),
+        XCTAssertNil(fence.request(for: "Acme Web"),
                      "late mutation work from the old view must not start another load")
     }
 
@@ -84,15 +84,15 @@ final class RoadmapStalenessTests: XCTestCase {
         XCTAssertEqual(builds, 2)
     }
 
-    /// Field reproduction, 2026-09-27: after Pathem had populated the global
+    /// Field reproduction, 2026-09-27: after Nimbus had populated the global
     /// campaigns memo, a freshly mounted Sampleform roadmap reached the same local
     /// generation. Its missions were Sampleform's, but its campaign document was
-    /// the cached Pathem document. Equal generations in different views are
+    /// the cached Nimbus document. Equal generations in different views are
     /// normal, so project identity belongs in the memo site.
     func testEqualGenerationsDoNotShareDocumentsAcrossProjects() {
         DocMemo.resetForTesting()
         let key = RoadmapView.genKey(2, 1, 0)
-        let pathem = RoadmapView.memoSite(project: "Pathem", document: "campaigns")
+        let pathem = RoadmapView.memoSite(project: "Nimbus", document: "campaigns")
         let sampleform = RoadmapView.memoSite(project: "Sampleform", document: "campaigns")
 
         _ = DocMemo.doc(pathem, key: key) {
@@ -104,6 +104,6 @@ final class RoadmapStalenessTests: XCTestCase {
 
         XCTAssertNotEqual(pathem, sampleform)
         XCTAssertEqual(visible.string, "Every eligible payout captured, hands-off",
-                       "Sampleform must not render Pathem's equal-generation campaign document")
+                       "Sampleform must not render Nimbus's equal-generation campaign document")
     }
 }

@@ -14,12 +14,12 @@ extension Snapshot {
         }
         let idle = (1...3).map { chat("i\($0)", "Harbor \u{00B7} Chat \($0)", .idle) }
         let busy2 = [chat("b1", "Commandem \u{00B7} Codex", .busy(.running)),
-                     chat("b2", "Textem \u{00B7} Claude", .busy(.queued))]
+                     chat("b2", "Acme Web \u{00B7} Claude", .busy(.queued))]
         let variants: [(String, [RelaunchGuardChat])] = [
-            ("busy-only", busy2 + [chat("b3", "Pathem \u{00B7} Claude", .busy(.approval))]),
+            ("busy-only", busy2 + [chat("b3", "Nimbus \u{00B7} Claude", .busy(.approval))]),
             ("busy-idle", busy2 + idle),
-            ("busy-unknown", busy2 + [chat("u1", "Pathem \u{00B7} Gemini", .unknown(.separateHost))] + idle),
-            ("unknown-only", [chat("u1", "Pathem \u{00B7} Gemini", .unknown(.separateHost))] + idle),
+            ("busy-unknown", busy2 + [chat("u1", "Nimbus \u{00B7} Gemini", .unknown(.separateHost))] + idle),
+            ("unknown-only", [chat("u1", "Nimbus \u{00B7} Gemini", .unknown(.separateHost))] + idle),
             ("single-busy", [chat("b1", "Commandem \u{00B7} Codex", .busy(.background))]),
             ("busy-unchecked-footnote", [chat("b1", "Commandem \u{00B7} Codex", .busy(.running)),
                 chat("i1", "Harbor \u{00B7} Chat 1", .idle), chat("c1", "Harbor \u{00B7} Chat 2", .idleUnchecked),

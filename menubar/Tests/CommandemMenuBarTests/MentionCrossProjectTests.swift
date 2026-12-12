@@ -6,16 +6,16 @@ final class MentionCrossProjectTests: XCTestCase {
     private let ledger = """
     {"schema_version":1,"lanes":[
      {"project":"Commandem","agent":"claude","names":["commandem-coord"]},
-     {"project":"Pathem","agent":"claude","names":["pathem-claude"]},
-     {"project":"Pathem","agent":"codex","names":[]},
-     {"project":"Quantem","agent":"codex","names":["quantem-codex","admiral"]}]}
+     {"project":"Nimbus","agent":"claude","names":["nimbus-claude"]},
+     {"project":"Nimbus","agent":"codex","names":[]},
+     {"project":"Orbit SDK","agent":"codex","names":["orbit-sdk-codex","admiral"]}]}
     """
 
     func testDecodeAndEntriesExcludeCurrentProjectAndUnnamedLanes() throws {
         let lanes = try XCTUnwrap(CrossProjectLaneReader.decode(ledger))
         let entries = CrossProjectMention.entries(lanes: lanes, currentProject: "Commandem")
-        XCTAssertEqual(entries.map(\.handle), ["pathem-claude", "admiral", "quantem-codex"])
-        XCTAssertEqual(entries.first?.detail, "Pathem, Claude")
+        XCTAssertEqual(entries.map(\.handle), ["nimbus-claude", "admiral", "orbit-sdk-codex"])
+        XCTAssertEqual(entries.first?.detail, "Nimbus, Claude")
         XCTAssertTrue(entries.allSatisfy { $0.kind == .lane && $0.project != nil })
     }
 
@@ -29,9 +29,9 @@ final class MentionCrossProjectTests: XCTestCase {
         let lanes = try XCTUnwrap(CrossProjectLaneReader.decode(ledger))
         let other = CrossProjectMention.entries(lanes: lanes, currentProject: "Commandem")
         let mine = MentionEntry(handle: "zeta-tab", kind: .tab, agent: "claude", detail: "tab")
-        let ranked = MentionSuggestionRanker.rank(other + [mine], query: "", counts: ["pathem-claude": 50], leading: true)
+        let ranked = MentionSuggestionRanker.rank(other + [mine], query: "", counts: ["nimbus-claude": 50], leading: true)
         XCTAssertEqual(ranked.first?.handle, "zeta-tab")
-        XCTAssertEqual(ranked.dropFirst().first?.handle, "pathem-claude", "most used first inside the lane group")
+        XCTAssertEqual(ranked.dropFirst().first?.handle, "nimbus-claude", "most used first inside the lane group")
     }
 
     func testDirectoryServesLanesFromMemoryAfterOffMainRefresh() async {
@@ -45,7 +45,7 @@ final class MentionCrossProjectTests: XCTestCase {
         XCTAssertTrue(dir.crossProjectEntries(currentProject: "Commandem").isEmpty, "nothing before the read")
         await dir.refreshLanes(commandemPath: "/bin/c")
         XCTAssertEqual(dir.crossProjectEntries(currentProject: "Commandem").count, 3)
-        XCTAssertEqual(dir.crossProjectEntries(currentProject: "Pathem").map(\.handle), ["commandem-coord", "admiral", "quantem-codex"])
+        XCTAssertEqual(dir.crossProjectEntries(currentProject: "Nimbus").map(\.handle), ["commandem-coord", "admiral", "orbit-sdk-codex"])
         _ = reads
     }
 
@@ -63,11 +63,11 @@ final class MentionCrossProjectTests: XCTestCase {
     func testParseOnlyLeadingKnownHandleWithBody() throws {
         let lanes = try XCTUnwrap(CrossProjectLaneReader.decode(ledger))
         let e = CrossProjectMention.entries(lanes: lanes, currentProject: "Commandem")
-        let hit = CrossProjectMention.parse("@Pathem-Claude: please check the build", entries: e)
-        XCTAssertEqual(hit?.entry.handle, "pathem-claude")
+        let hit = CrossProjectMention.parse("@Nimbus-Claude: please check the build", entries: e)
+        XCTAssertEqual(hit?.entry.handle, "nimbus-claude")
         XCTAssertEqual(hit?.message, "please check the build")
-        XCTAssertNil(CrossProjectMention.parse("@pathem-claude", entries: e), "no body")
-        XCTAssertNil(CrossProjectMention.parse("tell @pathem-claude hi", entries: e), "not leading")
+        XCTAssertNil(CrossProjectMention.parse("@nimbus-claude", entries: e), "no body")
+        XCTAssertNil(CrossProjectMention.parse("tell @nimbus-claude hi", entries: e), "not leading")
         XCTAssertNil(CrossProjectMention.parse("@unknown hi", entries: e))
     }
 
@@ -75,8 +75,8 @@ final class MentionCrossProjectTests: XCTestCase {
         let lanes = try XCTUnwrap(CrossProjectLaneReader.decode(ledger))
         let e = try XCTUnwrap(CrossProjectMention.entries(lanes: lanes, currentProject: "Commandem").first)
         let args = CrossProjectMention.announceArguments(entry: e, message: "hello", key: "k1")
-        XCTAssertEqual(args, ["announce", "--to", "@pathem-claude", "--yes", "--as-owner",
-                              "--idempotency-key", "k1", "--", "Pathem", "hello"])
+        XCTAssertEqual(args, ["announce", "--to", "@nimbus-claude", "--yes", "--as-owner",
+                              "--idempotency-key", "k1", "--", "Nimbus", "hello"])
         XCTAssertFalse(args.joined().contains("@claude@"), "never provider@UUID")
     }
 
@@ -86,10 +86,10 @@ final class MentionCrossProjectTests: XCTestCase {
         let okR = await CrossProjectMention.send(entry: e, message: "hi", commandemPath: "/bin/c",
                                                  capture: { _, _, t in
             XCTAssertEqual(t, CrossProjectMention.sendTimeout)
-            return (true, "Stored note for @pathem-claude.\nmore")
+            return (true, "Stored note for @nimbus-claude.\nmore")
         })
         XCTAssertTrue(okR.ok)
-        XCTAssertTrue(okR.notice.contains("Stored note for @pathem-claude."))
+        XCTAssertTrue(okR.notice.contains("Stored note for @nimbus-claude."))
         let hung = await CrossProjectMention.send(entry: e, message: "hi", commandemPath: "/bin/c",
                                                   capture: { _, _, _ in (false, "") })
         XCTAssertFalse(hung.ok)

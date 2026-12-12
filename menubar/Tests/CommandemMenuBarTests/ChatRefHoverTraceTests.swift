@@ -5,7 +5,7 @@ import XCTest
 /// once per hover.
 @MainActor
 final class ChatRefHoverTraceTests: XCTestCase {
-    private let mission = ChatRefTarget(kind: .mission, value: "m-ac920c5c")
+    private let mission = ChatRefTarget(kind: .mission, value: "m-6b0649c5")
 
     func testReasonOrder() {
         typealias T = ChatRefHoverTrace
@@ -19,7 +19,7 @@ final class ChatRefHoverTraceTests: XCTestCase {
 
     func testLineNamesTargetAndMenuDepth() {
         XCTAssertEqual(ChatRefHoverTrace.line(.suppressedByMenu, target: mission, menuDepth: 2),
-                       "ref-hover: suppressed_by_menu target=mission:m-ac920c5c menu_depth=2")
+                       "ref-hover: suppressed_by_menu target=mission:m-6b0649c5 menu_depth=2")
         XCTAssertEqual(ChatRefHoverTrace.line(.noRef, target: nil, menuDepth: 0), "ref-hover: no_ref")
     }
 

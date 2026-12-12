@@ -1206,8 +1206,10 @@ enum LiveSoak {
             let bridgeEnabled = ProcessInfo.processInfo.environment["COMMANDEM_SOAK_BRIDGE"] == "1"
             var lastBridge = -100.0
             if bridgeEnabled {
+#if DEBUG
                 BridgePaneView.harnessInput = BridgeFixtures.dashboardCrowded
                 log("bridge: ARMED (COMMANDEM_SOAK_BRIDGE=1) -- crowded fixture, \(BridgeFixtures.dashboardCrowded.fleet?.count ?? 0) projects, pane re-opened every 5s")
+#endif
             }
 
             let corpus = Array("the quick brown fox fixes layout depth over and over ")

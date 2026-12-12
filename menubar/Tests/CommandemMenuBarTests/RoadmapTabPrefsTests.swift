@@ -10,7 +10,7 @@ final class RoadmapTabPrefsTests: XCTestCase {
     // MARK: parse / serialize round-trip
 
     func testParseSerializeRoundTrip() {
-        let map: [String: RoadmapTab] = ["Commandem": .campaigns, "Pathem": .missions]
+        let map: [String: RoadmapTab] = ["Commandem": .campaigns, "Nimbus": .missions]
         let raw = RoadmapTabPrefs.serialize(map)
         XCTAssertEqual(RoadmapTabPrefs.parse(raw), map)
     }
@@ -46,8 +46,8 @@ final class RoadmapTabPrefsTests: XCTestCase {
     /// kept as garbage -- the coordinator's "unknown stored values must
     /// fall back to the global default" requirement.
     func testUnrecognizedValueDroppedNotKept() {
-        let raw = #"{"Commandem":"timeline","Pathem":"missions"}"#
-        XCTAssertEqual(RoadmapTabPrefs.parse(raw), ["Pathem": .missions])
+        let raw = #"{"Commandem":"timeline","Nimbus":"missions"}"#
+        XCTAssertEqual(RoadmapTabPrefs.parse(raw), ["Nimbus": .missions])
     }
 
     /// News (Mission: m-6719091c) is now a REAL, recognized case -- the
@@ -104,10 +104,10 @@ final class RoadmapTabPrefsTests: XCTestCase {
     // MARK: updating -- the one write path, used only on an actual switch
 
     func testUpdatingSetsExactlyOneProjectLeavingOthersUntouched() {
-        let before = RoadmapTabPrefs.serialize(["Pathem": .campaigns])
+        let before = RoadmapTabPrefs.serialize(["Nimbus": .campaigns])
         let after = RoadmapTabPrefs.updating(before, project: "Commandem", tab: .campaigns)
         let map = RoadmapTabPrefs.parse(after)
-        XCTAssertEqual(map, ["Pathem": .campaigns, "Commandem": .campaigns])
+        XCTAssertEqual(map, ["Nimbus": .campaigns, "Commandem": .campaigns])
     }
 
     func testUpdatingOverwritesAnExistingEntryForTheSameProject() {

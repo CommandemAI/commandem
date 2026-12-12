@@ -20,10 +20,10 @@ final class ChatRefLinksTests: XCTestCase {
             [MentionLane(project: "Commandem", agent: "claude", names: ["commandem-side", "commandem-claude-4"])]
         }
         MissionNameIndex.replaceAll([
-            "m-539f655a": .init(project: "Commandem", missionID: "m-539f655a",
+            "m-088620dd": .init(project: "Commandem", missionID: "m-088620dd",
                                 title: "Chat references become links", state: "now", openTasks: 3,
                                 lastEvidence: "Verified by the focused tests"),
-            "t-0123abcd": .init(project: "Commandem", missionID: "m-539f655a", title: "Write the detector",
+            "t-0123abcd": .init(project: "Commandem", missionID: "m-088620dd", title: "Write the detector",
                                 state: "pending", missionTitle: "Chat references become links"),
         ])
     }
@@ -101,7 +101,7 @@ final class ChatRefLinksTests: XCTestCase {
 
     func testDocumentLinksProseAndLeavesFencedCodeAlone() {
         let md = """
-        Landed 19e031a63 on agent/claude-4-negotiated-images for m-539f655a and t-0123abcd.
+        Landed 19e031a63 on agent/claude-4-negotiated-images for m-088620dd and t-0123abcd.
         Ask @commandem-side. Merged to main.
 
         ```
@@ -114,7 +114,7 @@ final class ChatRefLinksTests: XCTestCase {
         XCTAssertTrue(linked.contains("agent/claude-4-negotiated-images"), "\(linked)")
         XCTAssertTrue(linked.contains("@commandem-side"), "\(linked)")
         XCTAssertTrue(linked.contains("main"), "\(linked)")
-        XCTAssertTrue(linked.contains { $0.hasPrefix("m-539f655a") }, "the Mission id keeps its existing link: \(linked)")
+        XCTAssertTrue(linked.contains { $0.hasPrefix("m-088620dd") }, "the Mission id keeps its existing link: \(linked)")
         XCTAssertTrue(linked.contains { $0.hasPrefix("t-0123abcd") }, "\(linked)")
         // Nothing inside the fence is linked.
         let fence = (doc.string as NSString).range(of: "git checkout")
@@ -138,11 +138,11 @@ final class ChatRefLinksTests: XCTestCase {
         let m = ChatRefMatch(kind: .branch, range: NSRange(location: 0, length: 3), value: "agent/a-b")
         let url = ChatRefDetector.url(m)!
         XCTAssertEqual(ChatRefDetector.target(of: url), ChatRefTarget(kind: .branch, value: "agent/a-b"))
-        XCTAssertEqual(ChatRefDetector.target(of: URL(string: "commandem://roadmap/Commandem/m-539f655a")!),
-                       ChatRefTarget(kind: .mission, value: "m-539f655a"))
+        XCTAssertEqual(ChatRefDetector.target(of: URL(string: "commandem://roadmap/Commandem/m-088620dd")!),
+                       ChatRefTarget(kind: .mission, value: "m-088620dd"))
         XCTAssertEqual(ChatRefDetector.target(of: URL(string: "commandem://roadmap/Commandem/t-0123abcd")!),
                        ChatRefTarget(kind: .task, value: "t-0123abcd"))
-        XCTAssertNil(ChatRefDetector.target(of: URL(string: "https://example.com/m-539f655a")!))
+        XCTAssertNil(ChatRefDetector.target(of: URL(string: "https://example.com/m-088620dd")!))
     }
 
     func testLaneEpochChangesWithTheLiveLaneSet() {
@@ -155,7 +155,7 @@ final class ChatRefLinksTests: XCTestCase {
     // MARK: cards
 
     func testMissionCardShowsNameStateOpenTasksAndEvidence() {
-        let c = ChatRefCache.shared.card(for: ChatRefTarget(kind: .mission, value: "m-539f655a"), root: nil)
+        let c = ChatRefCache.shared.card(for: ChatRefTarget(kind: .mission, value: "m-088620dd"), root: nil)
         XCTAssertEqual(c.title, "Chat references become links")
         XCTAssertTrue(c.lines.contains("State: now"), "\(c.lines)")
         XCTAssertTrue(c.lines.contains("3 open tasks"), "\(c.lines)")
@@ -229,7 +229,7 @@ final class ChatRefLinksTests: XCTestCase {
 
     // MARK: incoming lane notes
 
-    private let noteText = "Mission m-539f655a landed 19e031a63 on agent/claude-4-chat-ref-links; ask @commandem-claude-4."
+    private let noteText = "Mission m-088620dd landed 19e031a63 on agent/claude-4-chat-ref-links; ask @commandem-claude-4."
 
     private func refLinks(_ s: NSAttributedString) -> [String] {
         var out: [String] = []
@@ -255,7 +255,7 @@ final class ChatRefLinksTests: XCTestCase {
             XCTAssertTrue(linked.contains("19e031a63"), "\(look): \(linked)")
             XCTAssertTrue(linked.contains("agent/claude-4-chat-ref-links"), "\(look): \(linked)")
             XCTAssertTrue(linked.contains("@commandem-claude-4"), "\(look): \(linked)")
-            XCTAssertTrue(linkedTexts(frag).contains { $0.hasPrefix("m-539f655a") },
+            XCTAssertTrue(linkedTexts(frag).contains { $0.hasPrefix("m-088620dd") },
                           "\(look): the Mission id links to its page: \(linkedTexts(frag))")
         }
     }

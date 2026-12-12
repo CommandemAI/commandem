@@ -3,7 +3,7 @@ import XCTest
 @testable import CommandemMenuBar
 
 /// Switching accounts A -> B -> A must resume each account's own last session
-/// (owner repro on Pathem, 2026-11-28; Mission m-ee802714). Throwaway defaults
+/// (owner repro on Nimbus, 2026-11-28; Mission m-ee802714). Throwaway defaults
 /// suite only; the real preferences are never read or written.
 @MainActor
 final class AccountLastSessionTests: XCTestCase {
@@ -27,19 +27,19 @@ final class AccountLastSessionTests: XCTestCase {
         // The chat is live on account B; the user switches back to A.
         XCTAssertFalse(CommandemChat.liveSessionCarries(
             startedAgent: "claude", startedAccount: "B", agent: "claude", account: "A",
-            startedProject: "Pathem", project: "Pathem"),
+            startedProject: "Nimbus", project: "Nimbus"),
             "B's live session id must not be reused for account A")
         XCTAssertTrue(CommandemChat.liveSessionCarries(
             startedAgent: "claude", startedAccount: "A", agent: "claude", account: "A",
-            startedProject: "Pathem", project: "Pathem"),
+            startedProject: "Nimbus", project: "Nimbus"),
             "a same-account restart still continues the live session")
         XCTAssertFalse(CommandemChat.liveSessionCarries(
             startedAgent: "claude", startedAccount: "A", agent: "codex", account: "A",
-            startedProject: "Pathem", project: "Pathem"))
+            startedProject: "Nimbus", project: "Nimbus"))
     }
 
     func testEachAccountResumesItsOwnRecordedSession() {
-        let project = "Pathem", pane = "Pathem\u{1}tab:0"
+        let project = "Nimbus", pane = "Nimbus\u{1}tab:0"
         let a = AgentAccountPrefs.sessionPreferenceKey(pane, agent: "claude", account: "A")
         let b = AgentAccountPrefs.sessionPreferenceKey(pane, agent: "claude", account: "B")
         ChatLiveSessionPrefs.set("session-a", for: project, agent: "claude", preferenceKey: a)

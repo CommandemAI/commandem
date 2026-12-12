@@ -130,7 +130,7 @@ final class WorkbenchLaneCacheTests: XCTestCase {
         let lane = WorkbenchLane(agent: "codex-y", branch: "agent/codex-y", dir: "/tmp",
                                  trunk: "main", dirty: false, ahead: 0, behind: 2,
                                  summary: "2 behind")
-        XCTAssertEqual(lane.projectName(base: "Pathem"), "Pathem-codex-y")
+        XCTAssertEqual(lane.projectName(base: "Nimbus"), "Nimbus-codex-y")
     }
 
     // The coordinator's two asks, pinned in one test so they can never

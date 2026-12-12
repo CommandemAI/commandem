@@ -81,9 +81,9 @@ final class RelaunchGroupingTests: XCTestCase {
     }
 
     func testBusyOnlyWording() {
-        let c = RelaunchConfirmationContent.make(chats: [row("a", .busy(.running)), row("b", .busy(.queued), label: "Textem \u{00B7} Claude")])
+        let c = RelaunchConfirmationContent.make(chats: [row("a", .busy(.running)), row("b", .busy(.queued), label: "Acme Web \u{00B7} Claude")])
         XCTAssertEqual(c.title, "Busy chats will stop")
-        XCTAssertEqual(c.document, "Busy (2)\n\u{2022} Commandem, Codex: turn running\n\u{2022} Textem, Claude: message queued")
+        XCTAssertEqual(c.document, "Busy (2)\n\u{2022} Commandem, Codex: turn running\n\u{2022} Acme Web, Claude: message queued")
         XCTAssertEqual(c.relaunchButton, "Relaunch, stopping 2 busy chats")
         XCTAssertEqual(c.listLabel, "Busy chats that will stop")
         XCTAssertFalse(c.body.contains("could not tell"))
@@ -99,9 +99,9 @@ final class RelaunchGroupingTests: XCTestCase {
 
     func testBusyPlusUnknownAndUnknownOnly() {
         let both = RelaunchConfirmationContent.make(chats: [row("a", .busy(.running)), row("b", .busy(.running)),
-                                                            row("u", .unknown(.separateHost), label: "Pathem \u{00B7} Gemini")])
+                                                            row("u", .unknown(.separateHost), label: "Nimbus \u{00B7} Gemini")])
         XCTAssertEqual(both.relaunchButton, "Relaunch, stopping 2 busy chats and 1 unchecked chat")
-        XCTAssertTrue(both.document.contains("Could not check (1)\n\u{2022} Pathem, Gemini: runs on a separate host"))
+        XCTAssertTrue(both.document.contains("Could not check (1)\n\u{2022} Nimbus, Gemini: runs on a separate host"))
         XCTAssertTrue(both.body.contains("Commandem could not tell whether these are busy."))
         let only = RelaunchConfirmationContent.make(chats: [row("u", .unknown(.separateHost))])
         XCTAssertEqual(only.title, "Some chats could not be checked")

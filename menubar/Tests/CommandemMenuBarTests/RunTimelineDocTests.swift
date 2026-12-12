@@ -12,9 +12,9 @@ final class RunTimelineDocTests: XCTestCase {
         {"timeline":[
           {"run":{"run_id":"1699999999-abcdef012345","project":"beacon","task":"add the parser","phase":"done","kind":"conduct"},
            "receipt":{"turns":7,"cost_usd":1.25,"duration_s":90,"verify_fails":2,"branch":"orch-beacon-1","graded":"pass"}},
-          {"run":{"run_id":"r2","project":"pathem","task":"tidy","phase":"failed","kind":"conduct"},
+          {"run":{"run_id":"r2","project":"nimbus","task":"tidy","phase":"failed","kind":"conduct"},
            "receipt":{"turns":3,"cost_usd":0.4,"graded":"fail"}},
-          {"run":{"run_id":"r3","project":"leakcheck","task":"solo run","phase":"executing"}}
+          {"run":{"run_id":"r3","project":"pool-lint","task":"solo run","phase":"executing"}}
         ]}
         """.utf8)
     }
@@ -75,9 +75,9 @@ extension RunTimelineDocTests {
     func testBusLaneDecodesAndRenders() {
         let json = Data("""
         {"timeline":[],"bus":[
-          {"ts":"2026-09-11T02:05:27Z","event":"delivered","to_project":"beacon","from_project":"pathem"},
-          {"ts":"2026-09-11T02:04:00Z","event":"staged","to_project":"beacon","from_project":"pathem"},
-          {"ts":"2026-09-11T01:00:00Z","event":"expired","to_project":"leakcheck"}
+          {"ts":"2026-09-11T02:05:27Z","event":"delivered","to_project":"beacon","from_project":"nimbus"},
+          {"ts":"2026-09-11T02:04:00Z","event":"staged","to_project":"beacon","from_project":"nimbus"},
+          {"ts":"2026-09-11T01:00:00Z","event":"expired","to_project":"pool-lint"}
         ]}
         """.utf8)
         let bus = RunTimelineDoc.decodeBus(json)
@@ -85,11 +85,11 @@ extension RunTimelineDocTests {
         let (doc, _) = RunTimelineDoc.docText([], bus: bus)
         let s = String(doc.characters)
         for want in ["A2A bus (recent, project-keyed)", "02:05", "delivered",
-                     "pathem → beacon", "expired"] {
+                     "nimbus → beacon", "expired"] {
             XCTAssertTrue(s.contains(want), "missing \(want) in\n\(s)")
         }
         // An event with no from_project labels the operator, never blanks.
-        XCTAssertTrue(s.contains("operator → leakcheck"), s)
+        XCTAssertTrue(s.contains("operator → pool-lint"), s)
         // Absent bus key -> empty, no lane rendered (older CLI compatibility).
         XCTAssertTrue(RunTimelineDoc.decodeBus(Data(#"{"timeline":[]}"#.utf8)).isEmpty)
     }

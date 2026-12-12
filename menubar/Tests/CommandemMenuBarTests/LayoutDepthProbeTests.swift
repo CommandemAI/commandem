@@ -373,7 +373,7 @@ final class FollowScrollPassProbeTests: XCTestCase {
 /// shape lines -- the first probe corpus derived from real wedge telemetry
 /// instead of guessed fixtures:
 ///   Commandem: msgs=82 painted=60 windowCost=5431 top3=724/483/457 stream=0
-///   Pathem:    msgs=80 painted=51 windowCost=9945 top3=2796/2345/792 stream=0
+///   Nimbus:    msgs=80 painted=51 windowCost=9945 top3=2796/2345/792 stream=0
 /// Both wedged ~5.5s with NO live stream at system loadavg 8.48. If this
 /// probe prices the same compositions at tens of milliseconds on an idle
 /// machine, the 5.5s is not app work -- it is a starved main thread, and
@@ -405,7 +405,7 @@ final class FieldShapeProbeTests: XCTestCase {
     func testFieldWedgeShapesLayoutCost() throws {
         let shapes: [(String, [CommandemChat.ChatMessage])] = [
             ("commandem-2026-08-13T12:56", shapeFixture(painted: 60, top3: [724, 483, 457], windowCost: 5431)),
-            ("pathem-2026-08-13T12:57", shapeFixture(painted: 51, top3: [2796, 2345, 792], windowCost: 9945)),
+            ("nimbus-2026-08-13T12:57", shapeFixture(painted: 51, top3: [2796, 2345, 792], windowCost: 9945)),
         ]
         let actions = ChatMessageRowTests.actions(tag: "fieldshape")
         for (name, msgs) in shapes {

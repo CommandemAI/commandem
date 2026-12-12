@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 
 /// A declared value subset for the inactive codec. A future live capture mapper
@@ -201,3 +202,4 @@ struct ChatRecoveryValueSnapshot: Encodable, Equatable, Sendable {
         lhs.unsupportedStates == rhs.unsupportedStates
     }
 }
+#endif

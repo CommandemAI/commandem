@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 
 // Fixture fleet views for the Bridge command view: snapshots and tests. Every
@@ -44,17 +45,17 @@ extension BridgeFixtures {
     static var commandBusy: BridgeCommandSource {
         let lanes: [[String: Any]] = [
             lane("sq-1/claude-1", "squadron_member", "claude-1", "Commandem", agent: "claude", model: "sonnet", status: "running",
-                 task: "Bridge command view screen", mission: "Commandem@m-e1371166", result: "Merged the data verb", minutes: 2,
+                 task: "Fleet view screen", mission: "Commandem@m-3a7f10c4", result: "Merged the data endpoint", minutes: 2,
                  chat: "claude@a1", bench: "/work/commandem-claude-1"),
             lane("sq-1/claude-2", "squadron_member", "claude-2", "Commandem", agent: "claude", model: "sonnet", status: "waiting_owner",
-                 task: "Choose the release number format", mission: "Commandem@m-e1371166", result: nil, minutes: 9, chat: "claude@a2"),
+                 task: "Choose the release number format", mission: "Commandem@m-3a7f10c4", result: nil, minutes: 9, chat: "claude@a2"),
             lane("codex@b1", "chat_lane", "@commandem-side", "Commandem", agent: "codex", model: nil, status: "running",
                  task: nil, mission: nil, result: nil, minutes: 17, chat: "codex@b1"),
-            lane("sq-2/codex-1", "squadron_member", "codex-1", "Pathem", agent: "codex", model: "gpt-5", status: "running",
-                 task: "Add the retry path test", mission: "Pathem@m-110a300a", result: "Test added, check passed", minutes: 4,
-                 chat: "codex@b2", bench: "/work/pathem-codex-1"),
-            lane("sq-2/claude-3", "squadron_member", "claude-3", "Pathem", agent: "claude", model: "opus", status: "blocked",
-                 task: "Migrate the folder tree state", mission: "Pathem@m-110a300a", result: nil, minutes: 33, chat: "claude@a3"),
+            lane("sq-2/codex-1", "squadron_member", "codex-1", "Nimbus", agent: "codex", model: "gpt-5", status: "running",
+                 task: "Add the retry path test", mission: "Nimbus@m-9b2e5d17", result: "Test added, check passed", minutes: 4,
+                 chat: "codex@b2", bench: "/work/nimbus-codex-1"),
+            lane("sq-2/claude-3", "squadron_member", "claude-3", "Nimbus", agent: "claude", model: "opus", status: "blocked",
+                 task: "Migrate the sidebar tree state", mission: "Nimbus@m-9b2e5d17", result: nil, minutes: 33, chat: "claude@a3"),
             lane("sq-3/gemini-1", "squadron_member", "gemini-1", "Docs Site", agent: "gemini", model: nil, status: "stale",
                  task: "Fix broken anchors", mission: nil, result: "Fixed 11 anchors", minutes: 190, chat: "gemini@c1"),
             lane("sq-3/claude-4", "squadron_member", "claude-4", "Data Pipeline", agent: "claude", model: "haiku", status: "idle",
@@ -63,36 +64,36 @@ extension BridgeFixtures {
                  task: "Re-run the schema test", mission: nil, result: nil, minutes: 600),
             lane("sq-3/codex-3", "squadron_member", "codex-3", "Data Pipeline", agent: "codex", model: nil, status: "done",
                  task: "Done long ago", mission: nil, result: nil, minutes: 900),
-            lane("Pathem-claude-1", "workbench", "claude-1", "Pathem", agent: nil, model: nil, status: "not_reported",
-                 task: nil, mission: nil, result: nil, minutes: nil, bench: "/work/pathem-claude-1"),
-            lane("Pathem-claude-2", "workbench", "claude-2", "Pathem", agent: nil, model: nil, status: "not_reported",
-                 task: nil, mission: nil, result: nil, minutes: nil, bench: "/work/pathem-claude-2"),
+            lane("Nimbus-claude-1", "workbench", "claude-1", "Nimbus", agent: nil, model: nil, status: "not_reported",
+                 task: nil, mission: nil, result: nil, minutes: nil, bench: "/work/nimbus-claude-1"),
+            lane("Nimbus-claude-2", "workbench", "claude-2", "Nimbus", agent: nil, model: nil, status: "not_reported",
+                 task: nil, mission: nil, result: nil, minutes: nil, bench: "/work/nimbus-claude-2"),
         ]
         var sources = availableSources
         sources["landings"] = ["status": "partial", "as_of": NSNull(), "reason": "Some repository histories were unavailable."] as [String: Any]
         let campaigns: [[String: Any]] = [
-            campaign("c-1", "Public beta ships on Black Friday", "Commandem", 6, 9, due: "2026-11-27", state: "atRisk", risk: true),
-            campaign("c-2", "Replace every other bot a streamer runs", "AgenticBot", 10, 13, due: nil, state: "noDeadline", risk: nil),
-            campaign("c-3", "Huntem is safe, private and operable", "Huntem", 1, 7, due: "2026-10-10", state: "late", risk: false),
-            campaign("c-4", "Every eligible payout captured, hands-off", "Claimem", 4, 5, due: "2026-12-31", state: "upcoming", risk: false),
-            campaign("c-5", "Folder tree and stacked panes", "Pathem", 2, 6, due: "2026-12-05", state: "upcoming", risk: nil),
+            campaign("c-1", "Ship the v2 launch", "Commandem", 6, 9, due: "2026-11-27", state: "atRisk", risk: true),
+            campaign("c-2", "Replace the legacy importer", "Acme API", 10, 13, due: nil, state: "noDeadline", risk: nil),
+            campaign("c-3", "Beacon Jobs is safe and operable", "Beacon Jobs", 1, 7, due: "2026-10-10", state: "late", risk: false),
+            campaign("c-4", "Every invoice synced, hands-off", "Ledger Sync", 4, 5, due: "2026-12-31", state: "upcoming", risk: false),
+            campaign("c-5", "Sidebar tree and stacked panes", "Nimbus", 2, 6, due: "2026-12-05", state: "upcoming", risk: nil),
             campaign("c-6", "Docs that match the product", "Docs Site", 0, 4, due: nil, state: "noDeadline", risk: nil),
             campaign("c-7", "Reliable nightly pipeline", "Data Pipeline", 3, 8, due: nil, state: "noDeadline", risk: nil),
-            campaign("c-8", "Quantum checker release", "Quantem", 5, 6, due: nil, state: "noDeadline", risk: nil),
+            campaign("c-8", "Orbit SDK release", "Orbit SDK", 5, 6, due: nil, state: "noDeadline", risk: nil),
         ]
         let missions: [[String: Any]] = [
-            mission("m-e1371166", "Bridge command view: lanes, squadrons and updates", "Commandem", 1, 6, owner: "sq-1/claude-1", minutes: 2),
-            mission("m-110a300a", "Folder tree column and stacked panes", "Pathem", 3, 5, owner: "sq-2/codex-1", minutes: 4),
+            mission("m-3a7f10c4", "Fleet view: lanes, squadrons and updates", "Commandem", 1, 6, owner: "sq-1/claude-1", minutes: 2),
+            mission("m-9b2e5d17", "Sidebar tree column and stacked panes", "Nimbus", 3, 5, owner: "sq-2/codex-1", minutes: 4),
             mission("m-aa000001", "Release numbering", "Commandem", 4, 4, owner: nil, minutes: 60),
             mission("m-aa000002", "Fix broken anchors across the guide", "Docs Site", 2, 7, owner: nil, minutes: 190),
             mission("m-aa000003", "Backfill schema test fixtures", "Data Pipeline", 0, 3, owner: nil, minutes: nil),
-            mission("m-aa000004", "Supporter-facing experience", "AgenticBot", 0, 0, owner: nil, minutes: nil),
-            mission("m-aa000005", "Payout capture audit", "Claimem", 1, 2, owner: nil, minutes: 3000),
+            mission("m-aa000004", "Customer-facing experience", "Acme API", 0, 0, owner: nil, minutes: nil),
+            mission("m-aa000005", "Invoice sync audit", "Ledger Sync", 1, 2, owner: nil, minutes: 3000),
         ]
         let kinds = ["lane_beat", "landing", "mission_comment", "needs_you"]
-        let summaries = ["Re-apply squadron launch button on the new Bridge", "Merge: account device linking with one-click confirm",
+        let summaries = ["Re-apply the launch button on the new dashboard", "Merge: device linking with one-click confirm",
                          "Stacked panes landed on main, unreleased", "Approval waiting: git push origin main"]
-        let projects = ["Commandem", "Commandem", "Pathem", "Docs Site"]
+        let projects = ["Commandem", "Commandem", "Nimbus", "Docs Site"]
         let updates: [[String: Any]] = (0..<24).map { i in
             ["at": ago(1 + i * 7), "kind": kinds[i % 4], "project": projects[i % 4], "ref": "ref-\(i)",
              "summary": summaries[i % 4] + " (\(i + 1))"]
@@ -104,8 +105,8 @@ extension BridgeFixtures {
     /// Quiet fleet: registered workbenches that have not reported, nothing else.
     static var commandEmpty: BridgeCommandSource {
         let lanes = [
-            lane("Pathem-claude-1", "workbench", "claude-1", "Pathem", agent: nil, model: nil, status: "not_reported",
-                 task: nil, mission: nil, result: nil, minutes: nil, bench: "/work/pathem-claude-1"),
+            lane("Nimbus-claude-1", "workbench", "claude-1", "Nimbus", agent: nil, model: nil, status: "not_reported",
+                 task: nil, mission: nil, result: nil, minutes: nil, bench: "/work/nimbus-claude-1"),
         ]
         return fleetJSON(["lanes": lanes, "squadrons": [], "campaigns": [], "missions": [], "updates": [],
                           "updates_has_more": false, "busy": 0, "waiting_on_you": 0, "sources": availableSources])
@@ -123,3 +124,4 @@ extension BridgeFixtures {
         return input
     }
 }
+#endif

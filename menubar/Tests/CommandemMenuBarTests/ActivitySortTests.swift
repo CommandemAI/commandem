@@ -126,7 +126,7 @@ final class ActivitySortTests: XCTestCase {
 
     // A project with ONLY a codex/Gemini session (no git commit, no claude
     // activity at all) must still surface a recent activityDate -- the
-    // exact "Textem shows last action 10 days ago" bug: its stale git
+    // exact "Acme Web shows last action 10 days ago" bug: its stale git
     // commit + claude.lastActivity were the ONLY inputs activityDate knew
     // about, so a same-day codex session changed nothing.
     func testCodexOnlyRecentActivitySortsRecent() {

@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 
 /// Harness-only fixture for the Run Reports pane (Snapshot / LiveSnapshot):
@@ -6,7 +7,7 @@ enum RunPaneFixture {
     static let receipts: [ReceiptJSON] = makeReceipts(count: 12)
 
     static func makeReceipts(count: Int) -> [ReceiptJSON] {
-        let projects: [String] = ["Commandem", "Pathem", "Docs Site", "Data Pipeline"]
+        let projects: [String] = ["Commandem", "Nimbus", "Docs Site", "Data Pipeline"]
         let reasons: [String] = ["done", "verified", "error", "quota_exhausted", "max-turns", "done"]
         var out: [ReceiptJSON] = []
         for i in 0..<count {
@@ -70,3 +71,4 @@ enum RunPaneFixture {
                             error: "The read timed out after 30 seconds.")
     }
 }
+#endif

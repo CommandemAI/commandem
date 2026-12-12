@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 
 // Snapshot cases for the chat tab strip under crowding and the tab search
@@ -26,11 +27,11 @@ enum ChatTabSearchSnapshotCatalog {
             return .init(project: project, paneKey: project, tabID: id, item: item,
                          avatar: ProjectAvatar(colorHex: color, monogram: String(project.prefix(1)), size: 14))
         }
-        return [tab("Pathem", 0, ChatAgentPrefs.label("claude") + " Opus", "claude", "Opus 5.5", ago: 40, busy: true, color: "5278AB"),
-                tab("Pathem", 2, "Codex", "codex", "GPT-5.1 Codex", ago: 3 * 3600, color: "5278AB"),
-                tab("Quantem", 0, ChatAgentPrefs.label("claude") + " Sonnet", "claude", "Sonnet 5.5", ago: 600, needsYou: true, color: "AB7852"),
-                tab("Oralbiome", 1, "Gemini Pro", "gemini", "Gemini 3 Pro", ago: 2 * 86_400, failed: true, color: "6AAB52"),
-                tab("Oralbiome", 3, "Qwen Coder", "local", "qwen3-coder:30b", ago: 12 * 86_400, color: "6AAB52")]
+        return [tab("Nimbus", 0, ChatAgentPrefs.label("claude") + " Opus", "claude", "Opus 5.5", ago: 40, busy: true, color: "5278AB"),
+                tab("Nimbus", 2, "Codex", "codex", "GPT-5.1 Codex", ago: 3 * 3600, color: "5278AB"),
+                tab("Orbit SDK", 0, ChatAgentPrefs.label("claude") + " Sonnet", "claude", "Sonnet 5.5", ago: 600, needsYou: true, color: "AB7852"),
+                tab("Atlas Docs", 1, "Gemini Pro", "gemini", "Gemini 3 Pro", ago: 2 * 86_400, failed: true, color: "6AAB52"),
+                tab("Atlas Docs", 3, "Qwen Coder", "local", "qwen3-coder:30b", ago: 12 * 86_400, color: "6AAB52")]
     }
 
     /// Brand plus family captions built through the real projection.
@@ -160,3 +161,4 @@ extension Snapshot {
         }
     }
 }
+#endif

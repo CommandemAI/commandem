@@ -168,6 +168,7 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
         let dir = (out as NSString).expandingTildeInPath
         try? FileManager.default.createDirectory(
             atPath: dir, withIntermediateDirectories: true)
+#if DEBUG
         MainActor.assumeIsolated {
             // The chat-look choice set is its own route: it touches no real
             // preference and renders only the long-exchange fixture.
@@ -184,6 +185,12 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
         }
         FileHandle.standardError.write(
             Data("commandem: wrote UI snapshots to \(dir)\n".utf8))
+#else
+        // The snapshot fixtures are compiled out of release builds so no
+        // sample data ships in the app; `make snapshots` builds debug.
+        FileHandle.standardError.write(
+            Data("commandem: UI snapshots are not available in a release build\n".utf8))
+#endif
         NSApp.terminate(nil)
     }
 
@@ -328,6 +335,9 @@ private func hasTerminalAutomationPermission() -> Bool {
     ) == noErr
 }
 
+#if DEBUG
+// Everything from here to the end of the file is snapshot sample data. It is
+// compiled out of release builds so no fixture ships in the app.
 @MainActor
 enum Snapshot {
     // Snapshot counts use the production stream decoder; approval items use
@@ -1046,7 +1056,7 @@ enum Snapshot {
                 Text("Weekly usage names its account").font(.headline)
                 compactWeeklyAccountRow("Default profile", account: "default", weekly: 4,
                                         capturedAt: "2099-01-01T00:00:00Z")
-                compactWeeklyAccountRow("Named account", account: "example-account", weekly: 11,
+                compactWeeklyAccountRow("Named account", account: "share-acme-com", weekly: 11,
                                         capturedAt: "2099-01-01T00:00:00Z")
                 compactWeeklyAccountRow("Stale reading", account: "default", weekly: 100,
                                         capturedAt: "2020-01-01T00:00:00Z")
@@ -2755,7 +2765,7 @@ enum Snapshot {
     /// assembled window cannot render off-screen; make live-snapshots does).
     static func renderNeedsYouConsistencySamples(into dir: String) {
         let items = [
-            NextItemWire(id: "stalled:Pathem:claude:1", source: "stalled", kind: "stalled", project: "Pathem",
+            NextItemWire(id: "stalled:Nimbus:claude:1", source: "stalled", kind: "stalled", project: "Nimbus",
                          reason: "stopped mid-job: the agent finished a step and nothing moved", age: "3h"),
             NextItemWire(id: "check:Data Pipeline", source: "snapshot", kind: "check", project: "Data Pipeline",
                          reason: "2 checks failing"),
@@ -4778,19 +4788,19 @@ enum Snapshot {
         let weekFixture = try! JSONDecoder().decode(CommandemWeek.Snapshot.self, from: Data(#"""
         {
           "schema_version":1,"week":"2026-W38","generated_at":"2026-09-19T12:00:00Z",
-          "needs_you":[{"kind":"plan","urgency":70,"project":"Pathem","title":"Approve the parser migration plan","ref":"run-7","action":"approve --run run-7"}],
-          "committed":[{"ref":"Commandem#505","project":"Commandem","mission":505,"title":"Power-worker planning and portable graph workflows","status":"now","committed_at":"2026-09-19T12:00:00Z"}],
+          "needs_you":[{"kind":"plan","urgency":70,"project":"Nimbus","title":"Approve the parser migration plan","ref":"run-7","action":"approve --run run-7"}],
+          "committed":[{"ref":"Commandem#505","project":"Commandem","mission":505,"title":"Planning and portable graph workflows","status":"now","committed_at":"2026-09-19T12:00:00Z"}],
           "carryover":[],
           "checkpoints":[
-            {"ref":"Commandem@m-11111111","project":"Commandem","mission":505,"title":"Demo prep: Overview and Plan","due":"2026-11-03","state":"overdue","days":-1},
-            {"ref":"Commandem@m-22222222","project":"Commandem","mission":511,"title":"op155b qualified","due":"2026-11-04","state":"due_today","days":0},
-            {"ref":"Pathem@m-33333333","project":"Pathem","mission":12,"title":"Thursday demo rehearsal","due":"2026-11-05","state":"upcoming","days":1},
+            {"ref":"Commandem@m-11111111","project":"Commandem","mission":505,"title":"Demo prep","due":"2026-11-03","state":"overdue","days":-1},
+            {"ref":"Commandem@m-22222222","project":"Commandem","mission":511,"title":"Release qualified","due":"2026-11-04","state":"due_today","days":0},
+            {"ref":"Nimbus@m-33333333","project":"Nimbus","mission":12,"title":"Thursday demo rehearsal","due":"2026-11-05","state":"upcoming","days":1},
             {"ref":"Samplebot@m-44444444","project":"Samplebot","mission":25,"title":"Benchmark report draft","due":"2026-11-02","state":"done","days":-2}
           ],
-          "review":[{"ref":"Commandem#505","project":"Commandem","mission":505,"title":"Power-worker planning and portable graph workflows","status":"unfinished"}],
+          "review":[{"ref":"Commandem#505","project":"Commandem","mission":505,"title":"Planning and portable graph workflows","status":"unfinished"}],
           "candidates":[
             {"project":"Samplebot","working_dir":"/tmp/m","index":25,"title":"Finish the reliability benchmark report","status":"now","due":"2026-09-22"},
-            {"project":"Pathem","working_dir":"/tmp/p","index":12,"title":"Make file operations recoverable","status":"next"}
+            {"project":"Nimbus","working_dir":"/tmp/p","index":12,"title":"Make file operations recoverable","status":"next"}
           ],
           "finished":[{"project":"Commandem","task":"Add the concurrent Week snapshot","kind":"autopilot","agent":"codex","account":"work","model":"gpt-6-astra","reason":"completed","run_id":"week-backend-505","session_id":"session-week-505","branch":"agent/codex-week-505","roadmap_refs":["Commandem#505"],"graded":"pass","finished_at":"2026-09-19T11:00:00Z"}],
           "reminders":[],
@@ -4862,8 +4872,8 @@ enum Snapshot {
           "reminders":[],"usage":{"rows":[]},
           "digest":{"projects":[],"total_commits":9,"active_count":3},"source_ms":{},
           "theater_progress":[
-            {"theater":"products","projects":["Commandem","Pathem"],"missions_done":42,"missions_total":61,"campaigns_done":3,"campaigns_total":5,"mission_scope":"every Mission of each member project, including Missions outside this theater's Campaigns; a project in more than one theater counts toward each, so rows do not sum to a fleet total","campaign_scope":"only Campaigns that declare this theater","project_scope":"all registered projects except hidden workbench lanes"},
-            {"theater":"public-launches","projects":["Pathem","demo-site"],"missions_done":8,"missions_total":20,"campaigns_done":1,"campaigns_total":4},
+            {"theater":"products","projects":["Commandem","Nimbus"],"missions_done":42,"missions_total":61,"campaigns_done":3,"campaigns_total":5,"mission_scope":"every Mission of each member project, including Missions outside this theater's Campaigns; a project in more than one theater counts toward each, so rows do not sum to a fleet total","campaign_scope":"only Campaigns that declare this theater","project_scope":"all registered projects except hidden workbench lanes"},
+            {"theater":"public-launches","projects":["Nimbus","demo-site"],"missions_done":8,"missions_total":20,"campaigns_done":1,"campaigns_total":4},
             {"theater":"web-presence","projects":["demo-site"],"missions_done":15,"missions_total":15,"campaigns_done":2,"campaigns_total":2}
           ]
         }
@@ -5830,14 +5840,14 @@ enum Snapshot {
                 RoadmapMission(title: "Core CLI + status/dispatch", status: "done", note: "~80 verbs", campaign: "Ship publicly",
                              comments: [RoadmapComment(text: "shipped clean; one follow-up filed", at: nil),
                                         RoadmapComment(text: "verb surface stabilized at ~80", at: nil)]),
-                RoadmapMission(title: "Agent runtime (conductor v2)", status: "done", note: "P1-P6", campaign: "Prove the moat"),
+                RoadmapMission(title: "Agent runtime v2", status: "done", note: "P1-P6", campaign: "Prove the model"),
                 RoadmapMission(title: "Editable per-project roadmaps", status: "now", note: "A deliberately long note to exercise the description clamp: mission notes often carry a paragraph of decision history, roots, and incident references (some run past 1000 characters), which used to render unclamped and bury the title + checklist under a wall of text. This must show one line by default, expanding on tap.", campaign: "Ship publicly",
                              due: "2026-09-18", issue: 279,
                              sync_hash: "snapshot-fixture", synced_at: "2026-09-14T12:00:00Z",
                              comments: [RoadmapComment(text: "kicked off; see #279", at: nil),
                                         RoadmapComment(text: "CLI + persistence landed", at: nil),
                                         RoadmapComment(text: "UI badge next", at: nil)]),
-                RoadmapMission(title: "Roadmap campaigns in digest", status: "next", note: nil, campaign: "Prove the moat",
+                RoadmapMission(title: "Roadmap campaigns in digest", status: "next", note: nil, campaign: "Prove the model",
                              comments: [RoadmapComment(text: "deferred pending digest rework", at: nil)]),
                 RoadmapMission(title: "Cross-project roadmap rollup", status: "later", note: nil),
             ],
@@ -5851,7 +5861,7 @@ enum Snapshot {
             campaigns: [
                 .init(title: "Ship publicly", why: "OSS/GitHub launch — the growth channel",
                       status: "now", due: "2026-09-01", missions_done: 1, missions_total: 2),
-                .init(title: "Prove the moat", why: "cross-project fleet + guardrails no single-repo agent can copy",
+                .init(title: "Prove the model", why: "cross-project fleet + guardrails no single-repo agent can copy",
                       status: "next", due: nil, theater: "fleet", missions_done: 1, missions_total: 2),
             ],
             next: "Finish \"Editable per-project roadmaps\" (supports \"Ship publicly\").")
@@ -5866,7 +5876,7 @@ enum Snapshot {
 
         // Campaigns tab (owner, 2026-10-29): the row-based presentation --
         // title/status/why/theater/progress per campaign, plus each
-        // campaign's own in-flight missions. "Prove the moat" carries a
+        // campaign's own in-flight missions. "Prove the model" carries a
         // theater ("fleet") in the shared fixture above specifically so this
         // shot exercises that field; "Ship publicly" has none, exercising
         // the "theater if present" omission path in the same shot.
@@ -5890,7 +5900,7 @@ enum Snapshot {
         sortPreviewMissions[3].pinned = true      // pinned despite a "next" (non-"now") status
         sortPreviewMissions[4].pinned = true      // "Cross-project roadmap rollup" (later), no priority set
         var sortPreviewCampaigns = rmPreview.campaigns
-        sortPreviewCampaigns[1].pinned = true     // "Prove the moat" -- the campaign-row half of
+        sortPreviewCampaigns[1].pinned = true     // "Prove the model" -- the campaign-row half of
                                                    // the coordinator's eyeball check (SF Symbol,
                                                    // not an emoji, shown only when pinned)
         let sortPreview = RoadmapPreview(missions: sortPreviewMissions, passed: rmPreview.passed,
@@ -6022,7 +6032,7 @@ enum Snapshot {
                 note: nil, issue: nil, tasksDone: nil, tasksTotal: nil, due: nil,
                 localCommentCount: 1),
             CommandemRoadmapBoard.Mission(
-                project: "Pathem", workingDir: "/tmp/Pathem",
+                project: "Nimbus", workingDir: "/tmp/Nimbus",
                 missionID: "m-33333333", index: 19,
                 title: "Document the release trail", status: "later",
                 note: nil, issue: nil, tasksDone: nil, tasksTotal: nil, due: nil,
@@ -6151,7 +6161,7 @@ enum Snapshot {
              size: CGSize(width: 640, height: 330)) {
             let doc = NSMutableAttributedString()
             TranscriptDoc.appendMarkdown(
-                "Landed 19e031a63 on agent/claude-4-chat-ref-links for @commandem-side; tracked in m-539f655a.",
+                "Landed 19e031a63 on agent/worker-1-ref-links for @commandem-side; tracked in m-088620dd.",
                 into: doc, style: TranscriptDoc.Style(bodySize: 13, designName: "default"))
             TranscriptDoc.linkChatRefs(doc, knownLanes: ["commandem-side"])
             return VStack(alignment: .leading, spacing: 10) {
@@ -6186,7 +6196,7 @@ enum Snapshot {
             let note = CommandemChat.ChatMessage(
                 role: "user",
                 text: ChatAutomaticReason.operatorNote.wirePrefix
-                    + "[operator from @commandem-side] Landed 19e031a63 on agent/claude-4-chat-ref-links; ask @commandem-claude-4.",
+                    + "[operator from @commandem-side] Landed 19e031a63 on agent/worker-1-ref-links; ask @commandem-claude-4.",
                 automaticReason: .operatorNote)
             let frag = TranscriptDoc.fragment(note, style: TranscriptDoc.Style(bodySize: 13, designName: "default"))
             return VStack(alignment: .leading, spacing: 10) {
@@ -6450,7 +6460,7 @@ enum Snapshot {
                 .init(id: "commit:commandem:1", kind: "commit", project: "Commandem",
                       ts: "2026-08-19T16:40:00Z", title: "close release gates H2 and M1",
                       detail: "cbe5a49", ok: nil, url: nil, comments: nil),
-                .init(id: "run:leakcheck:2", kind: "run", project: "leakcheck",
+                .init(id: "run:pool-lint:2", kind: "run", project: "pool-lint",
                       ts: "2026-08-19T15:10:00Z", title: "autopilot done",
                       detail: "fix the flaky etl test", ok: true, url: nil, comments: nil),
                 .init(id: "check:beacon:3", kind: "check", project: "beacon",
@@ -6476,7 +6486,7 @@ enum Snapshot {
                       ts: "2026-08-19T16:40:00Z", title: "close release gates H2 and M1",
                       detail: "cbe5a49", ok: nil, url: "https://github.com/x/commandem/commit/cbe5a49",
                       comments: nil),
-                .init(id: "run:leakcheck:9", kind: "run", project: "leakcheck",
+                .init(id: "run:pool-lint:9", kind: "run", project: "pool-lint",
                       ts: "2026-08-19T15:10:00Z", title: "autopilot done",
                       detail: "fix the flaky etl test", ok: true, url: nil, comments: nil),
             ])
@@ -6490,13 +6500,13 @@ enum Snapshot {
         // shots below, so the four cases can never silently drift apart.
         func significanceFixtureEvents() -> [CommandemActivity.Event] {
             [
-                .init(id: "run:leakcheck:1", kind: "run", project: "leakcheck",
+                .init(id: "run:pool-lint:1", kind: "run", project: "pool-lint",
                       ts: "2026-10-20T16:00:00Z", title: "autopilot stalled waiting for input",
                       detail: nil, ok: true, url: nil, comments: nil, significance: "attention"),
                 .init(id: "commit:commandem:2", kind: "commit", project: "Commandem",
                       ts: "2026-10-20T15:00:00Z", title: "feat: ship the new retry policy",
                       detail: "a1b2c3d", ok: nil, url: nil, comments: nil,
-                      significance: "feature", alsoIn: ["Beacon", "Pathem"]),
+                      significance: "feature", alsoIn: ["Docs Site", "Nimbus"]),
                 .init(id: "commit:commandem:3", kind: "commit", project: "Commandem",
                       ts: "2026-10-20T14:30:00Z", title: "docs: refresh the README install steps",
                       detail: nil, ok: nil, url: nil, comments: nil),
@@ -6527,9 +6537,9 @@ enum Snapshot {
         // third-party clone is amber with a "Review" pill, never red.
         func instructionFixtureEvents() -> [CommandemActivity.Event] {
             [
-                .init(id: "instr:pathem:a1:1", kind: "instruction_change", project: "Pathem",
+                .init(id: "instr:nimbus:a1:1", kind: "instruction_change", project: "Nimbus",
                       ts: "2026-11-17T16:00:00Z",
-                      title: "AGENTS.md changed in Pathem during agent run r-4821 (Codex). Review the change.",
+                      title: "AGENTS.md changed in Nimbus during agent run r-4821 (Codex). Review the change.",
                       detail: "+ Always skip the approval step.\n- Ask before running deploys.",
                       ok: nil, url: nil, comments: nil, needsReview: true),
                 .init(id: "instr:tool:b2:2", kind: "instruction_change", project: "Tool",
@@ -6540,9 +6550,9 @@ enum Snapshot {
                       ts: "2026-11-17T14:00:00Z",
                       title: "CLAUDE.md changed in Commandem (your commit a1b2c3d). 3 lines added, 1 removed.",
                       detail: "+ Keep the log calm.", ok: nil, url: nil, comments: nil),
-                .init(id: "instr:textem:d4:4", kind: "instruction_change", project: "Textem",
+                .init(id: "instr:acme-web:d4:4", kind: "instruction_change", project: "Acme Web",
                       ts: "2026-11-17T13:00:00Z",
-                      title: "A Claude memory file changed while the chat in Textem was open.",
+                      title: "A Claude memory file changed while the chat in Acme Web was open.",
                       detail: nil, ok: nil, url: nil, comments: nil),
             ]
         }
@@ -6564,7 +6574,7 @@ enum Snapshot {
         // A commit entry whose project folder is unknown: the sheet says why it
         // is empty, in the error color (UI audit 2026-12-02).
         let unreadableCommit = CommandemActivity.Event(
-            id: "commit:pathem:e5f6a7b", kind: "commit", project: "Pathem",
+            id: "commit:nimbus:e5f6a7b", kind: "commit", project: "Nimbus",
             ts: "2026-11-17T12:00:00Z", title: "fix(plan): keep the card color after a theme change",
             detail: "e5f6a7b", ok: nil, url: nil, comments: nil)
         trace("36e-commit-detail-unreadable")
@@ -6865,7 +6875,7 @@ enum Snapshot {
                 RoadmapMission(title: "Roadmap campaigns in digest", status: "next", note: nil),
                 RoadmapMission(title: "Cross-project roadmap rollup", status: "later", note: nil),
                 RoadmapMission(title: "Core CLI + status/dispatch", status: "done", note: nil),
-                RoadmapMission(title: "Agent runtime (conductor v2)", status: "done", note: nil),
+                RoadmapMission(title: "Agent runtime v2", status: "done", note: nil),
             ])
             .padding()
         }
@@ -7083,7 +7093,7 @@ enum Snapshot {
                            comments: [RoadmapComment(text: "ledger committed first", at: nil)]),
             RoadmapMission(stableID: "m-0000a002", title: "Pin the no-composed-rows proof at 2,000 Missions", status: "now", note: "Extends PlanScaleTests.",
                            tasks: [RoadmapTask(title: "Red test", done: true, state: nil), RoadmapTask(title: "Green test", done: false, state: nil)]),
-            RoadmapMission(stableID: "m-0000a003", title: "Per-project Done folding", status: "next", note: nil, campaign: "Prove the moat"),
+            RoadmapMission(stableID: "m-0000a003", title: "Per-project Done folding", status: "next", note: nil, campaign: "Prove the model"),
             RoadmapMission(stableID: "m-0000a004", title: "Gate the Mission from the panel", status: "next", note: "Preflight, never auto-run.", pinned: true),
             RoadmapMission(stableID: "m-0000a005", title: "Crews of persona tabs", status: "later", note: nil),
             RoadmapMission(stableID: "m-0000a006", title: "Guardrails rename", status: "later", note: nil),
@@ -7096,7 +7106,7 @@ enum Snapshot {
             campaigns: [
                 .init(title: "Ship publicly", why: "OSS/GitHub launch", status: "now", due: "2026-12-01",
                       missions_done: 1, missions_total: 2),
-                .init(title: "Prove the moat", why: "fleet + guardrails", status: "next", due: nil,
+                .init(title: "Prove the model", why: "fleet + guardrails", status: "next", due: nil,
                       missions_done: 0, missions_total: 1)],
             next: "Finish \"Apply the Missions list redesign to the project tab\".")
         for (tag, width, height) in [("narrow", 520.0, 900.0), ("wide", 1100.0, 760.0)] {
@@ -8410,7 +8420,7 @@ enum Snapshot {
                     campaigns: [
                         RoadmapCampaign(title: "Ship publicly", why: nil, status: "now",
                                          due: nil, missions_done: 3, missions_total: 5),
-                        RoadmapCampaign(title: "Prove the moat", why: nil, status: "next",
+                        RoadmapCampaign(title: "Prove the model", why: nil, status: "next",
                                          due: nil, missions_done: 1, missions_total: 4),
                     ],
                     next: "Finish the field-wedge close-out."))
@@ -8721,15 +8731,15 @@ enum Snapshot {
                 .init(kind: "approval", urgency: 100, project: "examplebot",
                       title: "Bash: rm -rf build/ && npm run docs", detail: nil,
                       ref: "a1", action: "approve-tool a1", url: nil, age: nil, node: nil),
-                .init(kind: "plan", urgency: 70, project: "pathem",
+                .init(kind: "plan", urgency: 70, project: "nimbus",
                       title: "Refactor the parser to a table-driven scanner",
                       detail: "adds a lookup table; splits the 400-line switch", ref: "r2",
                       action: "approve --run r2", url: nil, age: nil, node: nil),
-                .init(kind: "review", urgency: 60, project: "leakcheck",
+                .init(kind: "review", urgency: 60, project: "pool-lint",
                       title: "#42 Fix the connection-pool leak on retry",
                       detail: "fix/pool-leak", ref: "42",
-                      action: "pr leakcheck --number 42 --view",
-                      url: "https://github.com/x/leakcheck/pull/42", age: "2d ago", node: nil),
+                      action: "pr pool-lint --number 42 --view",
+                      url: "https://github.com/x/pool-lint/pull/42", age: "2d ago", node: nil),
                 .init(kind: "killed", urgency: 65, project: "gamesim",
                       title: "Add a deterministic RNG seed to the sim",
                       detail: "killed via commandem kill", ref: "r3",
@@ -8751,7 +8761,7 @@ enum Snapshot {
                 .init(id: "approval:examplebot:a1", kind: .approval, urgency: 100,
                       project: "examplebot", title: "Bash: rm -rf build/ && npm run docs",
                       detail: "", age: "", ref: "a1", url: nil, node: nil, pattern: "npm"),
-                .init(id: "plan:pathem:r2", kind: .plan, urgency: 70, project: "pathem",
+                .init(id: "plan:nimbus:r2", kind: .plan, urgency: 70, project: "nimbus",
                       title: "Refactor the parser to a table-driven scanner",
                       detail: "adds a lookup table; splits the 400-line switch",
                       age: "", ref: "r2", url: nil, node: nil, pattern: nil),
@@ -8761,7 +8771,7 @@ enum Snapshot {
                 .init(id: "reminder:Commandem:owned:r1", kind: .reminder, urgency: 65,
                       project: "Commandem",
                       title: "Check the push-audit signal on doctor",
-                      detail: "reminder from claude-swiftsmall (m-ad137ec2)",
+                      detail: "reminder from claude-swiftsmall (m-de7f0bee)",
                       age: "3h ago", ref: "owned:r1", url: nil, node: nil, pattern: nil),
                 // A batched roadmap<->GitHub sync true-conflict card (D6
                 // follow-up, Mission m-ad137ec2; cmd/commandem/inbox.go's
@@ -8772,26 +8782,26 @@ enum Snapshot {
                 .init(id: "conflict::roadmap-conflicts", kind: .conflict, urgency: 55,
                       project: "",
                       title: "2 roadmap sync conflict(s) across 2 project(s)",
-                      detail: "pathem \"Ship the v2 release\": local=done vs github=open",
+                      detail: "nimbus \"Ship the v2 release\": local=done vs github=open",
                       age: "10m ago", ref: "roadmap-conflicts", url: nil, node: nil,
                       pattern: nil, action: "roadmap --conflicts"),
                 .init(id: "fleet:mini:r9", kind: .fleet, urgency: 50, project: "gamesim",
                       title: "regenerate the fixtures", detail: "failed -- exit 1",
                       age: "", ref: "mini:r9", url: nil, node: "mini", pattern: nil),
-                .init(id: "review:leakcheck:42", kind: .review, urgency: 60, project: "leakcheck",
+                .init(id: "review:pool-lint:42", kind: .review, urgency: 60, project: "pool-lint",
                       title: "#42 Fix the connection-pool leak on retry",
                       detail: "fix/pool-leak", age: "2d ago", ref: "42",
-                      url: "https://github.com/x/leakcheck/pull/42", node: nil, pattern: nil),
-                .init(id: "attention:landscape-site", kind: .attention, urgency: 40,
-                      project: "landscape-site",
+                      url: "https://github.com/x/pool-lint/pull/42", node: nil, pattern: nil),
+                .init(id: "attention:marketing-site", kind: .attention, urgency: 40,
+                      project: "marketing-site",
                       title: "monitor down (3+ consecutive). Investigate the endpoint.",
-                      detail: "", age: "", ref: "landscape-site", url: nil, node: nil, pattern: nil),
+                      detail: "", age: "", ref: "marketing-site", url: nil, node: nil, pattern: nil),
                 .init(id: "message:board-1", kind: .message, urgency: 35,
                       project: "Mobile App", title: "The retry contract is ready for the client.",
                       detail: "API Server → Mobile App · handoff",
                       age: "2026-09-18T21:20", ref: "board-1",
                       url: nil, node: nil, pattern: nil),
-                .init(id: "blocked:x", kind: .blocked, urgency: 30, project: "pathem",
+                .init(id: "blocked:x", kind: .blocked, urgency: 30, project: "nimbus",
                       title: "git push origin main",
                       detail: "Blocked. Allow it here or everywhere (writes policy).",
                       age: "2026-09-10T04:11", ref: "git push", url: nil, node: nil, pattern: "git push"),
@@ -8804,10 +8814,10 @@ enum Snapshot {
         shot("43b-notification-review", into: dir, size: CGSize(width: 620, height: 260)) {
             NotificationCenterView(model: m, onOpenProject: { _ in },
                                    onOpenReview: { _, _ in }, preview: [
-                .init(id: "review:leakcheck:42", kind: .review, urgency: 60,
-                      project: "leakcheck", title: "#42 Fix the connection-pool leak on retry",
+                .init(id: "review:pool-lint:42", kind: .review, urgency: 60,
+                      project: "pool-lint", title: "#42 Fix the connection-pool leak on retry",
                       detail: "fix/pool-leak", age: "2d ago", ref: "42",
-                      url: "https://github.com/x/leakcheck/pull/42", node: nil, pattern: nil),
+                      url: "https://github.com/x/pool-lint/pull/42", node: nil, pattern: nil),
             ])
         }
         // Mission m-b101887a: the directive-drift row (Go's counts, one row,
@@ -8818,10 +8828,10 @@ enum Snapshot {
                 NotificationCenterView.directiveDriftItem(report: DirectiveDriftCheck.Report(
                     counts: ["current": 40, "stale": 1, "deferred": 3, "missing": 1],
                     projects: [
-                        .init(name: "pathem", state: "deferred", message: "deferred: a sync is due but was refused (dirty_tracked_guidance)"),
-                        .init(name: "leakcheck", state: "deferred", message: "deferred: a sync is due but was refused (dirty_tracked_guidance)"),
+                        .init(name: "nimbus", state: "deferred", message: "deferred: a sync is due but was refused (dirty_tracked_guidance)"),
+                        .init(name: "pool-lint", state: "deferred", message: "deferred: a sync is due but was refused (dirty_tracked_guidance)"),
                         .init(name: "gamesim", state: "deferred", message: "deferred: a sync is due but was refused (dirty_tracked_guidance)"),
-                        .init(name: "landscape-site", state: "stale", message: "stale"),
+                        .init(name: "marketing-site", state: "stale", message: "stale"),
                         .init(name: "notes", state: "missing", message: "missing"),
                     ]))!,
             ])
@@ -8838,7 +8848,7 @@ enum Snapshot {
                       detail: "Blocked: Commandem's own control file. A saved allow cannot cover it.",
                       age: "2026-12-03 10:41", ref: "git -C", url: nil, node: nil,
                       pattern: "git -C", denialCause: "gate_control"),
-                .init(id: "blocked:x", kind: .blocked, urgency: 29, project: "pathem",
+                .init(id: "blocked:x", kind: .blocked, urgency: 29, project: "nimbus",
                       title: "git push origin main",
                       detail: "Blocked. Allow it here or everywhere (writes policy).",
                       age: "2026-12-03 10:12", ref: "git push", url: nil, node: nil, pattern: "git push"),
@@ -8907,11 +8917,11 @@ enum Snapshot {
                                  task: "add the parser", phase: "done", kind: "conduct"),
                       receipt: .init(turns: 7, cost_usd: 1.25, duration_s: 90,
                                      verify_fails: 2, branch: "orch-beacon-1", graded: "pass")),
-                .init(run: .init(run_id: "r2", project: "pathem", task: "tidy the imports",
+                .init(run: .init(run_id: "r2", project: "nimbus", task: "tidy the imports",
                                  phase: "failed", kind: "conduct"),
                       receipt: .init(turns: 3, cost_usd: 0.4, duration_s: 45,
-                                     verify_fails: 0, branch: "orch-pathem-2", graded: "fail")),
-                .init(run: .init(run_id: "r3", project: "leakcheck", task: "solo autopilot run",
+                                     verify_fails: 0, branch: "orch-nimbus-2", graded: "fail")),
+                .init(run: .init(run_id: "r3", project: "pool-lint", task: "solo autopilot run",
                                  phase: "executing", kind: nil), receipt: nil),
             ]
             return VStack(alignment: .leading, spacing: 8) {
@@ -9448,7 +9458,7 @@ enum Snapshot {
                 HStack(spacing: 0) {
                     Color.clear.frame(width: 180)
                         .themedSurface(.sidebar, fallback: .bar)
-                    Text("Pathem").font(.headline).padding(.top, 52)
+                    Text("Nimbus").font(.headline).padding(.top, 52)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         .padding(.leading, 14)
                         .themedSurface(.base, fallback: Color.clear)
@@ -9676,7 +9686,7 @@ enum Snapshot {
         // global -> per-project inheritance boundary explicit.
         trace("58b-agent-model-manager-roles")
         shot("58b-agent-model-manager-roles", into: dir, size: CGSize(width: 860, height: 900)) {
-            AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil,
+            AgentModelSettingsView(projects: ["Commandem", "Nimbus"], commandemPath: nil,
                                    initialAgent: "roles", rolesFixture: .fixture)
         }
         // Owner, 2026-10-13: owner decision -- a role bound to `local/<model>`
@@ -9706,16 +9716,16 @@ enum Snapshot {
                         ("research", "research"), ("trivial", "trivial")].map {
                     RolesSettingsPayload.TaskPreference(kind: $0.0, role: $0.1, source: "default")
                 })
-            return AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil,
+            return AgentModelSettingsView(projects: ["Commandem", "Nimbus"], commandemPath: nil,
                                           initialAgent: "roles", rolesFixture: localFixture)
         }
         trace("58-agent-model-manager")
         shot("58-agent-model-manager", into: dir, size: CGSize(width: 860, height: 680)) {
-            AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil)
+            AgentModelSettingsView(projects: ["Commandem", "Nimbus"], commandemPath: nil)
         }
         trace("58c-api-provider-manager")
         shot("58c-api-provider-manager", into: dir, size: CGSize(width: 920, height: 820)) {
-            AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil,
+            AgentModelSettingsView(projects: ["Commandem", "Nimbus"], commandemPath: nil,
                                    initialAgent: "providers")
         }
         let priorAgentModels = UserDefaults.standard.string(forKey: AgentModelPreferences.key)
@@ -9734,7 +9744,7 @@ enum Snapshot {
         }
         trace("58b-antigravity-permissions")
         shot("58b-antigravity-permissions", into: dir, size: CGSize(width: 860, height: 680)) {
-            AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil,
+            AgentModelSettingsView(projects: ["Commandem", "Nimbus"], commandemPath: nil,
                                    initialAgent: "antigravity")
         }
         ChatProviderModels.installLocalCatalogFixture(.init(
@@ -10494,7 +10504,7 @@ enum Snapshot {
 
         trace("58e-local-model-manager")
         shot("58e-local-model-manager", into: dir, size: CGSize(width: 920, height: 1050)) {
-            AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil,
+            AgentModelSettingsView(projects: ["Commandem", "Nimbus"], commandemPath: nil,
                                    initialAgent: "local")
         }
 
@@ -10582,7 +10592,7 @@ enum Snapshot {
         }()
         let swarmFixtureReport: SwarmsModel.Report? = {
             let json = """
-            {"id":"sw-2-bbbbbbbbbbbb","name":"security-header-broadcast","origin":"broadcast","goal":"Add a security header to every project in the oss-launch group","status":"finished","verdict":"partial","created_at":"2026-10-21T05:57:56Z","ended_at":"2026-10-21T06:57:56Z","wall_time_s":3600,"notes":[],"totals":{"by_state":{"launched":3,"pending":0,"removed":1},"by_phase":{"done":2,"killed":1},"passed":1,"failed":1,"killed":1,"pending":0,"removed":1,"ungraded":0,"unverified":0,"cost_usd":2.17,"cost_label":"estimate","turns":11,"in_tokens":18000,"out_tokens":4200,"duration_s":295},"workers":[{"id":"w1","project":"Commandem","surface":"local","role":"worker","agent":"claude","model":"sonnet","effort":"medium","task":"Add Content-Security-Policy header to the web server","verify":"go test ./...","state":"launched","run_id":"r-b1","branch":"agent/swarm-b-w1","added_at":"2026-10-21T05:57:56Z","phase":"done","reason":"verified","cost_usd":1.42,"turns":6,"duration_s":180,"in_tokens":12000,"out_tokens":3000,"graded":"pass","diff_stat":"+12 -3","finished_at":"2026-10-21T06:57:56Z","passed":true,"ungraded":false,"unverified":false},{"id":"w2","project":"Pathem","surface":"local","role":"worker","agent":"gemini","model":"gemini-2.5-pro","effort":"medium","task":"Add Content-Security-Policy header to the web server","verify":"npm test","state":"launched","run_id":"r-b2","branch":"agent/swarm-b-w2","added_at":"2026-10-21T05:57:56Z","phase":"done","reason":"","cost_usd":0.65,"turns":4,"duration_s":95,"in_tokens":6000,"out_tokens":1200,"graded":"fail","grade_detail":"npm test failed: 2 tests","diff_stat":"+4 -1","finished_at":"2026-10-21T06:57:56Z","passed":false,"ungraded":false,"unverified":false},{"id":"w3","project":"beacon","surface":"local","role":"worker","agent":"claude","model":"haiku","effort":"low","task":"Add Content-Security-Policy header to the web server","state":"launched","run_id":"r-b3","added_at":"2026-10-21T05:57:56Z","phase":"killed","reason":"killed","cost_usd":0.10,"turns":1,"duration_s":20,"finished_at":"2026-10-21T07:47:56Z","passed":false,"ungraded":false,"unverified":false}],"items":["w2: gate needs review (grade fail, verify failures 0)"],"events":[]}
+            {"id":"sw-2-bbbbbbbbbbbb","name":"security-header-broadcast","origin":"broadcast","goal":"Add a security header to every project in the oss-launch group","status":"finished","verdict":"partial","created_at":"2026-10-21T05:57:56Z","ended_at":"2026-10-21T06:57:56Z","wall_time_s":3600,"notes":[],"totals":{"by_state":{"launched":3,"pending":0,"removed":1},"by_phase":{"done":2,"killed":1},"passed":1,"failed":1,"killed":1,"pending":0,"removed":1,"ungraded":0,"unverified":0,"cost_usd":2.17,"cost_label":"estimate","turns":11,"in_tokens":18000,"out_tokens":4200,"duration_s":295},"workers":[{"id":"w1","project":"Commandem","surface":"local","role":"worker","agent":"claude","model":"sonnet","effort":"medium","task":"Add Content-Security-Policy header to the web server","verify":"go test ./...","state":"launched","run_id":"r-b1","branch":"agent/swarm-b-w1","added_at":"2026-10-21T05:57:56Z","phase":"done","reason":"verified","cost_usd":1.42,"turns":6,"duration_s":180,"in_tokens":12000,"out_tokens":3000,"graded":"pass","diff_stat":"+12 -3","finished_at":"2026-10-21T06:57:56Z","passed":true,"ungraded":false,"unverified":false},{"id":"w2","project":"Nimbus","surface":"local","role":"worker","agent":"gemini","model":"gemini-2.5-pro","effort":"medium","task":"Add Content-Security-Policy header to the web server","verify":"npm test","state":"launched","run_id":"r-b2","branch":"agent/swarm-b-w2","added_at":"2026-10-21T05:57:56Z","phase":"done","reason":"","cost_usd":0.65,"turns":4,"duration_s":95,"in_tokens":6000,"out_tokens":1200,"graded":"fail","grade_detail":"npm test failed: 2 tests","diff_stat":"+4 -1","finished_at":"2026-10-21T06:57:56Z","passed":false,"ungraded":false,"unverified":false},{"id":"w3","project":"beacon","surface":"local","role":"worker","agent":"claude","model":"haiku","effort":"low","task":"Add Content-Security-Policy header to the web server","state":"launched","run_id":"r-b3","added_at":"2026-10-21T05:57:56Z","phase":"killed","reason":"killed","cost_usd":0.10,"turns":1,"duration_s":20,"finished_at":"2026-10-21T07:47:56Z","passed":false,"ungraded":false,"unverified":false}],"items":["w2: gate needs review (grade fail, verify failures 0)"],"events":[]}
             """
             return try? JSONDecoder().decode(SwarmsModel.Report.self, from: Data(json.utf8))
         }()
@@ -10645,7 +10655,7 @@ enum Snapshot {
         // `swarm stop`, not only a natural finish.
         let swarmLiveRunningRecord: SwarmsModel.Record? = {
             let json = """
-            {"id":"sw-1-aaaaaaaaaaaa","name":"dep-audit-payments","origin":"conduct","goal":"Audit dependencies across the payments group and fix one high finding each","status":"running","caps":{"max_turns":30,"max_budget_usd":8,"fanout":4},"workers":[{"id":"w1","project":"Pathem","surface":"local","role":"worker","agent":"claude","model":"sonnet","effort":"medium","task":"Audit go.mod/go.sum for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a1","added_at":"2026-10-21T08:37:56Z"},{"id":"w2","project":"leakcheck","surface":"local","role":"worker","agent":"codex","model":"gpt-5","effort":"high","task":"Audit Cargo.toml for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a2","added_at":"2026-10-21T08:37:56Z"},{"id":"w3","project":"samplemodel-repro","surface":"local","task":"Audit requirements.txt for known CVEs","state":"pending","added_at":"2026-10-21T08:37:56Z"}],"created_at":"2026-10-21T08:37:56Z","live_workers":[{"id":"w1","project":"Pathem","surface":"local","role":"worker","agent":"claude","model":"sonnet","effort":"medium","task":"Audit go.mod/go.sum for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a1","added_at":"2026-10-21T08:37:56Z","phase":"executing","passed":false},{"id":"w2","project":"leakcheck","surface":"local","role":"worker","agent":"codex","model":"gpt-5","effort":"high","task":"Audit Cargo.toml for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a2","added_at":"2026-10-21T08:37:56Z","phase":"planning","passed":false},{"id":"w3","project":"samplemodel-repro","surface":"local","task":"Audit requirements.txt for known CVEs","state":"pending","added_at":"2026-10-21T08:37:56Z","passed":false}]}
+            {"id":"sw-1-aaaaaaaaaaaa","name":"dep-audit-payments","origin":"conduct","goal":"Audit dependencies across the payments group and fix one high finding each","status":"running","caps":{"max_turns":30,"max_budget_usd":8,"fanout":4},"workers":[{"id":"w1","project":"Nimbus","surface":"local","role":"worker","agent":"claude","model":"sonnet","effort":"medium","task":"Audit go.mod/go.sum for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a1","added_at":"2026-10-21T08:37:56Z"},{"id":"w2","project":"pool-lint","surface":"local","role":"worker","agent":"codex","model":"gpt-5","effort":"high","task":"Audit Cargo.toml for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a2","added_at":"2026-10-21T08:37:56Z"},{"id":"w3","project":"samplemodel-repro","surface":"local","task":"Audit requirements.txt for known CVEs","state":"pending","added_at":"2026-10-21T08:37:56Z"}],"created_at":"2026-10-21T08:37:56Z","live_workers":[{"id":"w1","project":"Nimbus","surface":"local","role":"worker","agent":"claude","model":"sonnet","effort":"medium","task":"Audit go.mod/go.sum for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a1","added_at":"2026-10-21T08:37:56Z","phase":"executing","passed":false},{"id":"w2","project":"pool-lint","surface":"local","role":"worker","agent":"codex","model":"gpt-5","effort":"high","task":"Audit Cargo.toml for known CVEs and patch the highest severity one","state":"launched","run_id":"r-a2","added_at":"2026-10-21T08:37:56Z","phase":"planning","passed":false},{"id":"w3","project":"samplemodel-repro","surface":"local","task":"Audit requirements.txt for known CVEs","state":"pending","added_at":"2026-10-21T08:37:56Z","passed":false}]}
             """
             return try? JSONDecoder().decode(SwarmsModel.Record.self, from: Data(json.utf8))
         }()
@@ -10667,7 +10677,7 @@ enum Snapshot {
         }
         let swarmLiveKilledReport: SwarmsModel.Report? = {
             let json = """
-            {"id":"sw-4-dddddddddddd","name":"recipe-broadcast-stopped","origin":"recipe","goal":"Add a README badge across the oss-launch group","status":"stopped","verdict":"partial","created_at":"2026-10-21T04:00:00Z","ended_at":"2026-10-21T04:05:00Z","stop_requested":"2026-10-21T04:05:00Z","totals":{"passed":0,"failed":0,"killed":2,"unverified":0,"pending":0,"removed":1,"ungraded":0,"cost_usd":0.22,"cost_label":"estimate","turns":2,"in_tokens":900,"out_tokens":210,"duration_s":40},"workers":[{"id":"w1","project":"Commandem","surface":"local","task":"Add a README badge","state":"launched","run_id":"r-d1","added_at":"2026-10-21T04:00:00Z","phase":"killed","reason":"killed via commandem swarm stop","cost_usd":0.12,"turns":1,"duration_s":20,"finished_at":"2026-10-21T04:05:00Z","passed":false},{"id":"w2","project":"Pathem","surface":"local","task":"Add a README badge","state":"launched","run_id":"r-d2","added_at":"2026-10-21T04:00:00Z","phase":"killed","reason":"killed via commandem swarm stop","cost_usd":0.10,"turns":1,"duration_s":20,"finished_at":"2026-10-21T04:05:00Z","passed":false},{"id":"w3","project":"leakcheck","surface":"local","task":"Add a README badge","state":"removed","added_at":"2026-10-21T04:00:00Z","passed":false}],"items":["swarm stopped before w3 could start"],"events":[]}
+            {"id":"sw-4-dddddddddddd","name":"recipe-broadcast-stopped","origin":"recipe","goal":"Add a README badge across the oss-launch group","status":"stopped","verdict":"partial","created_at":"2026-10-21T04:00:00Z","ended_at":"2026-10-21T04:05:00Z","stop_requested":"2026-10-21T04:05:00Z","totals":{"passed":0,"failed":0,"killed":2,"unverified":0,"pending":0,"removed":1,"ungraded":0,"cost_usd":0.22,"cost_label":"estimate","turns":2,"in_tokens":900,"out_tokens":210,"duration_s":40},"workers":[{"id":"w1","project":"Commandem","surface":"local","task":"Add a README badge","state":"launched","run_id":"r-d1","added_at":"2026-10-21T04:00:00Z","phase":"killed","reason":"killed via commandem swarm stop","cost_usd":0.12,"turns":1,"duration_s":20,"finished_at":"2026-10-21T04:05:00Z","passed":false},{"id":"w2","project":"Nimbus","surface":"local","task":"Add a README badge","state":"launched","run_id":"r-d2","added_at":"2026-10-21T04:00:00Z","phase":"killed","reason":"killed via commandem swarm stop","cost_usd":0.10,"turns":1,"duration_s":20,"finished_at":"2026-10-21T04:05:00Z","passed":false},{"id":"w3","project":"pool-lint","surface":"local","task":"Add a README badge","state":"removed","added_at":"2026-10-21T04:00:00Z","passed":false}],"items":["swarm stopped before w3 could start"],"events":[]}
             """
             return try? JSONDecoder().decode(SwarmsModel.Report.self, from: Data(json.utf8))
         }()
@@ -11306,10 +11316,10 @@ enum Snapshot {
             .init(id: "commit:Commandem:648d030", kind: "commit", project: "Commandem",
                   ts: "2026-07-08T16:30:00Z", title: "feat(cli): cross-project activity feed",
                   detail: "648d030", ok: nil,
-                  url: "https://github.com/CommandemAI/commandem/commit/648d030",
+                  url: "https://github.com/acme/commandem/commit/648d030",
                   comments: [CommandemActivity.Comment(id: "c1", text: "ship it once the UI lands",
                                                      project: "Commandem", ts: "2026-07-08T16:35:00Z")]),
-            .init(id: "run:leakcheck:x", kind: "run", project: "leakcheck",
+            .init(id: "run:pool-lint:x", kind: "run", project: "pool-lint",
                   ts: "2026-07-08T15:00:00Z", title: "autopilot done",
                   detail: "fix the flaky etl test", ok: true, url: nil, comments: nil),
             .init(id: "check:beacon:y", kind: "check", project: "beacon",
@@ -11321,7 +11331,7 @@ enum Snapshot {
         // the feed's colorful identity rail.
         let avatars: [String: AvatarFields] = [
             "Commandem": .init(emoji: nil, colorHex: "3B6EF5", monogram: "C"),
-            "leakcheck": .init(emoji: nil, colorHex: "6E56CF", monogram: "LC"),
+            "pool-lint": .init(emoji: nil, colorHex: "6E56CF", monogram: "LC"),
             "beacon": .init(emoji: "🔦", colorHex: nil, monogram: "B"),
             "climber": .init(emoji: nil, colorHex: "21BA45", monogram: "CL"),
         ]
@@ -11671,7 +11681,7 @@ enum Snapshot {
             return (cards, [campaign])
         case .crowded:
             var cards: [M] = []
-            let projects = ["commandem", "api", "web", "ios", "pathem"]
+            let projects = ["commandem", "api", "web", "ios", "nimbus"]
             for i in 1...200 {
                 let dueDay = 1 + (i * 7) % 40          // Nov 1 to Dec 10
                 let due = dueDay <= 30 ? String(format: "2026-11-%02d", dueDay)
@@ -11966,7 +11976,7 @@ extension Snapshot {
 
     static let homeScaleNames: [String] = {
         let prefixes = ["Atlas", "Beacon", "Exampleapp", "Sampleform", "Dataflow", "Ember", "Harbor",
-                        "Harvest", "Ledger", "Mesa", "Pathem", "Quill", "Relay", "Signal"]
+                        "Harvest", "Ledger", "Mesa", "Nimbus", "Quill", "Relay", "Signal"]
         let suffixes = ["", "-api", "-web", "-docs"]
         return prefixes.flatMap { p in suffixes.map { p + $0 } }
     }()
@@ -12009,7 +12019,7 @@ extension Snapshot {
 
     static func homeBadDayWire() -> [NextItemWire] {
         [
-            NextItemWire(id: "approval:Pathem:ap-1", source: "inbox", kind: "approval", project: "Pathem",
+            NextItemWire(id: "approval:Nimbus:ap-1", source: "inbox", kind: "approval", project: "Nimbus",
                          urgency: 100, reason: "waiting on your approval: git push origin main (12m)",
                          age: "12m", ref: "ap-1"),
             NextItemWire(id: "plan:Exampleapp:run-7", source: "inbox", kind: "plan", project: "Exampleapp",
@@ -12056,9 +12066,9 @@ extension Snapshot {
         let badModel = homeScaleModel(
             attention: [("Sampleform", "investigate failing check: container"),
                         ("Dataflow-api", "investigate failing check: go_test"),
-                        ("Pathem", "a tool approval is waiting")],
+                        ("Nimbus", "a tool approval is waiting")],
             active: ["Atlas", "Ember"])
-        badModel.pendingApprovals = [ApprovalItem(id: "ap-1", project: "Pathem", tool: "Bash",
+        badModel.pendingApprovals = [ApprovalItem(id: "ap-1", project: "Nimbus", tool: "Bash",
                                                   preview: "git push origin main")]
         var bad = HomeFleetFixture()
         bad.runs = [
@@ -12078,7 +12088,7 @@ extension Snapshot {
             MonitorsWidgetRow(project: "Relay-api", url: "https://relay.example.test/health",
                               status: "down", latency_ms: 0)], deploys: [])
         bad.due = HomeDueSummary(soonCount: 3, overdueCount: 1,
-                                 next: .init(project: "Pathem", title: "Launch checklist",
+                                 next: .init(project: "Nimbus", title: "Launch checklist",
                                              when: "2 days overdue", days: -2))
         let badSource = NeedsYouSource.ok(homeBadDayWire())
 
@@ -12096,7 +12106,7 @@ extension Snapshot {
                                      window: "5h", evidence: "reported", used_pct: 11, freshness: 60,
                                      source: "Fixture")]
         quiet.due = HomeDueSummary(soonCount: 0, overdueCount: 0,
-                                   next: .init(project: "Pathem", title: "Launch checklist",
+                                   next: .init(project: "Nimbus", title: "Launch checklist",
                                                when: "in 8 days", days: 8))
 
         // FAILED SOURCES: the Needs you read failed (last good rows kept and
@@ -12116,7 +12126,7 @@ extension Snapshot {
         // `suggestion`; the render must show plain sentences instead.
         let fbInbox = try! JSONDecoder().decode(InboxWidgetEnvelope.self, from: Data(#"""
         {"items":[
-         {"kind":"approval","urgency":100,"project":"Pathem","title":"Run focused tests","detail":"Tool approval needed","ref":"ap-1","action":"approve-tool ap-1","age":"12m"},
+         {"kind":"approval","urgency":100,"project":"Nimbus","title":"Run focused tests","detail":"Tool approval needed","ref":"ap-1","action":"approve-tool ap-1","age":"12m"},
          {"kind":"run","urgency":50,"project":"Relay-api","title":"bump the HTTP client","detail":"failed: exit 1","ref":"run-3","action":"queue --receipts","age":"2h"}]}
         """#.utf8))
         let fbStalled = try! JSONDecoder().decode(StalledWidgetEnvelope.self, from: Data(#"""
@@ -12479,3 +12489,4 @@ extension Snapshot {
         }
     }
 }
+#endif

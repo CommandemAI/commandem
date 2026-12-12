@@ -532,10 +532,10 @@ final class ToolbarSevenButtonsTests: XCTestCase {
     func testNameReserveIsMeasuredCappedAndFloored() {
         XCTAssertEqual(ProjectBarFit.nameReserve(for: "x"), ProjectBarFit.nameReserveFloor)
         XCTAssertEqual(ProjectBarFit.nameReserve(for: String(repeating: "Commandem", count: 6)), ProjectBarFit.nameReserveCap)
-        let mid = ProjectBarFit.nameReserve(for: "Quantem")
+        let mid = ProjectBarFit.nameReserve(for: "Orbit SDK")
         XCTAssertGreaterThan(mid, ProjectBarFit.nameReserveFloor)
         XCTAssertLessThanOrEqual(mid, ProjectBarFit.nameReserveCap)
-        XCTAssertLessThan(ProjectBarFit.nameReserve(for: "Quantem"), ProjectBarFit.nameReserve(for: "Quantem Quantem"))
+        XCTAssertLessThan(ProjectBarFit.nameReserve(for: "Orbit SDK"), ProjectBarFit.nameReserve(for: "Orbit SDK Orbit SDK"))
     }
 
     /// The real header arrangement (name, bar at higher priority, spacer, another

@@ -137,7 +137,7 @@ final class ProjectNewsDraftContinuityTests: ProjectPaneFindFixture {
         // -- a deleted test hides a real, reproducible toolchain race.
         XCTExpectFailure("""
             Known pre-existing XCTest/AppKit toolchain race, newly tripped by \
-            Phase B's mount/teardown timing shift (Mission: m-6719091c): this \
+            Phase B's mount/teardown timing shift (Mission: m-889ec9fa): this \
             scenario (press() an AX button, then repeatedly edit a native \
             NSTextField/NSTextView while a scripted ProjectNewsReader stages/ \
             errors/recovers) hits "InvalidTransition failed(deinit)" during \

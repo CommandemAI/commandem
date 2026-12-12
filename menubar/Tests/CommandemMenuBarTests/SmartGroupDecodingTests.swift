@@ -12,7 +12,7 @@ final class SmartGroupDecodingTests: XCTestCase {
     func testSmartGroupsDecodeFromWire() throws {
         let json = """
         [{"name":"Commandem","working_dir":"/p","smart_groups":["dirty","attention"]},
-         {"name":"Pathem","working_dir":"/q","smart_groups":["dirty"]},
+         {"name":"Nimbus","working_dir":"/q","smart_groups":["dirty"]},
          {"name":"Old","working_dir":"/o"}]
         """
         let ps = try JSONDecoder().decode([CommandemProject].self, from: json.data(using: .utf8)!)
@@ -30,7 +30,7 @@ final class SmartGroupDecodingTests: XCTestCase {
     func testSectionGroupingDerivation() throws {
         let json = """
         [{"name":"Commandem","working_dir":"/p","smart_groups":["dirty","attention"]},
-         {"name":"Pathem","working_dir":"/q","smart_groups":["dirty"]},
+         {"name":"Nimbus","working_dir":"/q","smart_groups":["dirty"]},
          {"name":"Old","working_dir":"/o"}]
         """
         let ps = try JSONDecoder().decode([CommandemProject].self, from: json.data(using: .utf8)!)
@@ -42,7 +42,7 @@ final class SmartGroupDecodingTests: XCTestCase {
 
         // Membership filter per section (drops the older-binary/no-group row).
         let dirty = ps.filter { $0.smartGroups?.contains("dirty") ?? false }.map(\.name)
-        XCTAssertEqual(dirty, ["Commandem", "Pathem"])
+        XCTAssertEqual(dirty, ["Commandem", "Nimbus"])
         let attn = ps.filter { $0.smartGroups?.contains("attention") ?? false }.map(\.name)
         XCTAssertEqual(attn, ["Commandem"])
     }

@@ -32,7 +32,7 @@ final class MentionNarrowingTests: XCTestCase {
             MentionLane(project: "Commandem", agent: "claude", names: ["commandem-claude-2"]),
             MentionLane(project: "Commandem", agent: "codex", names: ["commandem-codex-1"]),
             MentionLane(project: "Commandem", agent: "claude", names: ["admiral"]),
-            MentionLane(project: "Pathem", agent: "claude", names: ["pathem-claude"]),
+            MentionLane(project: "Nimbus", agent: "claude", names: ["nimbus-claude"]),
         ])
         return d
     }

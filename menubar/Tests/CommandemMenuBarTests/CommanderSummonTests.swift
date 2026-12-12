@@ -18,8 +18,8 @@ final class CommanderSummonTests: XCTestCase {
     func testSpokenNameSummons() {
         XCTAssertEqual(CommanderSummon.parse("Commander, status across the fleet", agentName: "Commander"),
                        "status across the fleet")
-        XCTAssertEqual(CommanderSummon.parse("Commander: deploy pathem", agentName: "Commander"),
-                       "deploy pathem")
+        XCTAssertEqual(CommanderSummon.parse("Commander: deploy nimbus", agentName: "Commander"),
+                       "deploy nimbus")
         XCTAssertEqual(CommanderSummon.parse("Commander do a health pass", agentName: "Commander"),
                        "do a health pass")
     }

@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 
 // Synthetic Overview states for the off-screen snapshot harness and tests. No
@@ -169,7 +170,7 @@ enum ProjectOverviewSnapshotData {
         var busySeeded = busy
         busySeeded.workbenches = .ok(trackerSlots); busySeeded.squadrons = .ok(trackerSquadrons)
         let seededCampaigns: [OverviewCampaignRow] = [
-            OverviewCampaignRow(id: "c1", title: "Ship v1.0 (public open-source release)", status: "now", done: 66, total: 72, due: "2026-12-01"),
+            OverviewCampaignRow(id: "c1", title: "Ship the v1 release", status: "now", done: 66, total: 72, due: "2026-12-01"),
             OverviewCampaignRow(id: "c2", title: "Project dashboards and first run", status: "now", done: 3, total: 11, due: nil),
             OverviewCampaignRow(id: "c3", title: "Design as a project tab", status: "next", done: 0, total: 6, due: "2027-01-15"),
             OverviewCampaignRow(id: "c4", title: "Fourth active Campaign (hidden by the cap)", status: "now", done: 1, total: 5, due: nil),
@@ -232,3 +233,4 @@ enum ProjectOverviewSnapshotData {
                 Sample(name: "empty", inputs: empty)]
     }
 }
+#endif

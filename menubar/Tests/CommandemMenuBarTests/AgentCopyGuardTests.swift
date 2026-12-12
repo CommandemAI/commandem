@@ -74,7 +74,7 @@ final class AgentCopyGuardTests: XCTestCase {
         ("ProviderAccountView.swift", "Claude subscription"), // The sign-in choice (subscription or API credits) is offered only for Claude (offersConsoleSignIn); it names the actual Claude plan type next to "API credits (Console)".
         ("ProviderAccountView.swift", "Uses a claude.ai Pro or Max plan. Usage counts against the plan's limits."), // The note under that Claude-only choice; it names the actual claude.ai plans.
         ("Snapshot.swift", "26k-claude-account-billing-<interpolation>"), // Snapshot file names for the Claude account billing fixture, not display copy.
-        ("Snapshot.swift", "claude-yolo-access-menu-<interpolation>"), // Snapshot file names for the Claude YOLO Access menu fixture (m-9f0d252a), not display copy.
+        ("Snapshot.swift", "claude-yolo-access-menu-<interpolation>"), // Snapshot file names for the Claude YOLO Access menu fixture (m-fbcfc9ad), not display copy.
         ("ProviderQuotaPresentation.swift", "Claude"), // ClaudeQuotaPresentation.help's provider name, factored out of ChatComposerViews.swift so the composer popover and the status-strip hover tooltip share one Claude-quota formatter.
         ("SaturatePanel.swift", "Turn your unused weekly Claude allowance"), // Saturate sizes work against Claude weekly subscription headroom.
         ("SettingsWindow.swift", "Claude Desktop"), // The specific third-party MCP client, not a coding-agent label.
@@ -95,20 +95,20 @@ final class AgentCopyGuardTests: XCTestCase {
         ("Snapshot.swift", "@commandem-claude-4"), // Chat reference-link fixture: a real lane address the linker must recognize.
         ("Snapshot.swift", "State: live (Claude)"), // Hover-card fixture for a lane whose agent really is Claude.
         ("BridgeStaffSnapshots.swift", "\"agent\":\"claude\""), // Staff board fixture: wire-format JSON from `squadron ls --json`, where the agent field is a provider id, not UI copy.
-        ("Snapshot.swift", "reminder from claude-swiftsmall (m-ad137ec2)"), // Owned-reminder inbox fixture: free-form text an agent wrote into a real reminder's detail field (D6/t-54617d52), not selected-agent display copy.
+        ("Snapshot.swift", "reminder from claude-swiftsmall (m-de7f0bee)"), // Owned-reminder inbox fixture: free-form text an agent wrote into a real reminder's detail field (D6/t-54617d52), not selected-agent display copy.
         ("AgentAutonomySnapshots.swift", "5. How much agents may do on their own (Claude)"), // snapshot fixture text.
         ("ChatModelBulkSnapshots.swift", "Claude"), // snapshot fixture text.
         ("ChatModelBulkSnapshots.swift", "Opus is now used by 5 Claude chats and by new Claude chats."), // snapshot fixture text.
         ("ChatModelBulkSnapshots.swift", "Opus is now used by 4 Claude chats; 2 skipped because their account does not list it."), // snapshot fixture text.
         ("EditorLanguageSnapshots.swift", "id = \"claude\""), // snapshot fixture text.
         ("LimitSettingsSnapshots.swift", "Claude"), // snapshot fixture text.
-        ("RelaunchDialogSnapshots.swift", "Textem \\u{00B7} Claude"), // snapshot fixture text.
-        ("RelaunchDialogSnapshots.swift", "Pathem \\u{00B7} Claude"), // snapshot fixture text.
+        ("RelaunchDialogSnapshots.swift", "Acme Web \\u{00B7} Claude"), // snapshot fixture text.
+        ("RelaunchDialogSnapshots.swift", "Nimbus \\u{00B7} Claude"), // snapshot fixture text.
         ("Snapshot.swift", "Claude style. Which of these matches what you see?"), // snapshot fixture text.
         ("Snapshot.swift", "Claude style: the parser moved into its own package."), // snapshot fixture text.
         ("Snapshot.swift", "Its CLAUDE.md is from that repository, not from you."), // instruction file name.
         ("Snapshot.swift", "CLAUDE.md changed in Commandem (your commit a1b2c3d)."), // instruction file name.
-        ("Snapshot.swift", "A Claude memory file changed while the chat in Textem was open."), // snapshot fixture text.
+        ("Snapshot.swift", "A Claude memory file changed while the chat in Acme Web was open."), // snapshot fixture text.
         ("Snapshot.swift", "\"description\": \"A blank starting point with the core toolset.\""), // Agent Builder's Managed Agents export-preview fixture -- real JSON captured against the real CLI (U2 follow-up); the model id inside is a wire identifier, not copy.
         ("Snapshot.swift", "\"description\": \"Reviews changes for bugs and risk before they land.\","), // Agent Builder's Deploy-preview fixture (the CLI's own literal dry-run stdout for the code-reviewer persona), real JSON captured against the real CLI.
         ("Snapshot.swift", "\"description\": \"Reviews changes for bugs and risk before they land: reads the full diff,"), // Same Deploy-preview fixture family, the longest-content variant (58p's taller sibling).
@@ -141,7 +141,7 @@ final class AgentCopyGuardTests: XCTestCase {
         ("MissionLaunchFixtures.swift", "If codex hits its limit"), // Same fixture family: a wire `notes[]` entry naming a failover, as the real binary emits.
         ("MissionLaunchFixtures.swift", "claude has no write boundary here"), // Verbatim copies of unit 9's launch-sample JSON files (wire data, including the binary's own limit notes), not app copy.
         ("BridgeCommandFixtures.swift", "claude@a"), // Bridge command fixture: recorded chat-lane addresses (agent@lane wire form) decoded by the Bridge, not display copy.
-        ("BridgeCommandFixtures.swift", "Pathem-claude-"), // Same fixture: workbench slot names as the wire record carries them.
+        ("BridgeCommandFixtures.swift", "Nimbus-claude-"), // Same fixture: workbench slot names as the wire record carries them.
         ("AgentProfileSnapshots.swift", "{\"id\":\"claude-4\",\"name\":\"Skipper\""), // Agent profile fixture: wire JSON of commandem profile ls --json (agent ids and agent tags as the record carries them), not display copy.
         ("AgentProfileSnapshots.swift", "{\"id\":\"claude-1\",\"name\":\"Ember\""), // Same profile fixture family: wire JSON for the surfaces snapshot (member ids, lane tags and addresses as the record carries them), not display copy.
         ("CommitIdentitySnapshots.swift", "Atlas-claude-1"), // Commit-identity fixture: a workbench slot name from the wire record, not display copy.
@@ -216,7 +216,7 @@ final class AgentCopyGuardTests: XCTestCase {
         }
         XCTAssertTrue(Self.violations(#"BulkStatusLine(text: "Opus is now used by 5 Claude chats and by new Claude chats.")"#,
                                       file: "ChatModelBulkSnapshots.swift").isEmpty)
-        XCTAssertTrue(Self.violations(#"chat("b2", "Textem \u{00B7} Claude", .busy(.queued))"#,
+        XCTAssertTrue(Self.violations(#"chat("b2", "Acme Web \u{00B7} Claude", .busy(.queued))"#,
                                       file: "RelaunchDialogSnapshots.swift").isEmpty)
     }
 

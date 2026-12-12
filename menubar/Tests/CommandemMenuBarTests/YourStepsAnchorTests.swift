@@ -71,7 +71,7 @@ final class YourStepsAnchorTests: XCTestCase {
         }
         XCTAssertFalse(d.contains("\u{2014}"), "no em-dashes in user-facing text")
         // A step with no chat and no excerpt still gets a draft.
-        let bare = StepHelp.draft(for: YourStep(id: "y", project: "Pathem", taskID: "t-9", title: "Back up the keystore"))
+        let bare = StepHelp.draft(for: YourStep(id: "y", project: "Nimbus", taskID: "t-9", title: "Back up the keystore"))
         XCTAssertTrue(bare.contains("Back up the keystore"))
         XCTAssertFalse(bare.contains("saved, redacted"))
     }

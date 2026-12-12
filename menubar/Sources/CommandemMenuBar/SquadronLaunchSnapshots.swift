@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 
 // Snapshot cases for the squadron launch sheet: a previewed plan with one
@@ -60,3 +61,4 @@ extension Snapshot {
         }
     }
 }
+#endif

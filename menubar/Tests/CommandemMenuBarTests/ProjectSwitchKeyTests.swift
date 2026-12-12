@@ -14,13 +14,13 @@ final class ProjectSwitchKeyTests: XCTestCase {
 
     func testSecondaryPaneKeepsItsRoleAcrossASwitch() {
         let left = ChatRegistry.storageKey(for: "Commandem", secondary: true)
-        XCTAssertEqual(ChatRegistry.paneKey(switchingTo: "Pathem", fromPaneKey: left),
-                       ChatRegistry.storageKey(for: "Pathem", secondary: true))
+        XCTAssertEqual(ChatRegistry.paneKey(switchingTo: "Nimbus", fromPaneKey: left),
+                       ChatRegistry.storageKey(for: "Nimbus", secondary: true))
     }
 
     func testAgentIdentityDistinguishesAProjectSwitchFromAnAgentChange() {
         let before = PaneAgentIdentity(project: "Commandem", namespace: "Commandem", agent: "claude")
-        XCTAssertNotEqual(before, PaneAgentIdentity(project: "Pathem", namespace: "Pathem", agent: "codex"))
+        XCTAssertNotEqual(before, PaneAgentIdentity(project: "Nimbus", namespace: "Nimbus", agent: "codex"))
         XCTAssertNotEqual(before, PaneAgentIdentity(project: "Commandem", namespace: "Commandem", agent: "codex"))
         XCTAssertNotEqual(before, PaneAgentIdentity(project: "Commandem", namespace: "Commandem\u{1}secondary",
                                                     agent: "claude"))

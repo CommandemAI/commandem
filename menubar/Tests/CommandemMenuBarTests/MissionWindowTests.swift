@@ -10,9 +10,9 @@ import XCTest
 final class MissionWindowTests: XCTestCase {
     func testMissionRefRoutesToAMissionWindowRequest() throws {
         let byID = try XCTUnwrap(MissionWindowRequest.from(
-            ref: TranscriptDoc.RoadmapRef(missionID: "m-ac920c5c"), project: "Commandem"))
+            ref: TranscriptDoc.RoadmapRef(missionID: "m-6b0649c5"), project: "Commandem"))
         XCTAssertEqual(byID.project, "Commandem")
-        XCTAssertEqual(byID.missionID, "m-ac920c5c")
+        XCTAssertEqual(byID.missionID, "m-6b0649c5")
         XCTAssertNil(byID.task)
         let byIndex = try XCTUnwrap(MissionWindowRequest.from(
             ref: TranscriptDoc.RoadmapRef(mission: 4), project: "Commandem"))
@@ -33,9 +33,9 @@ final class MissionWindowTests: XCTestCase {
     }
 
     func testDeepLinkRoutesMissionTokens() throws {
-        let r = try XCTUnwrap(MissionWindowRequest.from(url: URL(string: "commandem://roadmap/Commandem/m-ac920c5c")!))
+        let r = try XCTUnwrap(MissionWindowRequest.from(url: URL(string: "commandem://roadmap/Commandem/m-6b0649c5")!))
         XCTAssertEqual(r.project, "Commandem")
-        XCTAssertEqual(r.missionID, "m-ac920c5c")
+        XCTAssertEqual(r.missionID, "m-6b0649c5")
         XCTAssertEqual(MissionWindowRequest.from(url: URL(string: "commandem://roadmap/Commandem/7")!)?.mission, 7)
         XCTAssertNil(MissionWindowRequest.from(url: URL(string: "commandem://roadmap/Commandem")!),
                      "a project-only link still opens the Roadmap tab")

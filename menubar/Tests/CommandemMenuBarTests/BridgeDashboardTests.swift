@@ -81,10 +81,10 @@ final class BridgeDashboardTests: XCTestCase {
 
     func testQuietSessionsAreNotWaitingOnYou() {
         var input = BridgeFixtures.dashboardBusy
-        var stalled = NeedsYouItem(id: "stalled:Pathem:claude:s1", kind: .stalled, project: "Pathem",
+        var stalled = NeedsYouItem(id: "stalled:Nimbus:claude:s1", kind: .stalled, project: "Nimbus",
                                    reason: "stopped mid-job", age: "2h", ref: "s1")
         stalled.reasonKind = "stopped_mid_job"
-        var oddBlocked = NeedsYouItem(id: "b1", kind: .blocked, project: "Pathem", reason: "quiet", ref: "b1")
+        var oddBlocked = NeedsYouItem(id: "b1", kind: .blocked, project: "Nimbus", reason: "quiet", ref: "b1")
         oddBlocked.reasonKind = "agent_silent"
         input.needsYou += [stalled, oddBlocked]
         XCTAssertEqual(derive(input).counts.waiting, .exact(3), "only Go's waiting_on_you decisions count")
@@ -97,7 +97,7 @@ final class BridgeDashboardTests: XCTestCase {
     }
 
     func testProjectScopeCountsOnlyThatProject() {
-        let c = derive(BridgeFixtures.dashboardBusy, .project("Pathem")).counts
+        let c = derive(BridgeFixtures.dashboardBusy, .project("Nimbus")).counts
         XCTAssertEqual(c.waiting, .exact(1))
         XCTAssertEqual(c.running, .exact(0))
         XCTAssertEqual(c.queued, .exact(1))
