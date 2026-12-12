@@ -23,7 +23,9 @@ case " $arches " in
         ;;
 esac
 
-# Keep the selected native toolchain even if an automatic toolchain switch
-# or a cached GOARCH would otherwise choose Intel.
-export GOARCH=arm64 GOTOOLCHAIN=local
+# Keep native builds on arm64 while honoring an explicit cross-build target.
+if [ "${GOOS:-darwin}" = darwin ]; then
+    export GOARCH=arm64
+fi
+export GOTOOLCHAIN=local
 exec /usr/bin/arch -arm64 "$go_bin" "$@"
