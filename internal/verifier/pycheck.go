@@ -65,47 +65,112 @@ func pycheckWords(command string) []string {
 
 func isPytestWord(w string) bool { return w == "pytest" || w == "py.test" }
 
+// resolveWord finds the file a command word runs: a path is taken relative to
+// dir, a bare name is looked up on PATH (a relative PATH entry means a
+// directory of the work tree). It returns the path found and the same path with
+// symlinks resolved; a symlink in the work tree is work-controlled even when it
+// points elsewhere, so callers test both.
+func resolveWord(word, dir string, env []string) (cand, resolved string) {
+	if strings.Contains(word, "/") {
+		cand = word
+		if !filepath.IsAbs(cand) {
+			cand = filepath.Join(dir, cand)
+		}
+	} else {
+		for _, d := range filepath.SplitList(pathOf(env)) {
+			if d == "" || !filepath.IsAbs(d) {
+				d = filepath.Join(dir, d)
+			}
+			p := filepath.Join(d, word)
+			if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+				cand = p
+				break
+			}
+		}
+	}
+	if cand == "" {
+		return "", ""
+	}
+	if r, err := filepath.EvalSymlinks(cand); err == nil {
+		return cand, r
+	}
+	return cand, cand
+}
+
+func underDir(path, dir string) bool {
+	within := func(d string) bool {
+		rel, err := filepath.Rel(d, path)
+		return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	}
+	if within(dir) {
+		return true
+	}
+	if r, err := filepath.EvalSymlinks(dir); err == nil && within(r) {
+		return true
+	}
+	return false
+}
+
+// pycheckPrep is the result of pycheckPrepare.
+type pycheckPrep struct {
+	OK      bool
+	Command string
+	Nonce   string
+	Cleanup func()
+	// Note discloses why a Python check was left unwrapped when that is a
+	// choice the reader should know about.
+	Note string
+}
+
 // pythonFor returns the interpreter that runs the wrapper. Under "python3
 // ..." it is that word. A bare "pytest" is a script with its own shebang, so
-// it is run under that script's interpreter (looked up on PATH from env), and
-// only if that interpreter can import pytest; otherwise ok is false and the
-// command stays unwrapped rather than running under an unrelated python3.
-func pythonFor(original string, env []string) (py string, ok bool) {
+// it is run under that script's interpreter, and only if that interpreter can
+// import pytest. An interpreter inside the work tree is refused (the work
+// could be the interpreter), as is one that cannot be resolved: the command
+// then stays unwrapped and the note says so.
+func pythonFor(original string, env []string, dir string) (py, note string, ok bool) {
 	first := strings.Fields(original)[0]
-	if !isPytestWord(first) {
-		return first, true
+	interp := first
+	if isPytestWord(first) {
+		foundPath, path := resolveWord(first, dir, env)
+		if path == "" {
+			return "", "", false
+		}
+		if underDir(foundPath, dir) || underDir(path, dir) {
+			return "", "the Python check ran unwrapped: " + first + " resolves inside the work tree", false
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			return "", "", false
+		}
+		defer f.Close()
+		line, _ := bufio.NewReader(f).ReadString('\n')
+		rest, found := strings.CutPrefix(strings.TrimSpace(line), "#!")
+		parts := strings.Fields(rest)
+		if !found || len(parts) == 0 {
+			return "", "", false
+		}
+		interp = parts[0]
+		if filepath.Base(interp) == "env" && len(parts) > 1 {
+			interp = parts[1]
+		}
 	}
-	path := lookOn(pathOf(env), first)
-	if path == "" {
-		return "", false
+	found, resolved := resolveWord(interp, dir, env)
+	if resolved == "" || !pySafeWord.MatchString(interp) {
+		return "", "", false
 	}
-	f, err := os.Open(path)
-	if err != nil {
-		return "", false
+	if underDir(found, dir) || underDir(resolved, dir) {
+		return "", "the Python check ran unwrapped: its interpreter " + interp + " resolves inside the work tree", false
 	}
-	defer f.Close()
-	line, _ := bufio.NewReader(f).ReadString('\n')
-	rest, found := strings.CutPrefix(strings.TrimSpace(line), "#!")
-	if !found {
-		return "", false
+	if isPytestWord(first) {
+		cmd := exec.Command(resolved, "-c", "import pytest")
+		cmd.Env = env
+		if cmd.Run() != nil {
+			return "", "", false
+		}
+		return resolved, "", true
 	}
-	parts := strings.Fields(rest)
-	if len(parts) == 0 {
-		return "", false
-	}
-	interp := parts[0]
-	if filepath.Base(interp) == "env" && len(parts) > 1 {
-		interp = lookOn(pathOf(env), parts[1])
-	}
-	if interp == "" || !pySafeWord.MatchString(interp) {
-		return "", false
-	}
-	cmd := exec.Command(interp, "-c", "import pytest")
-	cmd.Env = env
-	if cmd.Run() != nil {
-		return "", false
-	}
-	return interp, true
+	return interp, "", true
 }
 
 func pathOf(env []string) string {
@@ -117,46 +182,40 @@ func pathOf(env []string) string {
 	return ""
 }
 
-func lookOn(path, name string) string {
-	for _, d := range filepath.SplitList(path) {
-		p := filepath.Join(d, name)
-		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
-			return p
-		}
-	}
-	return ""
-}
-
 // pycheckPrepare writes the wrapper into a private directory outside the
-// scratch checkout and returns the wrapped command plus a cleanup. The nonce
-// travels in an environment variable the wrapper deletes before it imports
-// the work, so it is in neither argv nor the environment the work sees.
-func pycheckPrepare(command string, env []string) (wrapped, nonce string, cleanup func(), ok bool) {
+// scratch checkout and returns the wrapped command. The nonce is returned
+// separately: the caller hands it to the wrapper on file descriptor 3, so it
+// is in no argument list (visible to ps) and no environment.
+func pycheckPrepare(command string, env []string, dir string, allowExit bool) pycheckPrep {
 	words := pycheckWords(command)
 	if words == nil {
-		return "", "", nil, false
+		return pycheckPrep{}
 	}
-	py, ok := pythonFor(command, env)
+	py, note, ok := pythonFor(command, env, dir)
 	if !ok {
-		return "", "", nil, false
+		return pycheckPrep{Note: note}
 	}
-	dir, err := os.MkdirTemp("", "commandem-pycheck-")
+	tmp, err := os.MkdirTemp("", "commandem-pycheck-")
 	if err != nil {
-		return "", "", nil, false
+		return pycheckPrep{}
 	}
-	path := filepath.Join(dir, "commandem_pycheck.py")
+	path := filepath.Join(tmp, "commandem_pycheck.py")
 	if err := os.WriteFile(path, []byte(pycheckSource), 0o600); err != nil {
-		os.RemoveAll(dir)
-		return "", "", nil, false
+		os.RemoveAll(tmp)
+		return pycheckPrep{}
 	}
 	var rb [12]byte
 	if _, err := rand.Read(rb[:]); err != nil {
-		os.RemoveAll(dir)
-		return "", "", nil, false
+		os.RemoveAll(tmp)
+		return pycheckPrep{}
 	}
-	nonce = hex.EncodeToString(rb[:])
-	wrapped = "COMMANDEM_PYCHECK_NONCE=" + nonce + " " + py + " '" + path + "' " + strings.Join(words, " ")
-	return wrapped, nonce, func() { os.RemoveAll(dir) }, true
+	nonce := hex.EncodeToString(rb[:])
+	flag := ""
+	if allowExit {
+		flag = "--allow-script-exit "
+	}
+	return pycheckPrep{OK: true, Nonce: nonce, Cleanup: func() { os.RemoveAll(tmp) },
+		Command: py + " '" + path + "' " + flag + strings.Join(words, " ")}
 }
 
 // pycheckVerdict reads the wrapper's report out of the full output.

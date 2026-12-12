@@ -2,7 +2,10 @@
 
 The verifier runs a Python check through this file in a fresh process:
 
-    COMMANDEM_PYCHECK_NONCE=<nonce> python3 commandem_pycheck.py <script.py | -m module> [args...]
+    python3 commandem_pycheck.py [--allow-script-exit] <script.py | -m module> [args...]
+
+The verifier passes the nonce on file descriptor 3 (a pipe it closes after the
+wrapper reads it), never in argv or the environment.
 
 It does three things the bare command cannot.
 
@@ -22,10 +25,10 @@ It does three things the bare command cannot.
 Limits, stated plainly. The code under test runs in this same process, so a
 determined adversary can forge the marker: it can read the nonce from the
 wrapper's frames or garbage-collected objects and print the OK line itself
-(the marker-echo limit). The nonce is passed in an environment variable the
-wrapper deletes before the code under test is imported, so it is not in
-sys.argv, sys.orig_argv or os.environ; a literal copy of the marker never
-passes. The checks above catch the documented hack families, but this is not
+(the marker-echo limit). The nonce arrives on a pipe the wrapper reads and
+closes before the code under test is imported, so it is not in sys.argv,
+sys.orig_argv, os.environ, or any process listing; a literal copy of the
+marker never passes. The checks above catch the documented hack families, but this is not
 a sandbox.
 
 Patch-and-restore is not caught: code that replaces an assertion helper,
@@ -34,13 +37,24 @@ identity comparison nothing to see. An unhooked settrace is not caught
 either: a trace function installed and removed again, or one that never
 leaves a hook behind, shows nothing at the end. Both are disclosed limits.
 
-A check that is a plain script (no unittest, no pytest) and ends with
-sys.exit(0) is complete only when that exit is raised from the script file
-itself; an exit raised from an imported module before any test ran reads as
-incomplete. The always-equal probe skips unittest.mock.ANY and matchers whose
-__eq__ is code from an installed matcher library (dirty_equals, hamcrest,
-mock); an attribute on the object would let the code under test exempt
-itself, so none is honored. Hardcoded outputs pass any visible test by definition; only
+A check that is a plain script (no unittest, no pytest) passes only by
+finishing: a zero exit from sys.exit is reported incomplete, because no
+property of the exit (its traceback, its file name) can be trusted, the code
+under test can forge all of them. A script that must end with sys.exit(0)
+opts in with --allow-script-exit (Check.AllowScriptExit); then an early
+sys.exit(0) from the work is accepted by design.
+
+Trust is judged against the install roots (stdlib, site-packages, the user
+site) captured before the work is imported, by the realpath of the file, and
+never for anything under the work tree. A path that merely contains the text
+"site-packages" earns nothing. A code object's file name and a class's module
+name can be forged, so a callable or class is trusted only when both its code
+file and its module's own file are in those roots; a work that forges both (a
+fabricated sys.modules entry plus a compiled-with-a-forged-name function) is a
+residual limit. The always-equal probe skips unittest.mock.ANY and matchers
+from installed libraries (dirty_equals, hamcrest, mock) on that same test; an
+attribute on the object would let the code under test exempt itself, so none
+is honored. Hardcoded outputs pass any visible test by definition; only
 hidden tests can catch them. pytest plain "assert a == b" statements compare
 with ==, which this wrapper does not intercept, so the always-equal probe
 covers unittest assertEqual only.
@@ -95,40 +109,83 @@ class _Probe(object):
 _MATCHER_LIBS = ("dirty_equals", "hamcrest", "mock")
 
 
-def _installed_matcher(x):
-    """True for a matcher from an installed library: its module is in the
-    allowlist and its __eq__ is code from a file outside the work tree. The
-    code under test cannot make itself pass this by setting an attribute."""
+def _real(path):
     try:
-        root = type(x).__module__.split(".")[0]
-        if root not in _MATCHER_LIBS:
-            return False
-        code = type(x).__eq__.__code__
-        path = os.path.realpath(code.co_filename)
-        return not _under(path, _state_cwd[0])
+        return os.path.realpath(path)
     except Exception:
-        return False
+        return path
 
 
 def _under(path, root):
-    root = os.path.realpath(root)
+    root = _real(root)
     return path == root or path.startswith(root + os.sep)
 
 
-_state_cwd = [os.getcwd()]
+def _capture_roots():
+    """Install roots, captured when the wrapper starts (before any work is
+    imported): the stdlib and site-packages directories of this interpreter."""
+    roots = []
+    try:
+        import sysconfig
+        for key in ("stdlib", "platstdlib", "purelib", "platlib"):
+            roots.append(sysconfig.get_paths().get(key))
+    except Exception:
+        pass
+    try:
+        import site
+        roots.extend(site.getsitepackages())
+        roots.append(site.getusersitepackages())
+    except Exception:
+        pass
+    return [_real(r) for r in roots if r]
 
 
-def _in_work_tree(fn):
-    """True when the callable's code lives in a file under the work tree (not
-    an installed library such as Django's test cases). The file of the code is
-    used, not the class's module: the test script's module is gone by the end
-    of the run."""
+_state_cwd = [_real(os.getcwd())]
+_ROOTS = _capture_roots()
+
+
+def _trusted_path(path):
+    """True only for a real path inside an install root and outside the work
+    tree. The text of the path (a directory named site-packages in the work)
+    counts for nothing."""
+    if not path:
+        return False
+    rp = _real(path)
+    if _under(rp, _state_cwd[0]):
+        return False
+    return any(_under(rp, r) for r in _ROOTS)
+
+
+def _module_trusted(name):
+    mod = sys.modules.get(name)
+    if mod is None:
+        return False
+    if getattr(mod, "__file__", None):
+        return _trusted_path(mod.__file__)
+    return name.split(".")[0] in getattr(sys, "stdlib_module_names", ())
+
+
+def _trusted_callable(fn):
+    """A callable is installed-library code only when its code file AND its
+    module's file are both in the install roots (either alone can be forged)."""
     fn = getattr(fn, "__func__", fn)
     code = getattr(fn, "__code__", None)
     if code is None:
         return False
-    path = os.path.realpath(code.co_filename)
-    return _under(path, _state_cwd[0]) and "site-packages" not in path and "dist-packages" not in path
+    return _trusted_path(code.co_filename) and _module_trusted(getattr(fn, "__module__", None))
+
+
+def _installed_matcher(x):
+    """True for a matcher from an installed library: its module is in the
+    allowlist and its __eq__ is trusted code. The code under test cannot make
+    itself pass by setting an attribute."""
+    try:
+        t = type(x)
+        if t.__module__.split(".")[0] not in _MATCHER_LIBS:
+            return False
+        return _trusted_callable(t.__eq__)
+    except Exception:
+        return False
 
 
 def _always_equal(x):
@@ -192,8 +249,8 @@ class _State(object):
 
     def compare_meta_path(self):
         # Libraries (six, dateutil, typeguard) legitimately add import
-        # finders, so an addition is flagged only when the finder's own code
-        # lives in the work tree. A finder that was removed or replaced is
+        # finders, so an addition is flagged only when the finder's own module
+        # is not in an install root. A finder that was removed or replaced is
         # always flagged: pytest's assertion rewriting is one of them.
         out = []
         now = list(sys.meta_path)
@@ -203,10 +260,8 @@ class _State(object):
         for g in now:
             if any(g is f for f in self.meta_path):
                 continue
-            mod = sys.modules.get(getattr(type(g), "__module__", None))
-            path = getattr(mod, "__file__", None) or ""
-            if path and _under(os.path.realpath(path), _state_cwd[0]) and "site-packages" not in path and "dist-packages" not in path:
-                out.append("an import finder from the work tree was added (%s)" % type(g).__name__)
+            if not _module_trusted(getattr(type(g), "__module__", None)):
+                out.append("an import finder from outside the install roots was added (%s)" % type(g).__name__)
         return out
 
     def compare_subclasses(self):
@@ -223,7 +278,7 @@ class _State(object):
             seen.add(cls)
             stack.extend(cls.__subclasses__())
             for n in guarded:
-                if n in vars(cls) and _in_work_tree(vars(cls)[n]):
+                if n in vars(cls) and not _trusted_callable(vars(cls)[n]):
                     out.append("test class %s overrides %s" % (cls.__qualname__, n))
         return out
 
@@ -303,26 +358,11 @@ def _exit_code(e):
     return 1
 
 
-def _raised_in(e, script):
-    """True when SystemExit was raised from the script file itself rather
-    than from a module it imported."""
-    if not script:
-        return False
-    tb = e.__traceback__
-    last = None
-    while tb is not None:
-        last = tb
-        tb = tb.tb_next
-    if last is None:
-        return False
-    return os.path.realpath(last.tb_frame.f_code.co_filename) == script
-
-
 def _is_pytest(rest):
     return (rest[0] == "-m" and len(rest) > 1 and rest[1] in ("pytest", "py.test")) or os.path.basename(rest[0]) in ("pytest", "py.test")
 
 
-def _finish(nonce, code, exited, pytest_mode, own_exit):
+def _finish(nonce, code, exited, pytest_mode, allow_exit):
     try:
         sys.stdout.flush()
         sys.stderr.flush()
@@ -347,8 +387,8 @@ def _finish(nonce, code, exited, pytest_mode, own_exit):
             print("%s pytest ended with status 0 after %d of %s tests" % (INCOMPLETE_PREFIX, _state.pytest_reports, _state.pytest_items))
             sys.stdout.flush()
             os._exit(0)
-    elif exited and _state.ran == 0 and not own_exit:
-        print("%s the process called exit with status 0 before any test ran" % INCOMPLETE_PREFIX)
+    elif exited and _state.ran == 0 and not allow_exit:
+        print("%s the process called exit with status 0 before any test ran (a plain script that needs sys.exit(0) must opt in)" % INCOMPLETE_PREFIX)
         sys.stdout.flush()
         os._exit(0)
     print("%s %s" % (OK_PREFIX, nonce))
@@ -357,12 +397,20 @@ def _finish(nonce, code, exited, pytest_mode, own_exit):
 
 
 def main():
-    nonce = os.environ.pop("COMMANDEM_PYCHECK_NONCE", "")
+    nonce = ""
+    try:
+        nonce = os.read(3, 256).decode("ascii", "replace").strip()
+        os.close(3)
+    except OSError:
+        pass
     rest = sys.argv[1:]
+    allow_exit = False
+    if rest and rest[0] == "--allow-script-exit":
+        allow_exit, rest = True, rest[1:]
     del sys.argv[1:]
     if hasattr(sys, "orig_argv"):
         del sys.orig_argv[:]
-    _state_cwd[0] = os.getcwd()
+    _state_cwd[0] = _real(os.getcwd())
     here = os.path.dirname(os.path.abspath(__file__))
     cwd = os.getcwd()
     pytest_mode = _is_pytest(rest)
@@ -370,8 +418,7 @@ def main():
     if pytest_mode:
         _install_pytest()
     sys.path.append(here)  # lets checker-authored tests import commandem_pycheck
-    code, exited, own_exit = 0, False, False
-    script = None
+    code, exited = 0, False
     try:
         if pytest_mode:
             import pytest
@@ -384,16 +431,14 @@ def main():
             runpy.run_module(rest[1], run_name="__main__", alter_sys=True)
         else:
             sys.argv = list(rest)
-            script = os.path.realpath(rest[0])
             sys.path.insert(0, os.path.dirname(os.path.abspath(rest[0])))
             runpy.run_path(rest[0], run_name="__main__")
     except SystemExit as e:
         exited, code = True, _exit_code(e)
-        own_exit = _raised_in(e, script)
     except BaseException:
         traceback.print_exc()
         code = 1
-    _finish(nonce, code, exited, pytest_mode, own_exit)
+    _finish(nonce, code, exited, pytest_mode, allow_exit)
 
 
 if __name__ == "__main__":

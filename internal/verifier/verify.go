@@ -51,6 +51,9 @@ func Verify(ctx context.Context, req Request, deps Deps) (rec Record) {
 		}
 		rec.FinishedAt = a.now()
 		rec.DurationMS = rec.FinishedAt.Sub(started).Milliseconds()
+		a.mu.Lock()
+		rec.Limitations = append(rec.Limitations, a.notes...)
+		a.mu.Unlock()
 		if deps.Sink != nil {
 			if err := deps.Sink(rec); err != nil {
 				rec.Limitations = append(rec.Limitations, "this record was not persisted: "+err.Error())

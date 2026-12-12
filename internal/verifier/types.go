@@ -126,6 +126,12 @@ type Check struct {
 	// still requires the summary of a recognized runner (go test, pytest,
 	// unittest) and applies no signal rule to any other command.
 	CompletionSignal string
+	// AllowScriptExit lets a plain Python script (no unittest, no pytest)
+	// end with sys.exit(0). By default a zero exit from sys.exit in such a
+	// script reads as incomplete, since the code under test can forge every
+	// property of an exit; with this set, an early sys.exit(0) by the work is
+	// accepted by design.
+	AllowScriptExit bool
 	// NoPythonWrap runs a Python check command as written, without the
 	// wrapper that checks completion and test-framework integrity.
 	NoPythonWrap bool

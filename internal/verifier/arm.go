@@ -6,9 +6,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/gatecontract"
@@ -26,6 +28,21 @@ type attempt struct {
 	limit  int
 	// env is the pinned environment both arms run in.
 	env []string
+	// notes are disclosures about how the check ran, copied into the record's
+	// limitations.
+	mu    sync.Mutex
+	notes []string
+}
+
+func (a *attempt) note(s string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, n := range a.notes {
+		if n == s {
+			return
+		}
+	}
+	a.notes = append(a.notes, s)
 }
 
 func (a *attempt) now() time.Time {
@@ -46,7 +63,7 @@ func (a *attempt) shell(ctx context.Context, dir, command string) ShellResult {
 	if a.deps.Shell != nil {
 		return a.deps.Shell(ctx, dir, command)
 	}
-	return shellRun(ctx, dir, command, a.limit, a.env)
+	return shellRun(ctx, dir, command, a.limit, a.env, nil)
 }
 
 // armResult is everything one arm learned.
@@ -180,13 +197,34 @@ func (a *attempt) timeoutCause(armCtx context.Context) (cause, hit string, ended
 func (a *attempt) runCommand(armCtx context.Context, dir string, res *armResult) {
 	command := a.req.Check.Command
 	nonce := ""
-	if !a.req.Check.NoPythonWrap {
-		if wrapped, n, cleanup, ok := pycheckPrepare(command, a.env); ok {
-			defer cleanup()
-			command, nonce = wrapped, n
+	var extra []*os.File
+	// An injected Shell (a test seam) cannot carry the nonce pipe, so it runs
+	// the command as written.
+	if !a.req.Check.NoPythonWrap && a.deps.Shell == nil {
+		prep := pycheckPrepare(command, a.env, dir, a.req.Check.AllowScriptExit)
+		if prep.Note != "" {
+			a.note(prep.Note)
+		}
+		if prep.OK {
+			defer prep.Cleanup()
+			command, nonce = prep.Command, prep.Nonce
+			r, w, err := os.Pipe()
+			if err != nil {
+				res.fail("could not make the wrapper's nonce pipe: " + err.Error())
+				return
+			}
+			_, _ = w.WriteString(nonce)
+			w.Close()
+			defer r.Close()
+			extra = []*os.File{r}
 		}
 	}
-	sr := a.shell(armCtx, dir, command)
+	var sr ShellResult
+	if a.deps.Shell != nil {
+		sr = a.deps.Shell(armCtx, dir, command)
+	} else {
+		sr = shellRun(armCtx, dir, command, a.limit, a.env, extra)
+	}
 	// The signal is looked for in the whole output; the cap below keeps the
 	// head, which would cut a summary line printed at the end.
 	missing := ""
