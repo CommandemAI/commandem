@@ -73,22 +73,18 @@ func TestCLIReportShowsThreeSupportStates(t *testing.T) {
 }
 
 func TestDoctorFlagsUnverifiedCLIAsHint(t *testing.T) {
+	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
 	setCompat(t, compatFixture(t, "claude", contract.CLICompatEntry{Version: "9.0.0", Date: "2026-12-12", Evidence: "fixture"}))
-	deps := trackingFakeDependencies()
-	deps.Latest = func(context.Context, clitracking.Target) (clitracking.Latest, error) {
-		return clitracking.Latest{}, context.Canceled
+	if _, ok := cliCompatDependency(); ok {
+		t.Fatal("no cached versions must add no row")
 	}
-	c, ok := cliCompatDependencyFrom(deps)
+	recordCLIInstalledVersions([]cliReport{{Name: "claude", Installed: "1.2.3", InstalledStatus: "known"}})
+	c, ok := cliCompatDependency()
 	if !ok || c.Status != depWarn || c.Required {
 		t.Fatalf("want a non-required warning, got %+v ok=%v", c, ok)
 	}
-	setCompat(t, compatFixture(t, "claude", contract.CLICompatEntry{Version: "1.2.3", Through: "1.2.3", Date: "2026-12-12", Evidence: "fixture"}))
-	open := contract.CLICompat{SchemaVersion: 1, CLIs: map[string]contract.CLICompatCLI{}}
-	for _, tg := range clitracking.Registry() {
-		open.CLIs[tg.ID] = contract.CLICompatCLI{Verified: []contract.CLICompatEntry{{Version: "1.2.3", Date: "d", Evidence: "e"}}}
-	}
-	setCompat(t, open)
-	if _, ok := cliCompatDependencyFrom(deps); ok {
+	setCompat(t, compatFixture(t, "claude", contract.CLICompatEntry{Version: "1.2.3", Date: "2026-12-12", Evidence: "fixture"}))
+	if _, ok := cliCompatDependency(); ok {
 		t.Fatal("all supported must add no row")
 	}
 }

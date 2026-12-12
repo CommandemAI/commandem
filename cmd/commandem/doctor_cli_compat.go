@@ -1,41 +1,60 @@
 package main
 
 import (
-	"context"
-	"errors"
+	"encoding/json"
+	"os"
+	"sort"
 	"strings"
 
-	"github.com/CommandemAI/commandem/internal/clitracking"
+	"github.com/CommandemAI/commandem/internal/contract"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
-// cliCompatDependency is a hint, never an error: an installed agent CLI whose
-// version this Commandem build does not declare (Mission m-da697044). Omitted
-// when every installed CLI is supported. It reads local versions only.
-func cliCompatDependency() (depCheck, bool) {
-	deps := defaultCLITrackingDependencies()
-	deps.Latest = func(context.Context, clitracking.Target) (clitracking.Latest, error) {
-		return clitracking.Latest{}, errors.New("not checked by doctor")
+const cliInstalledVersionsFile = "cli-installed-versions.json"
+
+// recordCLIInstalledVersions keeps the installed versions `clis` last observed,
+// so doctor can judge them without launching any CLI.
+func recordCLIInstalledVersions(reports []cliReport) {
+	seen := map[string]string{}
+	for _, r := range reports {
+		if r.InstalledStatus == "known" && r.Installed != "" {
+			seen[r.Name] = r.Installed
+		}
 	}
-	return cliCompatDependencyFrom(deps)
+	if data, err := json.Marshal(seen); err == nil {
+		_ = store.WriteAtomic(support.Path(cliInstalledVersionsFile), data, 0o600)
+	}
 }
 
-func cliCompatDependencyFrom(deps cliTrackingDependencies) (depCheck, bool) {
-	reports, err := collectCLITrackingReports(context.Background(), nil, deps)
+// cliCompatDependency is a hint, never an error: a CLI version `clis` last saw
+// that this Commandem build does not declare (Mission m-da697044). It reads a
+// cached file and launches no CLI, so doctor keeps its one read-only report.
+// Omitted when nothing was recorded or every version is supported.
+func cliCompatDependency() (depCheck, bool) {
+	data, err := os.ReadFile(support.InspectionPath(cliInstalledVersionsFile))
 	if err != nil {
 		return depCheck{}, false
 	}
+	var seen map[string]string
+	if json.Unmarshal(data, &seen) != nil {
+		return depCheck{}, false
+	}
+	m, err := cliCompatLoader()
+	if err != nil {
+		m = contract.CLICompat{}
+	}
 	var flagged []string
-	for _, r := range reports {
-		switch r.SupportState {
-		case "", "supported":
-		default:
-			flagged = append(flagged, r.Name+" "+r.Installed+" ("+r.SupportState+")")
+	for name, version := range seen {
+		if state, _ := m.Classify(name, version); state != contract.CLISupported {
+			flagged = append(flagged, name+" "+version+" ("+state+")")
 		}
 	}
 	if len(flagged) == 0 {
 		return depCheck{}, false
 	}
+	sort.Strings(flagged)
 	return dep("cli-versions", depWarn, false,
-		"unverified with this Commandem build: "+strings.Join(flagged, ", "),
+		"unverified with this Commandem build (as of the last `commandem clis`): "+strings.Join(flagged, ", "),
 		"run `commandem clis`; a Commandem update declares newer versions"), true
 }
