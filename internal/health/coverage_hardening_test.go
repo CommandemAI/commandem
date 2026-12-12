@@ -188,7 +188,7 @@ func TestHardeningLinterFix(t *testing.T) {
 			hardeningWrite(t, filepath.Join(dir, tc.marker), "", 0644)
 			before := checkLinterConfigured(dir)
 			if tc.target == "" {
-				if before.Status != StatusFail || before.Fixable {
+				if before.Status != StatusSkip || before.StatusReason != ReasonNotConfigured || before.Fixable {
 					t.Fatal(before)
 				}
 				if ApplyFix("fixture", dir, &before) {
@@ -196,7 +196,7 @@ func TestHardeningLinterFix(t *testing.T) {
 				}
 				return
 			}
-			if before.Status != StatusFail {
+			if before.Status != StatusSkip || before.StatusReason != ReasonNotConfigured {
 				t.Fatal(before)
 			}
 			if !ApplyFix("fixture", dir, &before) || before.Status != StatusPass {

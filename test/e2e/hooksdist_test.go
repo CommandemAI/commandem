@@ -8,6 +8,7 @@ package e2e
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -93,15 +94,15 @@ func TestHealthDistributesEnforcementHooks(t *testing.T) {
 	c := newCLI(t)
 	dir := c.gitRepo("fleetproj")
 
-	// Fresh repo: both checks fail and are fixable.
+	// A fresh non-Commandem repo does not opt into the managed hook audit.
 	out, stderr, _ := c.run("health", "fleetproj", "--json")
 	if out == "" {
 		t.Fatalf("health --json empty; stderr: %s", stderr)
 	}
 	for _, check := range []string{"roadmap_push_binding", "memory_capture_hook", "ticket_stamp_hook"} {
 		status, fixable := healthCheckStatus(t, out, "fleetproj", check)
-		if status != "fail" || !fixable {
-			t.Fatalf("%s on fresh repo: status=%s fixable=%v, want fail/fixable", check, status, fixable)
+		if status != "skip" || fixable {
+			t.Fatalf("%s on fresh repo: status=%s fixable=%v, want skip/non-fixable", check, status, fixable)
 		}
 	}
 
@@ -131,8 +132,8 @@ func TestHealthDistributesEnforcementHooks(t *testing.T) {
 		t.Fatalf("prepare-commit-msg hook not installed by --apply: %v", err)
 	}
 
-	// Re-audit: all pass.
-	out, _, _ = c.run("health", "fleetproj", "--json")
+	// Explicit re-audit: all pass.
+	out, _, _ = c.run("health", "fleetproj", "--json", "--check", "roadmap_push_binding", "--check", "memory_capture_hook", "--check", "ticket_stamp_hook")
 	for _, check := range []string{"roadmap_push_binding", "memory_capture_hook", "ticket_stamp_hook"} {
 		if status, _ := healthCheckStatus(t, out, "fleetproj", check); status != "pass" {
 			t.Fatalf("%s after apply: status=%s, want pass", check, status)
@@ -145,7 +146,7 @@ func TestHealthDistributesEnforcementHooks(t *testing.T) {
 	if err := os.WriteFile(hookPath, []byte(foreignBytes), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	out, _, _ = c.run("health", "fleetproj", "--json")
+	out, _, _ = c.run("health", "fleetproj", "--json", "--check", "roadmap_push_binding")
 	if status, fixable := healthCheckStatus(t, out, "fleetproj", "roadmap_push_binding"); status != "fail" || fixable {
 		t.Fatalf("foreign pre-push: status=%s fixable=%v, want fail/not-fixable", status, fixable)
 	}
@@ -153,5 +154,72 @@ func TestHealthDistributesEnforcementHooks(t *testing.T) {
 	after, _ := os.ReadFile(hookPath)
 	if string(after) != foreignBytes {
 		t.Fatalf("--apply clobbered a foreign pre-push hook: %q", after)
+	}
+}
+
+func TestHealthExitDistinguishesMissingSetupFromBrokenHook(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	dir := c.gitRepo("fixture")
+	read := func(check string) (status, reason string, exit int) {
+		t.Helper()
+		out, stderr, exit := c.run("health", "fixture", "--check", check, "--json")
+		var report struct {
+			Projects []struct {
+				Checks []struct {
+					Status string `json:"status"`
+					Reason string `json:"status_reason"`
+				} `json:"checks"`
+			} `json:"projects"`
+		}
+		if err := json.Unmarshal([]byte(out), &report); err != nil || len(report.Projects) != 1 || len(report.Projects[0].Checks) != 1 {
+			t.Fatalf("health wire: %v\n%s\n%s", err, out, stderr)
+		}
+		got := report.Projects[0].Checks[0]
+		return got.Status, got.Reason, exit
+	}
+	if status, reason, exit := read("test_files"); status != "skip" || reason != "not_configured" || exit != 0 {
+		t.Errorf("missing tests: got %q/%q exit %d, want skip/not_configured exit 0", status, reason, exit)
+	}
+	writeF(t, filepath.Join(dir, ".pre-commit-config.yaml"), "repos: []\n")
+	if status, reason, exit := read("pre_commit_hooks"); status != "fail" || reason != "" || exit != 1 {
+		t.Errorf("configured but missing hook: got %q/%q exit %d, want fail exit 1", status, reason, exit)
+	}
+}
+
+func TestHealthScopesResearchAndManagedHooksToPrimaryCheckout(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	primary := c.gitRepo("Commandem")
+	const experiment = "\n[[experiment]]\nname='study'\nmetric='pass'\narms=['a','b']\n"
+	writeF(t, filepath.Join(primary, "go.mod"), "module github.com/CommandemAI/commandem\n")
+	writeF(t, filepath.Join(primary, "commandem.toml"), "name='Commandem'\n"+experiment)
+	lane := filepath.Join(c.home, "Code", "linked-fixture")
+	if out, err := exec.Command("git", "-C", primary, "worktree", "add", "--detach", lane, "HEAD").CombinedOutput(); err != nil {
+		t.Fatalf("git worktree add: %v\n%s", err, out)
+	}
+	writeF(t, filepath.Join(lane, "go.mod"), "module github.com/CommandemAI/commandem\n")
+	writeF(t, filepath.Join(lane, "commandem.toml"), "name='linked-fixture'\n"+experiment)
+	if _, stderr, code := c.run("add", lane); code != 0 {
+		t.Fatalf("register linked checkout: %d %s", code, stderr)
+	}
+	for _, tc := range []struct {
+		project string
+		want    bool
+	}{{"Commandem", true}, {"linked-fixture", false}} {
+		out, stderr, _ := c.run("health", tc.project, "--json")
+		var report healthJSON
+		if err := json.Unmarshal([]byte(out), &report); err != nil || len(report.Projects) != 1 {
+			t.Fatalf("%s health: %v\n%s\n%s", tc.project, err, out, stderr)
+		}
+		seen := map[string]bool{}
+		for _, row := range report.Projects[0].Checks {
+			seen[row.Name] = true
+		}
+		for _, name := range []string{"research_reproducibility/study", "roadmap_push_binding", "memory_capture_hook", "ticket_stamp_hook"} {
+			if seen[name] != tc.want {
+				t.Errorf("%s: check %s present=%v, want %v", tc.project, name, seen[name], tc.want)
+			}
+		}
 	}
 }

@@ -280,7 +280,7 @@ func TestObserveHealthCollapsed(t *testing.T) {
 	}
 	for _, signal := range got {
 		if signal.Summary == "one: tests" {
-			if signal.Severity != "warning" || signal.State != "fail" || signal.Evidence != "3 unresolved findings: failed" {
+			if signal.Severity != "warning" || signal.State != "fail" || signal.Evidence != "1 unresolved finding: failed" {
 				t.Fatalf("worst severity/count lost: %+v", signal)
 			}
 		} else if signal.Severity != "info" || signal.State != "skip" || !strings.HasPrefix(signal.Evidence, "1 unresolved finding:") {

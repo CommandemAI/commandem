@@ -63,6 +63,7 @@
     "fail",
     "skip"
   ],
+  "health_status_reasons": ["not_configured", "stale"],
   "directive_drift_states": [
     "current",
     "stale",

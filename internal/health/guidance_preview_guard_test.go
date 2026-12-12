@@ -31,7 +31,7 @@ func TestHealthGuidancePreviewTrackedGuard(t *testing.T) {
 				t.Fatal("INVALID health wire marshal:", err)
 			}
 			if arm == "clean_stale" {
-				if r.Status != StatusFail || !r.Fixable || !strings.Contains(r.Message, "would update") {
+				if r.Status != StatusSkip || r.StatusReason != ReasonStale || !r.Fixable || !strings.Contains(r.Message, "would update") {
 					t.Errorf("healthy stale update not offered: %+v", r)
 				}
 			} else if arm == "current_dirty_prose" {

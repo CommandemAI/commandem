@@ -38,7 +38,7 @@ func TestInstalledLagBehindFails(t *testing.T) {
 	dir, shas := lagRepo(t)
 	fakeInstalled(t, "v1.1.0-8979-g"+shas[0])
 	r := checkInstalledLag(dir)
-	if r.Status != StatusFail || !strings.Contains(r.Message, "3 commits behind main") || !strings.Contains(r.FixHint, "make install-native") {
+	if r.Status != StatusSkip || r.StatusReason != ReasonStale || !strings.Contains(r.Message, "3 commits behind main") || !strings.Contains(r.FixHint, "make install-native") {
 		t.Fatalf("got %+v", r)
 	}
 }
