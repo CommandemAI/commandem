@@ -49,6 +49,9 @@ func Classify(f Facts) (Outcome, string) {
 	if !f.Changed {
 		return NotDiscriminating, "the check does not discriminate: the work is identical to the base"
 	}
+	if f.Work.SignalMissing != "" {
+		return Failed, "check failed: " + f.Work.SignalMissing
+	}
 	if f.Work.BehavioralReject || f.Work.Status == gatecontract.ResultRejected {
 		return Failed, "check failed: the work arm was rejected"
 	}
@@ -68,6 +71,9 @@ func Classify(f Facts) (Outcome, string) {
 }
 
 func baseWhy(a ArmFacts) string {
+	if a.SignalMissing != "" {
+		return a.SignalMissing
+	}
 	switch a.Status {
 	case gatecontract.ResultPassed:
 		return "it passed"

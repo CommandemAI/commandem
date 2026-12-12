@@ -179,6 +179,12 @@ func (a *attempt) timeoutCause(armCtx context.Context) (cause, hit string, ended
 
 func (a *attempt) runCommand(armCtx context.Context, dir string, res *armResult) {
 	sr := a.shell(armCtx, dir, a.req.Check.Command)
+	// The signal is looked for in the whole output; the cap below keeps the
+	// head, which would cut a summary line printed at the end.
+	missing := ""
+	if !sr.TimedOut && sr.StartErr == nil && !sr.Signaled && sr.ExitCode == 0 {
+		missing = signalMissing(a.req.Check.Command, a.req.Check.CompletionSignal, sr.Output)
+	}
 	if len(sr.Output) > a.limit {
 		sr.Output = sr.Output[:a.limit]
 	}
@@ -200,6 +206,12 @@ func (a *attempt) runCommand(armCtx context.Context, dir string, res *armResult)
 		res.fail("the check was killed by a signal")
 	case InfraForExit(sr.ExitCode) != "":
 		res.fail(InfraForExit(sr.ExitCode))
+	case sr.ExitCode == 0 && missing != "":
+		// Not a behavioural reject: nothing was shown to fail, so it can never
+		// count as the base arm's red.
+		res.facts.Status = gatecontract.ResultRejected
+		res.facts.SignalMissing = missing
+		res.rec.Observed = string(gatecontract.ResultRejected)
 	case sr.ExitCode == 0:
 		res.facts.Status = gatecontract.ResultPassed
 		res.rec.Observed = string(gatecontract.ResultPassed)

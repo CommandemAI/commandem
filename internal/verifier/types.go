@@ -43,6 +43,10 @@ type ArmFacts struct {
 	// scratch checkout.
 	HeadMoved, TrackedChanged bool
 	ManualRemaining           int
+	// SignalMissing, when non-empty, says the check exited 0 without its own
+	// completion signal (the runner summary or declared marker). The arm then
+	// reads as not passed, never as a pass.
+	SignalMissing string
 }
 
 // Facts is everything Classify needs. It carries no git and no exec.
@@ -113,6 +117,11 @@ type Check struct {
 	// (for example "test_*.py", "*.spec.ts"); a changed file matching one is
 	// part of the check and is overlaid on the base arm.
 	TestGlobs []string
+	// CompletionSignal is a marker the check prints at its very end. When set,
+	// exit 0 passes only if the output contains it. When empty, the verifier
+	// still requires the summary of a recognized runner (go test, pytest,
+	// unittest) and applies no signal rule to any other command.
+	CompletionSignal string
 	// RealHome lets the check see the owner's HOME. By default both arms run
 	// with a scratch HOME and a pinned minimal environment (audit V4).
 	RealHome bool
