@@ -39,9 +39,9 @@ final class ChatRegistryDeferredEvictionTests: XCTestCase {
     func testAlternatingPaneLookupsKeepIdentityOverTheCap() async throws {
         try await ChatRegistry.withIsolatedRegistryForTesting { r in
             let a = "Commandem|secondary|agent:claude"
-            let b = "Project6|secondary|agent:codex"
+            let b = "Beacon Jobs|secondary|agent:codex"
             let primary = r.chat(project: "Commandem", key: a, agent: "claude")
-            let secondary = r.chat(project: "Project6", key: b, agent: "codex")
+            let secondary = r.chat(project: "Beacon Jobs", key: b, agent: "codex")
             let idA = ObjectIdentifier(primary)
             let idB = ObjectIdentifier(secondary)
             await drainMainQueue()
@@ -53,7 +53,7 @@ final class ChatRegistryDeferredEvictionTests: XCTestCase {
             }
             for round in 0..<10 {
                 let x = r.chat(project: "Commandem", key: a, agent: "claude")
-                let y = r.chat(project: "Project6", key: b, agent: "codex")
+                let y = r.chat(project: "Beacon Jobs", key: b, agent: "codex")
                 XCTAssertEqual(ObjectIdentifier(x), idA, "pane A chat replaced in round \(round)")
                 XCTAssertEqual(ObjectIdentifier(y), idB, "pane B chat replaced in round \(round)")
             }
@@ -63,13 +63,13 @@ final class ChatRegistryDeferredEvictionTests: XCTestCase {
             // fall to the bound and the leak the cap fixes stays fixed.
             for _ in 0..<6 {
                 _ = r.chat(project: "Commandem", key: a, agent: "claude")
-                _ = r.chat(project: "Project6", key: b, agent: "codex")
+                _ = r.chat(project: "Beacon Jobs", key: b, agent: "codex")
                 try? await Task.sleep(nanoseconds: 150_000_000)
             }
             XCTAssertLessThanOrEqual(r.liveChatCountForTesting, ChatRegistry.maxRetainedChats,
                                      "deferred pass did not restore the count bound")
             XCTAssertEqual(ObjectIdentifier(r.chat(project: "Commandem", key: a, agent: "claude")), idA)
-            XCTAssertEqual(ObjectIdentifier(r.chat(project: "Project6", key: b, agent: "codex")), idB)
+            XCTAssertEqual(ObjectIdentifier(r.chat(project: "Beacon Jobs", key: b, agent: "codex")), idB)
         }
     }
 }

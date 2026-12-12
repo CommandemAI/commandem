@@ -76,7 +76,7 @@ final class UnplannedResumeTests: XCTestCase {
         // A transcript that ends on a tool result is a genuinely cut-off turn.
         XCTAssertEqual(grokState(try grokHome([grokUser, grokToolCall, grokToolResult])), .cutOff)
     }
-    // Trigger 2026-12-08: a Pathem chat was told to continue six times while every reply was complete.
+    // Trigger 2026-12-08: a Nimbus chat was told to continue six times while every reply was complete.
     func testGrokShortCompleteTurnIsNotResumed() throws {
         XCTAssertEqual(grokState(try grokHome([grokUser, grokToolCall, grokToolResult, grokFinalReply])), .finished)
         XCTAssertEqual(grokState(try grokHome([grokUser, grokFinalReply])), .finished)

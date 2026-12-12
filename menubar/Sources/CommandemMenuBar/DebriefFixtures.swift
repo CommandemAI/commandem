@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 
 // Fixture Debriefs built against loop-design/BUILD_PLAN.md's shared contract
@@ -6,20 +7,20 @@ import Foundation
 enum DebriefFixture {
     private static func next(merge: Bool, branch: Bool = true) -> String {
         """
-        [{"id":"mark_done","label":"Mark Mission done","argv":["commandem","roadmap","Pathem","--set","3","--status","done"],"side_effects":"Sets the Mission to done. A Mission linked to a GitHub issue closes that issue through sync.","available":true,"unavailable_reason":""},
+        [{"id":"mark_done","label":"Mark Mission done","argv":["commandem","roadmap","Nimbus","--set","3","--status","done"],"side_effects":"Sets the Mission to done. A Mission linked to a GitHub issue closes that issue through sync.","available":true,"unavailable_reason":""},
          {"id":"retry","label":"Retry with the same settings","argv":["commandem","retry","--run","r-100"],"side_effects":"Stages a new queued run with the original settings. Nothing starts until the runner does.","available":true,"unavailable_reason":""},
-         {"id":"new_task","label":"Stage a new task with a tighter brief","argv":["commandem","enqueue","--mission","Pathem@m-1a2b3c4d","--","Pathem"],"runnable":false,"needs_input":"task text, appended as the last argument","side_effects":"Stages a new task. Nothing runs yet.","available":true,"unavailable_reason":""},
+         {"id":"new_task","label":"Stage a new task with a tighter brief","argv":["commandem","enqueue","--mission","Nimbus@m-1a2b3c4d","--","Nimbus"],"runnable":false,"needs_input":"task text, appended as the last argument","side_effects":"Stages a new task. Nothing runs yet.","available":true,"unavailable_reason":""},
          {"id":"merge","label":"Merge branch","argv":["commandem","workbench"],"side_effects":"Opens Review & Merge.","available":\(merge && branch),"unavailable_reason":"\(merge && branch ? "" : "Nothing to merge: no branch was recorded.")"},
          {"id":"discard","label":"Discard branch","argv":[],"side_effects":"Deletes the branch.","available":\(branch),"unavailable_reason":"\(branch ? "" : "No branch was recorded.")"},
          {"id":"replay","label":"Replay","argv":["commandem","replay","r-100"],"side_effects":"Read only.","available":true,"unavailable_reason":""},
-         {"id":"park","label":"Park Mission","argv":["commandem","roadmap","Pathem","--set","3","--status","parked"],"side_effects":"Moves the Mission to parked.","available":false,"unavailable_reason":"The Mission is already done."}]
+         {"id":"park","label":"Park Mission","argv":["commandem","roadmap","Nimbus","--set","3","--status","parked"],"side_effects":"Moves the Mission to parked.","available":false,"unavailable_reason":"The Mission is already done."}]
         """
     }
 
     private static func make(result: String, gate: String, changes: String, cost: String,
                              mission: String, evidence: String, failure: String, nextJSON: String) -> String {
         """
-        {"debrief":{"schema_version":1,"run_id":"r-100","project":"Pathem","kind":"autopilot","mission_ref":"Pathem@m-1a2b3c4d",
+        {"debrief":{"schema_version":1,"run_id":"r-100","project":"Nimbus","kind":"autopilot","mission_ref":"Nimbus@m-1a2b3c4d",
          "asked_for":{"task":"Add retry with backoff to the sync worker and cover it with a test.","mission_title":"Sync worker is resilient"},
          "who":{"agent":"example-agent","model":"large","effort":"high","account":"work"},
          "started_at":"2026-11-04T09:00:00Z","ended_at":"2026-11-04T09:14:00Z","duration_seconds":840,
@@ -79,18 +80,18 @@ enum DebriefFixture {
         evidence: #"{"state":"recorded","missing":[]}"#,
         failure: "[]", nextJSON: next(merge: true))
 
-    /// CAPTURED from the real gated demo run 1793833529 (passed outcome gate) after the turns/stopped_by fix.
+    /// Modeled on a gated demo run 1790000000 (passed outcome gate) after the turns/stopped_by fix.
     static let realGatedPassed = #"""
 {
  "debrief": {
   "schema_version": 1,
-  "run_id": "1793833529-f8d3a771923d",
-  "project": "Project7",
+  "run_id": "1790000000-a1b2c3d4e5f6",
+  "project": "Acme Web",
   "kind": "runner",
-  "mission_ref": "Project7@m-162d66e4",
+  "mission_ref": "Acme Web@m-5d3c1a02",
   "asked_for": {
-   "task": "README: remove the stale roadmap phase range README.md says the roadmap is 'milestones M1-M3, phases 0-7', but commandem.toml lists phases up to 10 at HEAD (and more in uncommitted work). Fix the sentence so it cannot be wrong: state the current range or just point at commandem.toml. README.md only.",
-   "mission_title": "README: remove the stale roadmap phase range"
+   "task": "README: remove the stale version range. The README says the project supports versions 1 to 3, but the manifest lists up to 5. Fix the sentence so it cannot be wrong: state the current range or point at the manifest. README only.",
+   "mission_title": "README: remove the stale version range"
   },
   "who": {
    "agent": "example-agent",
@@ -109,13 +110,13 @@ enum DebriefFixture {
   "gate": {
    "state": "passed",
    "source": "outcome_gate",
-   "name": "readme-roadmap-range",
+   "name": "readme-version-range",
    "evidence": "1 claim(s) passed",
    "evidence_age_seconds": 235
   },
   "changes": {
    "state": "known",
-   "branch": "polaris/approve-Project7-20261104-180547-7a88",
+   "branch": "polaris/approve-acme-web-20261104-180547-7a88",
    "files": 1,
    "insertions": 1,
    "deletions": 2,
@@ -151,11 +152,11 @@ enum DebriefFixture {
     "argv": [
      "commandem",
      "roadmap",
-     "Project7",
+     "Acme Web",
      "--set",
      "16",
      "--expect-id",
-     "m-162d66e4",
+     "m-5d3c1a02",
      "--status",
      "done"
     ],
@@ -182,9 +183,9 @@ enum DebriefFixture {
      "commandem",
      "enqueue",
      "--mission",
-     "Project7@m-162d66e4",
+     "Acme Web@m-5d3c1a02",
      "--",
-     "Project7"
+     "Acme Web"
     ],
     "side_effects": "Stages a queued run for the project; nothing starts until the runner. Not directly runnable: argv is the command without the task text, which a person must write and append as the last argument.",
     "available": true,
@@ -199,11 +200,11 @@ enum DebriefFixture {
     "argv": [
      "commandem",
      "roadmap",
-     "Project7",
+     "Acme Web",
      "--set",
      "16",
      "--expect-id",
-     "m-162d66e4",
+     "m-5d3c1a02",
      "--status",
      "later"
     ],
@@ -239,7 +240,7 @@ enum DebriefFixture {
     "argv": [
      "commandem",
      "replay",
-     "1793833529-f8d3a771923d"
+     "1790000000-a1b2c3d4e5f6"
     ],
     "side_effects": "Read-only.",
     "available": true,
@@ -562,3 +563,4 @@ enum DebriefFixture {
 
     static func decoded(_ json: String) -> DebriefData? { DebriefDoc.decode(Data(json.utf8)) }
 }
+#endif

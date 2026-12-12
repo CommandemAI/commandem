@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 import SwiftUI
 
@@ -689,3 +690,4 @@ enum ChatLookCohort {
             ["dark", "light"].flatMap { scheme in ["900", "1400"].map { "39-chatlook-notes-\(look)-\(scheme)-\($0).png" } }
         }
 }
+#endif

@@ -7,7 +7,7 @@ final class ApprovalNotificationTests: XCTestCase {
     }
 
     func testOnlyNewApprovalIDsProduceNotifications() {
-        let incoming = [item("seen"), item("fresh"), item("other", project: "Pathem")]
+        let incoming = [item("seen"), item("fresh"), item("other", project: "Nimbus")]
         XCTAssertEqual(
             approvalNotificationCandidates(notified: ["seen"], incoming: incoming).map(\.id),
             ["fresh", "other"])
@@ -24,11 +24,11 @@ final class ApprovalNotificationTests: XCTestCase {
     }
 
     func testClickRouteRequiresFreshExactApproval() throws {
-        let data = try JSONEncoder().encode([item("a1"), item("a2", project: "Pathem")])
+        let data = try JSONEncoder().encode([item("a1"), item("a2", project: "Nimbus")])
         XCTAssertTrue(ApprovalNotificationRoute.contains(
             data, reference: "a1", project: "Commandem"))
         XCTAssertFalse(ApprovalNotificationRoute.contains(
-            data, reference: "a1", project: "Pathem"))
+            data, reference: "a1", project: "Nimbus"))
         XCTAssertFalse(ApprovalNotificationRoute.contains(
             data, reference: "stale", project: "Commandem"))
         XCTAssertFalse(ApprovalNotificationRoute.contains(

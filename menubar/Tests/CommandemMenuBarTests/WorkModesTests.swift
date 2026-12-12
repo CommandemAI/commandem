@@ -200,7 +200,7 @@ final class WorkModesTests: XCTestCase {
 
     @MainActor func testLoadoutSettingsLaysOutInASettingsPane() {
         let host = NSHostingView(rootView: WorkModesManagerView(
-            projects: ["Commandem", "Pathem"], commandemPath: nil))
+            projects: ["Commandem", "Nimbus"], commandemPath: nil))
         host.frame = NSRect(x: 0, y: 0, width: 760, height: 700)
         host.layoutSubtreeIfNeeded()
         XCTAssertFalse(host.subviews.isEmpty)

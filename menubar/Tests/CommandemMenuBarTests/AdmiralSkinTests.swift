@@ -55,13 +55,13 @@ final class AdmiralSkinTests: XCTestCase {
     }
 
     /// The exact shape Go posts (internal/admiral/steps.go stepMessage).
-    private let post = "@Admiral [commandem owner step t-0a1b2c3d] Owner step from Pathem: Pick the release channel\n\n"
+    private let post = "@Admiral [commandem owner step t-0a1b2c3d] Owner step from Nimbus: Pick the release channel\n\n"
         + "Show this step to the owner as written, with its options, and wait for their reply. Do not answer for them and do not act on it yourself; the app relays the reply to the lane that asked.\n\n"
-        + "Project: Pathem | Kind: decision | Waiting: 2h\n\nStable reaches everyone at once."
+        + "Project: Nimbus | Kind: decision | Waiting: 2h\n\nStable reaches everyone at once."
 
     func testOwnerStepPostParsesToAnInsetCardWithoutTheInstruction() throws {
         let card = try XCTUnwrap(FleetRelayCard.parse(post))
-        XCTAssertEqual(card.project, "Pathem")
+        XCTAssertEqual(card.project, "Nimbus")
         XCTAssertEqual(card.title, "Pick the release channel")
         XCTAssertTrue(card.body.contains("Stable reaches everyone"))
         XCTAssertFalse(card.body.contains("Show this step to the owner"), "the instruction to the Admiral is not for the owner")

@@ -130,6 +130,7 @@ enum ClickWindowCapture {
     }
 
     /// Builds the fixtures against the real clock so ages read as minutes.
+#if DEBUG
     static func install() {
         seedMidnightTheme()
         BridgeFixtures.nowOverride = Date()
@@ -248,6 +249,9 @@ enum ClickWindowCapture {
             pullRequests: [],
             decided: ReviewDecided(period: "7 days", count: 11, merged: 9, rejected: 2, estimatedCostUSD: nil))
     }
+#else
+    static func install() {}
+#endif
 
     /// A capture that forgets the active-theme marker renders the default
     /// palette, not Midnight (seen 2026-11-19). The marker is written here so a
@@ -264,6 +268,7 @@ enum ClickWindowCapture {
 
     /// Harness-only: a busy, healthy Harbor Desk Overview (checks passing, agents
     /// running, known token totals, dated activity). Never runs in the shipped app.
+#if DEBUG
     static func overviewInputs(_ base: ProjectOverviewInputs) -> ProjectOverviewInputs {
         typealias D = ProjectOverviewSnapshotData
         let now = Date()
@@ -328,4 +333,7 @@ enum ClickWindowCapture {
         }
         return out
     }
+#else
+    static func overviewInputs(_ base: ProjectOverviewInputs) -> ProjectOverviewInputs { base }
+#endif
 }

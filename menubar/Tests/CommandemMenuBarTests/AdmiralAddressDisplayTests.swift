@@ -15,9 +15,9 @@ final class AdmiralAddressDisplayTests: XCTestCase {
     }
 
     func testInjectedAdmiralPostsKeepTheirBracketedForm() {
-        let step = "@Admiral [commandem owner step t-0a1b2c3d] Owner step from Pathem: Pick"
+        let step = "@Admiral [commandem owner step t-0a1b2c3d] Owner step from Nimbus: Pick"
         XCTAssertEqual(body(step), step, "owner-step posts and handoffs are matched on this prefix")
-        XCTAssertEqual(body("@Admiral [from project Pathem] ship it"), "@Admiral [from project Pathem] ship it")
+        XCTAssertEqual(body("@Admiral [from project Nimbus] ship it"), "@Admiral [from project Nimbus] ship it")
     }
 
     func testOtherTextAndRolesAreUnchanged() {

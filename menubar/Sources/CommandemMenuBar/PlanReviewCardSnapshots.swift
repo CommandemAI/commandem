@@ -25,12 +25,12 @@ extension Snapshot {
             + ["", "## Verification", "- `go test ./internal/sync/...`", "- Run the soak and compare the idle wakeups."]).joined(separator: "\n")
 
         func facts(_ build: (inout PlanReviewFacts) -> Void) -> PlanReviewFacts {
-            var f = PlanReviewFacts(); f.project = "Project7"; f.askedAt = when
+            var f = PlanReviewFacts(); f.project = "Acme Web"; f.askedAt = when
             build(&f); return f
         }
         let owner = facts {
             $0.task = "Rename the Overview tab to Home everywhere in the web client. Keep the old route working for a release."
-            $0.requestedBy = "owner"; $0.requestedFrom = "Project7 chat"
+            $0.requestedBy = "owner"; $0.requestedFrom = "Acme Web chat"
             $0.agent = "claude"; $0.model = "sonnet"; $0.effort = "medium"
             $0.files = PlanReviewFacts.files(inPlan: shortPlan)
             $0.tokens = 3_800; $0.enforcedBy = "deny_list"
@@ -52,7 +52,7 @@ extension Snapshot {
 
         func card(_ f: PlanReviewFacts, plan: String, run: String, _ ui: PlanApprovalUI) -> AgentPlanCard {
             AgentPlanCard(runID: run, task: f.task, commandemPath: nil, initialPlan: plan,
-                          initialRevision: run.isEmpty ? "sha256:fixture" : nil, project: "Project7",
+                          initialRevision: run.isEmpty ? "sha256:fixture" : nil, project: "Acme Web",
                           initialFacts: f, approval: ui, onApprove: {}, onEdit: { _ in })
         }
         let cases: [(String, AgentPlanCard, CGFloat)] = [

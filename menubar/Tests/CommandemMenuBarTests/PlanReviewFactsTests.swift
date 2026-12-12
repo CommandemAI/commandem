@@ -13,8 +13,8 @@ final class PlanReviewFactsTests: XCTestCase {
         XCTAssertEqual(f.askerPhrase, "Started by an orchestrate run across projects")
         f.kind = nil; f.unattended = false; f.originSignal = "checks-failing"
         XCTAssertEqual(f.askerPhrase, "Started with signal checks failing")
-        f.originSignal = nil; f.requestedBy = "owner"; f.requestedFrom = "Project7 chat"
-        XCTAssertEqual(f.askerPhrase, "Asked by you from the Project7 chat")
+        f.originSignal = nil; f.requestedBy = "owner"; f.requestedFrom = "Acme Web chat"
+        XCTAssertEqual(f.askerPhrase, "Asked by you from the Acme Web chat")
     }
 
     func testWhyIsFirstSentenceCappedAndExpandable() {
@@ -45,7 +45,7 @@ final class PlanReviewFactsTests: XCTestCase {
 
     func testDecodesRunRecordAndStoredPreview() throws {
         let run = ##"{"run":{"run_id":"r","task":"T","agent":"claude","model":"opus","kind":"conduct","enqueued_at":"2026-11-16T14:05:00Z","in_tokens":10,"out_tokens":5,"posture":{"enforced_by":"deny_list"}}}"##
-        let f = try XCTUnwrap(PlanReviewFacts.decode(run, project: "Project7", plan: ""))
+        let f = try XCTUnwrap(PlanReviewFacts.decode(run, project: "Acme Web", plan: ""))
         XCTAssertEqual(f.kind, "conduct"); XCTAssertEqual(f.tokens, 15); XCTAssertEqual(f.enforcedBy, "deny_list")
         XCTAssertNotNil(f.askedAt)
         let prev = ##"{"plan":{"project":"P","task":"T2","plan":"p","agent":"codex","created_at":"2026-11-16T14:05:00.123456Z"}}"##

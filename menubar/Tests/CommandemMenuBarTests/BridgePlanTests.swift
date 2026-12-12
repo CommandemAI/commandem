@@ -10,7 +10,7 @@ final class BridgePlanTests: XCTestCase {
     func testFixturesDecodeThroughTheRealDecoders() {
         let t = BridgeFixtures.trouble
         XCTAssertEqual(t.signals?.count, 8)
-        XCTAssertEqual(t.signals?.first { $0.id == "check:Pathem" }?.fix?.state, "staged")
+        XCTAssertEqual(t.signals?.first { $0.id == "check:Nimbus" }?.fix?.state, "staged")
         XCTAssertEqual(t.signals?.first { $0.id == "service:api" }?.tier, 1)
         XCTAssertEqual(t.runs.count, 6)
         XCTAssertEqual(t.runs.first { $0.id == "run-r2" }?.node, "studio")
@@ -104,11 +104,11 @@ final class BridgePlanTests: XCTestCase {
     }
 
     func testProjectScopeNeverLeaksAnotherProject() {
-        let p = plan(BridgeFixtures.trouble, .project("Pathem"))
-        for section in p.sections { for row in section.rows { XCTAssertEqual(row.project, "Pathem", "\(section.section) leaked \(row.id)") } }
+        let p = plan(BridgeFixtures.trouble, .project("Nimbus"))
+        for section in p.sections { for row in section.rows { XCTAssertEqual(row.project, "Nimbus", "\(section.section) leaked \(row.id)") } }
         XCTAssertNil(BridgePlan.section(.quota, in: p))
         XCTAssertTrue(BridgePlan.section(.squadrons, in: p)?.squadrons.isEmpty ?? true, "another project's squadron never leaks")
-        XCTAssertEqual(BridgePlan.section(.toReview, in: p)?.line, "To review: open Review for Pathem.",
+        XCTAssertEqual(BridgePlan.section(.toReview, in: p)?.line, "To review: open Review for Nimbus.",
                        "all-project finished counts are not shown as this project's")
     }
 
@@ -116,13 +116,13 @@ final class BridgePlanTests: XCTestCase {
         var input = BridgeFixtures.idle
         input.checks = .results(passing: 3, failing: 0)
         XCTAssertNil(BridgePlan.section(.checks, in: plan(input, .all)))
-        XCTAssertEqual(BridgePlan.section(.checks, in: plan(input, .project("Pathem")))?.line, "Checks: 3 passing")
+        XCTAssertEqual(BridgePlan.section(.checks, in: plan(input, .project("Nimbus")))?.line, "Checks: 3 passing")
         input.checks = .results(passing: 2, failing: 1)
-        XCTAssertNil(BridgePlan.section(.checks, in: plan(input, .project("Pathem"))))
+        XCTAssertNil(BridgePlan.section(.checks, in: plan(input, .project("Nimbus"))))
         input.checks = .unknown
-        XCTAssertEqual(BridgePlan.section(.checks, in: plan(input, .project("Pathem")))?.line, "Checks: unknown (no result recorded)")
+        XCTAssertEqual(BridgePlan.section(.checks, in: plan(input, .project("Nimbus")))?.line, "Checks: unknown (no result recorded)")
         input.checks = .noCommand
-        XCTAssertNil(BridgePlan.section(.checks, in: plan(input, .project("Pathem"))))
+        XCTAssertNil(BridgePlan.section(.checks, in: plan(input, .project("Nimbus"))))
     }
 
     func testFailedSourceIsNamedNotEmpty() {
@@ -154,9 +154,9 @@ final class BridgePlanTests: XCTestCase {
 
     func testOriginSignalLinksARunToItsSignalSummary() {
         var input = BridgeFixtures.trouble
-        input.runs.append(BridgeFixtures.run(id: "run-fix", project: "Pathem", task: "Fix go test", phase: "executing",
-                                             origin: "check:Pathem")!)
+        input.runs.append(BridgeFixtures.run(id: "run-fix", project: "Nimbus", task: "Fix go test", phase: "executing",
+                                             origin: "check:Nimbus")!)
         let row = BridgePlan.section(.running, in: plan(input))?.rows.first { $0.id == "run-fix" }
-        XCTAssertEqual(row?.forSummary, "Pathem: go test failing")
+        XCTAssertEqual(row?.forSummary, "Nimbus: go test failing")
     }
 }

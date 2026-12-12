@@ -38,11 +38,11 @@ final class AdoptedChatAccountTests: XCTestCase {
     }
 
     func testAdoptedChatKeepsTheTabsNamedAccountForRestart() throws {
-        try adopt(agent: "antigravity", saved: "example-account") { chat in
-            XCTAssertEqual(chat.startedAccount?.account, "example-account")
+        try adopt(agent: "antigravity", saved: "work-gmail") { chat in
+            XCTAssertEqual(chat.startedAccount?.account, "work-gmail")
             let args = CommandemChat.launchArguments(project: "p", mode: "default", resume: "s", fork: false,
                 model: "", effort: "", agent: "antigravity", account: chat.startedAccount?.account ?? "")
-            XCTAssertEqual(args.firstIndex(of: "--account").map { args[$0 + 1] }, "example-account", "\(args)")
+            XCTAssertEqual(args.firstIndex(of: "--account").map { args[$0 + 1] }, "work-gmail", "\(args)")
         }
     }
 
@@ -62,13 +62,13 @@ final class AdoptedChatAccountTests: XCTestCase {
 
     /// A restart of an adopted chat keeps all four: account, mode, model, effort.
     func testAdoptedChatKeepsSavedModeModelAndEffortForRestart() throws {
-        try adopt(agent: "antigravity", saved: "example-account", prepare: { project, key in
+        try adopt(agent: "antigravity", saved: "work-gmail", prepare: { project, key in
             ChatModePrefs.setMode("bypassPermissions", for: project, agent: "antigravity", preferenceKey: key)
             ChatModelPrefs.setModel("gemini-4-carbon-low", for: project, agent: "antigravity", preferenceKey: key)
             ChatEffortPrefs.setEffort("high", for: project, agent: "antigravity", preferenceKey: key)
         }) { chat in
             let a = chat.startArgsForRestart
-            XCTAssertEqual(a?.account, "example-account")
+            XCTAssertEqual(a?.account, "work-gmail")
             XCTAssertEqual(a?.mode, "bypassPermissions")
             XCTAssertEqual(a?.model, "gemini-4-carbon-low")
             XCTAssertEqual(a?.effort, "high")

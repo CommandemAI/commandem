@@ -133,7 +133,7 @@ final class SwarmLiveDocTests: XCTestCase {
         report.workers = [
             SwarmsModel.ReportWorker(id: "w1", project: "Commandem", surface: "local", task: "t1",
                                      state: "launched", run_id: "r-1", phase: "done", passed: true),
-            SwarmsModel.ReportWorker(id: "w2", project: "Pathem", surface: "local", task: "t2",
+            SwarmsModel.ReportWorker(id: "w2", project: "Nimbus", surface: "local", task: "t2",
                                      state: "launched", run_id: "r-2", phase: "killed", passed: false),
         ]
         let s = String(SwarmLiveDoc.docText(record: nil, report: report).characters)

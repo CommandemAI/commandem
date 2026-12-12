@@ -244,7 +244,7 @@ final class AgentAccountProfilesTests: XCTestCase {
     func testAccountProfileHubLaysOutWithLoadoutAccess() {
         let host = NSHostingView(rootView: ProviderAccountView(
             provider: "codex", account: "default",
-            projects: ["Commandem", "Pathem"], commandemPath: nil))
+            projects: ["Commandem", "Nimbus"], commandemPath: nil))
         host.frame = NSRect(x: 0, y: 0, width: 600, height: 760)
         host.layoutSubtreeIfNeeded()
         XCTAssertFalse(host.subviews.isEmpty)

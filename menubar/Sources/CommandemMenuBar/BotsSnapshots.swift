@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 
 // Snapshot cases for the Bots section: the section (personas and the template
@@ -138,3 +139,4 @@ extension Snapshot {
       ]}}}
     """
 }
+#endif

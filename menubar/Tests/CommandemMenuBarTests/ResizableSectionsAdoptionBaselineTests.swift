@@ -293,7 +293,7 @@ final class ResizableSectionsAdoptionBaselineTests: XCTestCase {
     // moment this starts passing, rather than silently staying green.
     func testRunnerMountsItsAdjustableNativeSections() throws {
         try XCTExpectFailure("""
-            Order-dependent test-harness gap (Mission: m-6719091c, Phase B \
+            Order-dependent test-harness gap (Mission: m-889ec9fa, Phase B \
             follow-up), proven NOT to be the window-precondition hypothesis \
             and NOT a Task-completion/timing issue: `RunnerPanelView.
             loadStatus()` completes in about 5ms (timestamped instrumentation \
@@ -313,7 +313,7 @@ final class ResizableSectionsAdoptionBaselineTests: XCTestCase {
             Text sits inside a ScrollView) not publishing to this file's AX \
             traversal (`nodes(in:)`/`accessibilityChildren()`) when `.runner` \
             is the first/only adopter mounted in the process. Root-causing \
-            this is tracked as a roadmap task under Mission m-6719091c. If \
+            this is tracked as a roadmap task under Mission m-889ec9fa. If \
             this test starts passing, that gap was resolved (or no longer \
             applies) -- remove this expectation.
             """, strict: true) {

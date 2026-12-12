@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 
 /// Fixtures for the trust-state snapshot cases (21m/21n Mission rows, 44h/44i
@@ -138,3 +139,4 @@ enum SnapshotTrustStates {
         .padding()
     }
 }
+#endif

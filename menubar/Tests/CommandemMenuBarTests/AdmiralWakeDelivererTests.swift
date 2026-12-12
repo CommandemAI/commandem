@@ -33,7 +33,7 @@ final class AdmiralWakeDelivererTests: XCTestCase {
             case "wakes":
                 let since = Int(args.last ?? "0") ?? 0
                 let items = _wakes.filter { $0 > since }.sorted().map {
-                    #"{"seq":\#($0),"escalations":[{"id":"e\#($0)","trigger":"T3","level":2,"project":"Pathem","subject":"Lane \#($0) stalled","evidence":"no beat","since":"x","source_ref":"squadron:s"}],"coalesced":1}"#
+                    #"{"seq":\#($0),"escalations":[{"id":"e\#($0)","trigger":"T3","level":2,"project":"Nimbus","subject":"Lane \#($0) stalled","evidence":"no beat","since":"x","source_ref":"squadron:s"}],"coalesced":1}"#
                 }
                 return ok(#"{"wakes":[\#(items.joined(separator: ","))]}"#)
             case "ack":

@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 
 // Fixture inputs for the Bridge and Review documents (build order 18, B2).
@@ -77,8 +78,8 @@ enum BridgeFixtures {
                 project: "Docs Site"),
          signal(id: "quota:claude", kind: "capacity", state: "ok", severity: "healthy", summary: "weekly window",
                 provider: "claude", usedPct: 37),
-         signal(id: "health:Pathem", kind: "project-health", state: "fail", severity: "warning",
-                summary: "Pathem has hygiene findings", project: "Pathem"),
+         signal(id: "health:Nimbus", kind: "project-health", state: "fail", severity: "warning",
+                summary: "Nimbus has hygiene findings", project: "Nimbus"),
          signal(id: "health:Commandem", kind: "project-health", state: "fail", severity: "warning",
                 summary: "Commandem has hygiene findings", project: "Commandem")].compactMap { $0 }
     }
@@ -90,7 +91,7 @@ enum BridgeFixtures {
     }
 
     private static var waitingItems: [NeedsYouItem] {
-        [NeedsYouItem(id: "plan-1", kind: .plan, project: "Pathem", reason: "Plan ready to approve", age: "12m", ref: "run-plan-1"),
+        [NeedsYouItem(id: "plan-1", kind: .plan, project: "Nimbus", reason: "Plan ready to approve", age: "12m", ref: "run-plan-1"),
          NeedsYouItem(id: "fail-1", kind: .failedRun, project: "Commandem", reason: "Run failed: max-turns", age: "3h", ref: "run-fail-1"),
          NeedsYouItem(id: "tool-1", kind: .approval, project: "Docs Site", reason: "Bash: git push origin main", age: "1m", ref: "appr-1")]
     }
@@ -99,10 +100,10 @@ enum BridgeFixtures {
         var input = idle
         input.needsYou = waitingItems
         input.runs = [
-            run(id: "run-plan-1", project: "Pathem", task: "Tighten the retry path and add its test", phase: "awaiting-approval", minutesAgo: 12),
+            run(id: "run-plan-1", project: "Nimbus", task: "Tighten the retry path and add its test", phase: "awaiting-approval", minutesAgo: 12),
             run(id: "run-r1", project: "Commandem", task: "Port the receipts pane to one document", phase: "executing", live: "editing ReceiptsView.swift", minutesAgo: 41),
             run(id: "run-r2", project: "Docs Site", task: "Fix broken anchors", phase: "planning", node: "studio", minutesAgo: 6),
-            run(id: "run-q1", project: "Pathem", task: "Bump dependencies", phase: "queued"),
+            run(id: "run-q1", project: "Nimbus", task: "Bump dependencies", phase: "queued"),
             run(id: "run-q2", project: "Data Pipeline", task: "Add a schema test", phase: "queued"),
             run(id: "run-q3", project: "Commandem", task: "Write the release notes", phase: "queued"),
         ].compactMap { $0 }
@@ -119,9 +120,9 @@ enum BridgeFixtures {
             signal(id: "service:api", kind: "service", state: "down", severity: "critical",
                    summary: "api.example.com is down", evidence: "HTTP 503 for 3 checks in a row",
                    project: "Data Pipeline", tier: 1, minutesAgo: 22),
-            signal(id: "check:Pathem", kind: "attention", state: "failing", severity: "critical",
-                   summary: "Pathem: go test failing", evidence: "FAIL TestRetry (0.02s)",
-                   project: "Pathem", tier: 1, fixState: "staged", fixRun: "run-plan-1", minutesAgo: 35),
+            signal(id: "check:Nimbus", kind: "attention", state: "failing", severity: "critical",
+                   summary: "Nimbus: go test failing", evidence: "FAIL TestRetry (0.02s)",
+                   project: "Nimbus", tier: 1, fixState: "staged", fixRun: "run-plan-1", minutesAgo: 35),
             signal(id: "quota:codex", kind: "capacity", state: "limited", severity: "warning",
                    summary: "weekly window is limited", provider: "codex", tier: 1, usedPct: 91),
             signal(id: "node:cloud", kind: "node", state: "offline", severity: "critical",
@@ -146,7 +147,7 @@ enum BridgeFixtures {
         [receipt(id: "run-d1", project: "Commandem", task: "Port the receipts pane to one document", reason: "done",
                  branch: "agent/receipts-doc", branchState: "open", minutesAgo: 25, agent: "claude", model: "sonnet",
                  trust: "unverified", trustState: "check_passed_unproven", trustLabel: "Check passed, not shown to discriminate"),
-         receipt(id: "run-d2", project: "Pathem", task: "Retry the flaky upload test", reason: "error", minutesAgo: 70,
+         receipt(id: "run-d2", project: "Nimbus", task: "Retry the flaky upload test", reason: "error", minutesAgo: 70,
                  agent: "codex", model: "gpt-5"),
          receipt(id: "run-d3", project: "Docs Site", task: "Fix broken anchors in the guide", reason: "done", minutesAgo: 140,
                  agent: "gemini", model: "gemini-3-pro", trust: "unverified", trustState: "no_check", trustLabel: "No check ran"),
@@ -155,7 +156,7 @@ enum BridgeFixtures {
          receipt(id: "run-d5", project: "Commandem", task: "Rename the log tab", reason: "done", branch: "agent/rename",
                  branchState: "merged", minutesAgo: 600, agent: "claude", model: "sonnet",
                  trust: "unverified", trustState: "declared_done", trustLabel: "Done, not checked"),
-         receipt(id: "run-d6", project: "Pathem", task: "Bump dependencies", reason: "max-turns", minutesAgo: 2000,
+         receipt(id: "run-d6", project: "Nimbus", task: "Bump dependencies", reason: "max-turns", minutesAgo: 2000,
                  agent: "codex", model: "gpt-5"),
         ].compactMap { $0 }
     }
@@ -190,7 +191,7 @@ enum BridgeFixtures {
             return i
         }
         input.runs = [
-            run(id: "run-plan-1", project: "Pathem", task: "Tighten the retry path and add its test", phase: "awaiting-approval",
+            run(id: "run-plan-1", project: "Nimbus", task: "Tighten the retry path and add its test", phase: "awaiting-approval",
                 minutesAgo: 12, agent: "claude", model: "opus"),
             run(id: "run-r1", project: "Commandem", task: "Port the receipts pane to one document", phase: "executing",
                 live: "editing ReceiptsView.swift", minutesAgo: 41, agent: "claude", model: "sonnet", account: "personal"),
@@ -198,7 +199,7 @@ enum BridgeFixtures {
                 live: "reading guide/index.md", minutesAgo: 6, agent: "codex", model: "gpt-5", account: "work"),
             run(id: "run-r3", project: "Data Pipeline", task: "Backfill the schema test fixtures", phase: "executing",
                 live: "running go test ./schema/...", minutesAgo: 18, agent: "gemini", model: "gemini-3-pro"),
-            run(id: "run-q1", project: "Pathem", task: "Bump dependencies", phase: "queued", agent: "codex", model: "gpt-5"),
+            run(id: "run-q1", project: "Nimbus", task: "Bump dependencies", phase: "queued", agent: "codex", model: "gpt-5"),
             run(id: "run-q2", project: "Data Pipeline", task: "Add a schema test", phase: "queued", agent: "claude", model: "sonnet"),
             run(id: "run-q3", project: "Commandem", task: "Write the release notes", phase: "queued", agent: "claude", model: "haiku"),
         ].compactMap { $0 }
@@ -208,14 +209,14 @@ enum BridgeFixtures {
         input.failedRecent = recentReceipts.filter { ReviewPlan.isFailure($0.reason) && $0.run_id != "run-d6" }
         input.fleet = fleet
         input.finished = BridgeFinished(count: 5, failed: 2, withBranch: 2, since: "2 days ago", project: nil,
-                                        failedLastDay: 2, failedLastDayByProject: ["Pathem": 1, "Data Pipeline": 1])
+                                        failedLastDay: 2, failedLastDayByProject: ["Nimbus": 1, "Data Pipeline": 1])
         return input
     }
 
     /// Far more items than the caps: every section must stay bounded.
     static var dashboardMany: BridgeInput {
         var input = dashboardBusy
-        let projects = ["Commandem", "Pathem", "Docs Site", "Data Pipeline"]
+        let projects = ["Commandem", "Nimbus", "Docs Site", "Data Pipeline"]
         input.needsYou = (0..<30).map { i in
             NeedsYouItem(id: "tool-\(i)", kind: .approval, project: projects[i % 4],
                          reason: "Bash: make deploy target \(i + 1)", age: "\(i + 1)m", ref: "appr-\(i)")
@@ -234,7 +235,7 @@ enum BridgeFixtures {
                             lastActivity: ago(3), lastSummary: "Port the receipts pane to one document",
                             mission: BridgeMissionProgress(title: "Bridge absorbs Home", deadline: .atRisk),
                             aheadOfUpstream: 3, uncommitted: true),
-         BridgeFleetProject(name: "Pathem", colorHex: "#4dd5a7", monogram: "P",
+         BridgeFleetProject(name: "Nimbus", colorHex: "#4dd5a7", monogram: "P",
                             lastActivity: ago(12), checksFailing: 1,
                             mission: BridgeMissionProgress(title: "Retry the upload path", deadline: .late)),
          BridgeFleetProject(name: "Docs Site", colorHex: "#ff8a5c", monogram: "D", lastActivity: ago(6)),
@@ -292,11 +293,11 @@ enum BridgeFixtures {
     static var dashboardFailedActions: BridgeInput {
         var input = dashboardEmpty
         input.finished = BridgeFinished(count: 2, failed: 2, withBranch: 1, since: "yesterday", project: nil,
-                                        failedLastDay: 2, failedLastDayByProject: ["Pathem": 2])
+                                        failedLastDay: 2, failedLastDayByProject: ["Nimbus": 2])
         input.failedRuns = [
-            BridgeFinishedRun(id: "run-f1", project: "Pathem", task: "Migrate the store", outcome: "Failed",
+            BridgeFinishedRun(id: "run-f1", project: "Nimbus", task: "Migrate the store", outcome: "Failed",
                               failed: true, finishedAt: "2026-12-06T10:00:00Z", who: "", runID: "run-f1", branch: "agent/store"),
-            BridgeFinishedRun(id: "run-f2", project: "Pathem", task: "Tidy the readme", outcome: "Stopped",
+            BridgeFinishedRun(id: "run-f2", project: "Nimbus", task: "Tidy the readme", outcome: "Stopped",
                               failed: true, finishedAt: "2026-12-06T08:30:00Z", who: "", runID: "run-f2", branch: nil)]
         return input
     }
@@ -322,7 +323,7 @@ enum BridgeFixtures {
     /// Sidebar identities for the dashboard snapshots (invented colors and emoji).
     static var avatars: [String: ProjectAvatar] {
         ["Commandem": ProjectAvatar(emoji: nil, colorHex: "#7c9cff", monogram: "C", size: 22),
-         "Pathem": ProjectAvatar(emoji: nil, colorHex: "#4dd5a7", monogram: "P", size: 22),
+         "Nimbus": ProjectAvatar(emoji: nil, colorHex: "#4dd5a7", monogram: "P", size: 22),
          "Docs Site": ProjectAvatar(emoji: nil, colorHex: "#ff8a5b", monogram: "D", size: 22),
          "Data Pipeline": ProjectAvatar(emoji: nil, colorHex: "#c792ea", monogram: "D", size: 22)]
     }
@@ -428,9 +429,9 @@ enum BridgeFixtures {
             receipts: [
                 receipt(id: "run-b1", project: "Commandem", task: "Move the roadmap done tail to one document", reason: "done",
                         branch: "agent/roadmap-doc", branchState: "open", diffStat: "6 files changed, 310 insertions(+)", minutesAgo: 90),
-                receipt(id: "run-b2", project: "Pathem", task: "Retry the flaky upload test", reason: "done",
+                receipt(id: "run-b2", project: "Nimbus", task: "Retry the flaky upload test", reason: "done",
                         branch: "agent/upload-retry", branchState: nil, diffStat: "2 files changed, 41 insertions(+)", minutesAgo: 200,
-                        origin: "check:Pathem"),
+                        origin: "check:Nimbus"),
                 receipt(id: "run-f1", project: "Docs Site", task: "Rebuild the sitemap", reason: "error", minutesAgo: 300),
                 receipt(id: "run-m1", project: "Commandem", task: "Rename the log tab", reason: "done",
                         branch: "agent/rename", branchState: "merged", minutesAgo: 400),
@@ -453,7 +454,7 @@ enum BridgeFixtures {
                     branch: "agent/spelling", branchState: "open", diffStat: "5 files changed, 8 insertions(+), 8 deletions(-)",
                     minutesAgo: 180, agent: "claude", model: "sonnet", trust: "unverified", trustState: "declared_done",
                     trustLabel: "Claimed, not checked", knownBy: "the agent reported done; no check ran on this receipt"),
-            receipt(id: "rv-2", project: "Pathem", task: "Retry the flaky upload test", reason: "done",
+            receipt(id: "rv-2", project: "Nimbus", task: "Retry the flaky upload test", reason: "done",
                     branch: "agent/upload-retry", branchState: "open", diffStat: "2 files changed, 41 insertions(+)",
                     minutesAgo: 60, agent: "codex", model: "gpt-5", trust: "unverified", trustState: "check_passed_unproven",
                     trustLabel: "Check passed, not shown to discriminate",
@@ -490,7 +491,7 @@ enum BridgeFixtures {
     static var reviewUnknownBranches: ReviewInput {
         var input = reviewDashboard
         input.receipts += [
-            receipt(id: "rv-u1", project: "Pathem", task: "Split the upload worker", reason: "done", branch: "agent/split",
+            receipt(id: "rv-u1", project: "Nimbus", task: "Split the upload worker", reason: "done", branch: "agent/split",
                     branchState: nil, diffStat: "4 files changed, 120 insertions(+)", minutesAgo: 240),
             receipt(id: "rv-u2", project: "Docs Site", task: "Move the guide index", reason: "done", branch: "agent/guide",
                     branchState: nil, minutesAgo: 500),
@@ -510,7 +511,7 @@ enum BridgeFixtures {
     static func scaled(runs n: Int) -> BridgeInput {
         var input = trouble
         input.runs = (0..<n).compactMap { i in
-            run(id: "scale-\(i)", project: ["Commandem", "Pathem", "Docs Site", "Data Pipeline"][i % 4],
+            run(id: "scale-\(i)", project: ["Commandem", "Nimbus", "Docs Site", "Data Pipeline"][i % 4],
                 task: "fixture task \(i + 1): tighten the retry path and its test",
                 phase: i % 3 == 0 ? "executing" : "queued", minutesAgo: i % 90)
         }
@@ -519,7 +520,7 @@ enum BridgeFixtures {
 
     static func scaledReview(receipts n: Int) -> ReviewInput {
         ReviewInput(receipts: (0..<n).compactMap { i in
-            receipt(id: "rv-\(i)", project: ["Commandem", "Pathem", "Docs Site", "Data Pipeline"][i % 4],
+            receipt(id: "rv-\(i)", project: ["Commandem", "Nimbus", "Docs Site", "Data Pipeline"][i % 4],
                     task: "fixture task \(i + 1): tighten the retry path and its test", reason: "done",
                     branch: "agent/fixture-\(i + 1)", branchState: "open",
                     diffStat: "\(i + 2) files changed, \(40 + i * 7) insertions(+)", minutesAgo: i % 200)
@@ -538,3 +539,4 @@ struct BridgeDocPreview: View {
         }
     }
 }
+#endif

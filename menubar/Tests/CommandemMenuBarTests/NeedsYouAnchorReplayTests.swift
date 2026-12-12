@@ -97,7 +97,7 @@ final class NeedsYouAnchorReplayTests: XCTestCase {
     }
 
     /// One case per Not-for-me shape in the local corpus from 2026-11-30
-    /// through 2026-12-05 (16 rows: 12 Pathem, 4 scarcrux.com). The stored
+    /// through 2026-12-05 (16 rows: 12 Nimbus, 4 scarcrux.com). The stored
     /// rows have text and no source kind or rule. None is a question, an
     /// options fence, or a hand-back, but each is long enough for matchTail,
     /// so an asked row pills it until the excerpt is required to be a real ask.

@@ -348,7 +348,7 @@ func buildAttnCorpus() []AttnCase {
 	cases = append(cases,
 		AttnCase{
 			Name: "exclusion/error-but-excluded",
-			Project: project.Project{Name: "project0", Error: "Traceback (most recent call last): ...",
+			Project: project.Project{Name: "demo-app", Error: "Traceback (most recent call last): ...",
 				AttentionExcluded: true, AttentionExcludedTag: "research-fixture",
 			},
 			WantReason: ReasonNone,

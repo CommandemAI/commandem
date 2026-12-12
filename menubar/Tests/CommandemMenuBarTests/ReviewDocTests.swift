@@ -26,7 +26,7 @@ final class ReviewDocTests: XCTestCase {
 
     func testFailedWindowIsFortyEightHours() {
         var input = BridgeFixtures.review
-        input.receipts.append(BridgeFixtures.receipt(id: "old", project: "Pathem", task: "old failure", reason: "error",
+        input.receipts.append(BridgeFixtures.receipt(id: "old", project: "Nimbus", task: "old failure", reason: "error",
                                                      minutesAgo: 49 * 60)!)
         let failed = sections(input).first { $0.section == .failedOrStopped }
         XCTAssertEqual(failed?.rows.map(\.id), ["run-f1"])
@@ -45,7 +45,7 @@ final class ReviewDocTests: XCTestCase {
         let t = text(BridgeFixtures.reviewEmpty)
         XCTAssertTrue(t.hasPrefix("Nothing to review."))
         XCTAssertTrue(t.contains("Runs from 7 days: 6 merged, 2 rejected, by run finish time"))
-        XCTAssertEqual(ReviewPlan.emptyLine(lastDecided: "Pathem, merged yesterday"), "Nothing to review. Last decided: Pathem, merged yesterday.")
+        XCTAssertEqual(ReviewPlan.emptyLine(lastDecided: "Nimbus, merged yesterday"), "Nothing to review. Last decided: Nimbus, merged yesterday.")
     }
 
     func testUnknownDecidedFactsReadUnknown() {
@@ -61,8 +61,8 @@ final class ReviewDocTests: XCTestCase {
     }
 
     func testProjectScopeKeepsOnlyThatProject() {
-        for section in sections(BridgeFixtures.review, .project("Pathem")) {
-            for row in section.rows { XCTAssertEqual(row.project, "Pathem") }
+        for section in sections(BridgeFixtures.review, .project("Nimbus")) {
+            for row in section.rows { XCTAssertEqual(row.project, "Nimbus") }
         }
     }
 

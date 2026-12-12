@@ -66,7 +66,7 @@ final class RoadmapDesignContractTests: XCTestCase {
                                         order: [0, 1], hiddenOpen: 0, doneCount: 0)
         XCTAssertEqual(cardCount(doc), missions.count + campaigns.count,
                        "expected one card per mission plus one per campaign -- a mission or "
-                       + "campaign with no card is the exact 'amateurish' regression (m-c17c2ddc)")
+                       + "campaign with no card is the exact 'amateurish' regression (m-a32f0b87)")
     }
 
     /// A glance with NO missions or campaigns draws no cards -- the count
@@ -93,7 +93,7 @@ final class RoadmapDesignContractTests: XCTestCase {
         for label in ["in flight", "queued", "at risk", "shipped"] {
             XCTAssertTrue(doc.string.contains(label),
                           "glance dropped the pulse stat \"\(label)\" -- this is the exact "
-                          + "'no pulse read' regression (m-f5cabd4c)")
+                          + "'no pulse read' regression (m-0b7a3094)")
         }
     }
 

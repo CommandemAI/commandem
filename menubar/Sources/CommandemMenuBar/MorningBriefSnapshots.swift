@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 
 // Snapshot cases for the Bridge's morning brief card (Mission m-179a8ce1):
@@ -19,10 +20,10 @@ enum MorningBriefSnapshotCatalog {
     static let busy = MorningBrief(
         day: "2026-12-04", headline: "2 finished, 1 failed, 3 waiting on you, nightly failing", quiet: false,
         landedCount: 2, landed: [MorningBriefLine(project: "Commandem", text: "fix the slot race"),
-                                 MorningBriefLine(project: "Pathem", text: "tidy the readme")],
+                                 MorningBriefLine(project: "Nimbus", text: "tidy the readme")],
         failedCount: 1, failed: [MorningBriefLine(project: "Commandem", text: "migrate the store (budget)")],
         stepsCount: 3, steps: [MorningBriefLine(project: "Commandem", text: "Pick the sample size"),
-                               MorningBriefLine(project: "Pathem", text: "Approve the release notes")],
+                               MorningBriefLine(project: "Nimbus", text: "Approve the release notes")],
         nightlyState: "failing", usageLines: ["work account: 91% used"], dismissed: false)
 
     static let quiet = MorningBrief(
@@ -56,3 +57,4 @@ extension Snapshot {
         }
     }
 }
+#endif

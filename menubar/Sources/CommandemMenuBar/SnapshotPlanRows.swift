@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 import SwiftUI
 
@@ -58,3 +59,4 @@ extension Snapshot {
         }
     }
 }
+#endif

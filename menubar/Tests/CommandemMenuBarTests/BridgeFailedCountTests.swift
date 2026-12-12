@@ -5,8 +5,8 @@ import XCTest
 final class BridgeFailedCountTests: XCTestCase {
     private let json = """
     {"morning_brief":{"day":"2026-12-06","headline":"1 failed","quiet":false,
-     "landed":[],"landed_count":1,"failed":[{"project":"Pathem","text":"broke"}],"failed_count":1,
-     "failed_window_hours":24,"failed_by_project":{"Pathem":1},
+     "landed":[],"landed_count":1,"failed":[{"project":"Nimbus","text":"broke"}],"failed_count":1,
+     "failed_window_hours":24,"failed_by_project":{"Nimbus":1},
      "owner_steps":{"count":0,"items":[]},"nightly":{"state":"passing"},"usage":[],"dismissed":false}}
     """
 
@@ -18,7 +18,7 @@ final class BridgeFailedCountTests: XCTestCase {
         let applied = try XCTUnwrap(BridgeLive.applyFailedCount(from: brief, to: receiptsOnly))
         XCTAssertEqual(applied.failedLastDay, brief.failedCount)
         XCTAssertEqual(applied.failedLastDay, 1)
-        XCTAssertEqual(applied.failedLastDayByProject, ["Pathem": 1])
+        XCTAssertEqual(applied.failedLastDayByProject, ["Nimbus": 1])
     }
 
     /// Behavioral red (main's own API): the tile path main ships is

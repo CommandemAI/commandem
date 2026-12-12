@@ -62,7 +62,7 @@ extension Snapshot {
             StorageCategory(kind: .designDrafts, title: "Design drafts", bytes: 6_400_000, files: 5,
                             limits: StorageInventory.limitsText(.designDrafts), children: [
                                 StorageEntry(key: "a", title: "Commandem", bytes: 4_200_000, files: 3),
-                                StorageEntry(key: "b", title: "Pathem", bytes: 2_200_000, files: 2)]),
+                                StorageEntry(key: "b", title: "Nimbus", bytes: 2_200_000, files: 2)]),
             StorageCategory(kind: .library, title: "Design reference library", bytes: 18_500_000, files: 9,
                             limits: StorageInventory.limitsText(.library), children: []),
             StorageCategory(kind: .chatPreviews, title: "Chat image previews", bytes: 41_000_000, files: 212,

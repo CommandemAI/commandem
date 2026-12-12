@@ -101,7 +101,7 @@ final class VoiceConfirmationSessionTests: XCTestCase {
     }
 
     private let queue = VoiceCommand(kind: .queue, project: nil)
-    private let snooze = VoiceCommand(kind: .snoozeProject, project: "Pathem")
+    private let snooze = VoiceCommand(kind: .snoozeProject, project: "Nimbus")
     private let stop = VoiceCommand(kind: .stopEverything, project: nil)
 
     // MARK: baseline flow
@@ -219,7 +219,7 @@ final class VoiceConfirmationSessionTests: XCTestCase {
     // MARK: (d) two-word phrases for state-changing commands
 
     func testStateChangingCommandsRejectSingleWordAffirmatives() {
-        for command in [snooze, VoiceCommand(kind: .openProject, project: "Pathem")] {
+        for command in [snooze, VoiceCommand(kind: .openProject, project: "Nimbus")] {
             for word in ["run", "yes", "confirm", "execute", "go"] {
                 XCTAssertNil(VoiceCommand.confirmation(in: word, for: command),
                              "\(word) must not authorize \(command.kind)")
@@ -235,7 +235,7 @@ final class VoiceConfirmationSessionTests: XCTestCase {
 
     func testReadOnlyCommandsKeepSingleWords() {
         for kind in [VoiceCommand.Kind.attention, .queue, .projectStatus] {
-            let command = VoiceCommand(kind: kind, project: "Pathem")
+            let command = VoiceCommand(kind: kind, project: "Nimbus")
             XCTAssertEqual(VoiceCommand.confirmation(in: "yes", for: command), .execute)
             XCTAssertEqual(VoiceCommand.confirmation(in: "run", for: command), .execute)
         }

@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 
 // Snapshot case for the member messages view: fixed fixture covering several
@@ -42,3 +43,4 @@ extension Snapshot {
         }
     }
 }
+#endif

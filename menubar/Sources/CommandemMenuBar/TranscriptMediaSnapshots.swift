@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 import AVFoundation
 import ImageIO
@@ -385,3 +386,4 @@ private struct TranscriptMediaFixtureView: View {
                                             : NSColor.white))
     }
 }
+#endif

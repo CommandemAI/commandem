@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 
 /// Contract-shaped fixtures for the launch card, written from BUILD_PLAN.md's
@@ -337,3 +338,4 @@ enum MissionLaunchFixtures {
 }
 """#
 }
+#endif

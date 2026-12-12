@@ -66,7 +66,7 @@ final class SidebarTreeTests: XCTestCase {
 
     // MARK: - Research fixtures + the "show" preference (2026-09-24)
 
-    /// Owner report 2026-09-24: benchmark-spike-v2-* and project0 filled the
+    /// Owner report 2026-09-24: benchmark-spike-v2-* and demo-app filled the
     /// sidebar mid-run. A fixture needs no parent to hide (unlike a
     /// workbench), but search still finds it.
     func testResearchFixtureHidesWithoutAParent() {
@@ -112,7 +112,7 @@ final class SidebarTreeTests: XCTestCase {
     }
 
     func testIsWorkbenchRejectsAnOrdinaryProjectOnAFeatureBranch() {
-        let ordinary = proj("Pathem", branch: "feature/agent-onboarding")
+        let ordinary = proj("Nimbus", branch: "feature/agent-onboarding")
         XCTAssertFalse(SidebarTree.isWorkbench(ordinary),
                        "only an EXACT agent/ prefix counts, not a branch that merely contains 'agent'")
     }

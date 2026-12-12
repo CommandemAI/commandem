@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 
 // Snapshot cases for the Admiral's staff card on the Bridge (Mission
@@ -91,3 +92,4 @@ extension Snapshot {
             .preferredColorScheme(dark ? .dark : .light)
     }
 }
+#endif

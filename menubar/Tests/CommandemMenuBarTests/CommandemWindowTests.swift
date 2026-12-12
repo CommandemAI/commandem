@@ -276,7 +276,7 @@ final class CommandemWindowTests: XCTestCase {
 
     func testCappedBadgeCountCapsAnyValueOverNineAtNinePlus() {
         // A real-world count (447 unread board messages on Commandem, 83 on
-        // Pathem) must never render as the raw number in a sidebar badge --
+        // Nimbus) must never render as the raw number in a sidebar badge --
         // that read as an urgent alert count rather than coordination
         // chatter. One shared formatter closes the gap: ProjectRow's
         // boardUnread badge used to render the raw Int with no cap at all

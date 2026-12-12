@@ -90,7 +90,7 @@ final class BridgeStaffTests: XCTestCase {
         XCTAssertFalse(derived.items.contains { if case .squadron = $0 { return true }; return false },
                        "the staff board is not also an ordinary squadron card")
         // Scoped to another project: nothing.
-        let other = BridgeDashboard.derive(input: input, scope: .project("Pathem"), debriefFailedOnly: false, now: BridgeFixtures.now)
+        let other = BridgeDashboard.derive(input: input, scope: .project("Nimbus"), debriefFailedOnly: false, now: BridgeFixtures.now)
         XCTAssertFalse(other.items.contains { if case .staff = $0 { return true }; return false })
     }
 

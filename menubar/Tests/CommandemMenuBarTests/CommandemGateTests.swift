@@ -6,13 +6,13 @@ final class CommandemGateTests: XCTestCase {
         let json = """
         {"schema_version":1,"project":"Commandem","contracts":[{
           "schema_version":1,"action":"list","project":"Commandem","working_directory":"/tmp/Commandem",
-          "path":".commandem/gates/m-014dd7ae.json","readiness":"preflighted","issues":[],"written":false,
-          "contract":{"format":"commandem.gate.contract","schema_version":1,"id":"m-014dd7ae","revision":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","title":"Gate Composer","project":"Commandem","mission_ref":"Commandem@m-014dd7ae","goal":"Prove completion","claims":[{"id":"completion","statement":"The feature works.","evidence":[{"id":"proof","kind":"test","description":"Focused tests pass."}],"checks":[{"id":"verify","kind":"command","evidence_ids":["proof"],"command":"go test ./...","working_directory":".","timeout_seconds":600,"expected":{"exit_code":0}}]}],"mutation_policy":{"change":["**"]},"aggregation":"all","failure_policy":"stop-honestly","limitations":["Does not prove production behavior."],"provenance":{"source":"user-authored","reviewed":true},"protected_inputs":[],"preflight":{"schema_version":1,"contract_id":"m-014dd7ae","contract_revision":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","check_set_hash":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","status":"passed","started_at":"2026-09-23T12:00:00Z","finished_at":"2026-09-23T12:00:01Z","checks":[]}}
+          "path":".commandem/gates/m-17ec004b.json","readiness":"preflighted","issues":[],"written":false,
+          "contract":{"format":"commandem.gate.contract","schema_version":1,"id":"m-17ec004b","revision":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","title":"Gate Composer","project":"Commandem","mission_ref":"Commandem@m-17ec004b","goal":"Prove completion","claims":[{"id":"completion","statement":"The feature works.","evidence":[{"id":"proof","kind":"test","description":"Focused tests pass."}],"checks":[{"id":"verify","kind":"command","evidence_ids":["proof"],"command":"go test ./...","working_directory":".","timeout_seconds":600,"expected":{"exit_code":0}}]}],"mutation_policy":{"change":["**"]},"aggregation":"all","failure_policy":"stop-honestly","limitations":["Does not prove production behavior."],"provenance":{"source":"user-authored","reviewed":true},"protected_inputs":[],"preflight":{"schema_version":1,"contract_id":"m-17ec004b","contract_revision":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","check_set_hash":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","status":"passed","started_at":"2026-09-23T12:00:00Z","finished_at":"2026-09-23T12:00:01Z","checks":[]}}
         }]}
         """
         let catalog = try JSONDecoder().decode(CommandemGate.Catalog.self, from: Data(json.utf8))
         let mission = CommandemRoadmapBoard.Mission(project: "Commandem", workingDir: "/tmp/Commandem",
-            missionID: "m-014dd7ae", index: 526, title: "Gate Composer", status: "now",
+            missionID: "m-17ec004b", index: 526, title: "Gate Composer", status: "now",
             note: nil, issue: nil, tasksDone: 4, tasksTotal: 6, due: nil)
         let entry = try XCTUnwrap(CommandemGate.attachedEntry(catalog, to: mission))
         XCTAssertEqual(entry.readiness, "preflighted")
@@ -20,7 +20,7 @@ final class CommandemGateTests: XCTestCase {
         XCTAssertEqual(entry.contract?.limitations, ["Does not prove production behavior."])
         let contract = try XCTUnwrap(entry.contract)
         XCTAssertEqual(CommandemGate.dispatchArgs(for: mission, contract: contract), [
-            "enqueue", "--gate", "m-014dd7ae", "--gate-revision",
+            "enqueue", "--gate", "m-17ec004b", "--gate-revision",
             "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "--role", "worker",
             "Commandem", "Gate Composer",

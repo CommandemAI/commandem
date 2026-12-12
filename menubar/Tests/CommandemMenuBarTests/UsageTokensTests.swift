@@ -34,8 +34,8 @@ final class UsageTokensTests: XCTestCase {
     func testArgumentsPerPeriodAndScope() {
         XCTAssertEqual(UsageTokens.arguments(period: .week, project: nil, cacheOnly: false),
                        ["tokens", "--all-agents", "--archive-only", "--period", "7d", "--json"])
-        XCTAssertEqual(UsageTokens.arguments(period: .today, project: "Pathem", cacheOnly: true),
-                       ["tokens", "Pathem", "--all-agents", "--archive-only", "--cache-only", "--period", "today", "--json"])
+        XCTAssertEqual(UsageTokens.arguments(period: .today, project: "Nimbus", cacheOnly: true),
+                       ["tokens", "Nimbus", "--all-agents", "--archive-only", "--cache-only", "--period", "today", "--json"])
         XCTAssertFalse(UsageTokens.arguments(period: .all, project: nil, cacheOnly: false).contains("--period"))
         XCTAssertEqual(UsageTokens.Period.allCases.map(\.label), ["Today", "7 days", "30 days", "All"])
     }
@@ -109,7 +109,7 @@ final class UsageTokensTests: XCTestCase {
         let projects = UsageTable.rows(.project, report: r)
         XCTAssertEqual(projects.first?.name, "Commandem")
         XCTAssertEqual(projects.first?.destination?.absoluteString, "commandem://open/Commandem")
-        XCTAssertNil(projects.first { $0.name == "projectu" }?.cost, "a zero Claude estimate is not shown as a cost")
+        XCTAssertNil(projects.first { $0.name == "pool-lint" }?.cost, "a zero Claude estimate is not shown as a cost")
         XCTAssertTrue(projects.first?.detail.contains("23 runs") == true)
 
         let models = UsageTable.rows(.model, report: r)
@@ -125,7 +125,7 @@ final class UsageTokensTests: XCTestCase {
         XCTAssertNil(untied.destination)
         XCTAssertTrue(untied.detail.contains("14 reported no tokens"))
         let tied = try XCTUnwrap(missions.first { $0.name == "Home redesign" })
-        XCTAssertEqual(tied.destination?.absoluteString, "commandem://roadmap/Commandem/m-3e8cf49c")
+        XCTAssertEqual(tied.destination?.absoluteString, "commandem://roadmap/Commandem/m-876bd604")
 
         let runs = UsageTable.rows(.run, report: r)
         XCTAssertEqual(runs.first?.destination?.absoluteString, "commandem://debrief/run-1a2b")
@@ -142,7 +142,7 @@ final class UsageTokensTests: XCTestCase {
             XCTAssertNil(sorted.last?.tokens, "unknown is not a small number (descending=\(desc))")
         }
         XCTAssertEqual(UsageTable.sorted(rows, by: .tokens, descending: true).first?.name, "Home redesign")
-        XCTAssertEqual(UsageTable.sorted(rows, by: .tokens, descending: false).first?.name, "Pathem@m-5aa0c0de")
+        XCTAssertEqual(UsageTable.sorted(rows, by: .tokens, descending: false).first?.name, "Nimbus@m-5aa0c0de")
         XCTAssertEqual(UsageTable.sorted(rows, by: .name, descending: false).first?.name, "Home redesign")
     }
 

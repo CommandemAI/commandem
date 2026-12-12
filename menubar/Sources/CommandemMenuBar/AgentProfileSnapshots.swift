@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 
 // Snapshot cases for agent profiles: the avatar set (faces, role badges, rings,
@@ -32,8 +33,8 @@ enum AgentProfileSnapshotCatalog {
 
     static let fixtureJSON = """
     {"profiles":[
-     {"id":"claude-4","name":"Skipper","picture":{"kind":"robot"},"tags":{"agent":"claude","role":"builder","model":"sonnet","squadron":"night-shift","loadout":"builder-sonnet","account":"work","workbench":"commandem-claude-4"},"tag_line":"claude","ring":"busy","squadron_id":"sq-0827e9d4","project":"Harbor","record":{"squadrons":3,"tasks_done":7,"tasks_failed":1,"checks_reported":5,"missions":["m-586ae1b1","m-0d374871"],"evidence":["sq-0827e9d4","sq-11aa22bb"]}},
-     {"id":"codex-1","name":"Kestrel","picture":{"kind":"robot"},"tags":{"agent":"codex","role":"reviewer","model":"gpt-6","squadron":"night-shift","loadout":"reviewer-codex"},"ring":"waiting","squadron_id":"sq-0827e9d4","project":"Harbor","record":{"squadrons":1,"tasks_done":2,"tasks_failed":0,"checks_reported":2,"missions":["m-586ae1b1"],"evidence":["sq-0827e9d4"]}},
+     {"id":"claude-4","name":"Skipper","picture":{"kind":"robot"},"tags":{"agent":"claude","role":"builder","model":"sonnet","squadron":"night-shift","loadout":"builder-sonnet","account":"work","workbench":"commandem-claude-4"},"tag_line":"claude","ring":"busy","squadron_id":"sq-0827e9d4","project":"Harbor","record":{"squadrons":3,"tasks_done":7,"tasks_failed":1,"checks_reported":5,"missions":["m-e474a7d3","m-d33edb8f"],"evidence":["sq-0827e9d4","sq-11aa22bb"]}},
+     {"id":"codex-1","name":"Kestrel","picture":{"kind":"robot"},"tags":{"agent":"codex","role":"reviewer","model":"gpt-6","squadron":"night-shift","loadout":"reviewer-codex"},"ring":"waiting","squadron_id":"sq-0827e9d4","project":"Harbor","record":{"squadrons":1,"tasks_done":2,"tasks_failed":0,"checks_reported":2,"missions":["m-e474a7d3"],"evidence":["sq-0827e9d4"]}},
      {"id":"gemini-2","name":"Wren","picture":{"kind":"robot"},"tags":{"agent":"gemini","role":"researcher","model":"gemini-3-pro","squadron":"scout"},"ring":"failed","squadron_id":"sq-5c5c5c5c","project":"Lighthouse","record":{"squadrons":1,"tasks_done":0,"tasks_failed":2,"checks_reported":0}},
      {"id":"claude-1","name":"Ember","picture":{"kind":"robot"},"tags":{"agent":"claude","role":"super","model":"opus","squadron":"night-shift","loadout":"squad-leader"},"ring":"idle","squadron_id":"sq-0827e9d4","project":"Harbor","record":{"squadrons":9,"tasks_done":21,"tasks_failed":2,"checks_reported":14}},
      {"id":"codex-3","name":"Plover","picture":{"kind":"robot","seed":"plover-7"},"tags":{"agent":"codex","role":"tester","model":"gpt-6"},"ring":"idle","record":{"squadrons":0,"tasks_done":0,"tasks_failed":0,"checks_reported":0}}
@@ -182,3 +183,4 @@ struct AgentProfileBridgeLanesSample: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
+#endif

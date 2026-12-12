@@ -38,15 +38,15 @@ final class NextActionWidgetTests: XCTestCase {
     // `commandem roadmap --json`'s "projects" rollup.
     func testNowRefDecodesFromWireAndAnchorsTheDraft() throws {
         let data = Data(#"""
-        {"projects":[{"project":"Commandem","now":"Mission phase track","now_ref":"Commandem@m-fed79cd3","missions_done":2,"missions_total":5}]}
+        {"projects":[{"project":"Commandem","now":"Mission phase track","now_ref":"Commandem@m-ce2ce3c6","missions_done":2,"missions_total":5}]}
         """#.utf8)
         let rows = try XCTUnwrap(JSONDecoder().decode(NextActionWidgetEnvelope.self, from: data).projects)
-        XCTAssertEqual(rows.first?.now_ref, "Commandem@m-fed79cd3")
+        XCTAssertEqual(rows.first?.now_ref, "Commandem@m-ce2ce3c6")
         XCTAssertEqual(rows.first?.draft,
-                       "Let's work on roadmap mission Commandem@m-fed79cd3: Mission phase track.")
+                       "Let's work on roadmap mission Commandem@m-ce2ce3c6: Mission phase track.")
         // The anchored draft round-trips through the same extractor the
         // composer uses at Send time.
-        XCTAssertEqual(CommandemWeek.workRef(in: rows.first!.draft), "Commandem@m-fed79cd3")
+        XCTAssertEqual(CommandemWeek.workRef(in: rows.first!.draft), "Commandem@m-ce2ce3c6")
     }
 
     // An older daemon (or a project whose current mission predates stable

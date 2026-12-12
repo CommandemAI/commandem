@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 import SwiftUI
 
@@ -18,8 +19,8 @@ extension Snapshot {
                      missionID: "m-1", missionTitle: "Ship the iOS app",
                      note: "Open https://appstoreconnect.apple.com/apps and add the app.\n$ xcrun altool --list-apps\nBundle id: ai.commandem",
                      age: "2d", anchor: "latest", chatSession: "claude:tab-1"),
-            YourStep(id: "owner_step:Pathem:t-2", project: "Pathem", taskID: "t-2",
-                     title: "Back up the Android upload keystore", missionTitle: "Play internal testing",
+            YourStep(id: "owner_step:Nimbus:t-2", project: "Nimbus", taskID: "t-2",
+                     title: "Back up the signing keystore", missionTitle: "Internal testing",
                      note: "Copy `~/keys/upload.jks` to the encrypted backup.", age: "5h"),
             YourStep(id: "owner_step:Commandem:t-3", project: "Commandem", taskID: "t-3",
                      title: "Approve the production signing identity",
@@ -85,3 +86,4 @@ private struct MainActorView<Content: View>: View {
     init(@ViewBuilder _ make: @escaping () -> Content) { self.make = make }
     var body: some View { make() }
 }
+#endif

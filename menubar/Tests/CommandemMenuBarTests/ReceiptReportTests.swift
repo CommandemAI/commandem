@@ -239,14 +239,14 @@ final class ReceiptReportTests: XCTestCase {
         let data = Data(#"""
         {
           "project": "P", "task": "t", "kind": "autopilot", "reason": "verify-failed",
-          "vacuous_verify": true, "tests_restored": 2, "mission_ref": "Commandem@m-fed79cd3",
+          "vacuous_verify": true, "tests_restored": 2, "mission_ref": "Commandem@m-ce2ce3c6",
           "finished_at": "2026-10-21T00:10:00Z"
         }
         """#.utf8)
         let r = try JSONDecoder().decode(ReceiptJSON.self, from: data)
         XCTAssertEqual(r.vacuous_verify, true)
         XCTAssertEqual(r.tests_restored, 2)
-        XCTAssertEqual(r.mission_ref, "Commandem@m-fed79cd3")
+        XCTAssertEqual(r.mission_ref, "Commandem@m-ce2ce3c6")
     }
 
     // A LEGACY receipt -- written before any trust field existed -- must

@@ -10,8 +10,8 @@ final class VoiceCommandTests: XCTestCase {
 
     func testProjectDispatchCommandsPreserveSpokenName() {
         XCTAssertEqual(VoiceCommand.parse("Open project Demo Bot")?.arguments, ["open", "Demo Bot"])
-        XCTAssertEqual(VoiceCommand.parse("snooze Pathem")?.arguments,
-                       ["snooze", "Pathem", "--for", "24h"])
+        XCTAssertEqual(VoiceCommand.parse("snooze Nimbus")?.arguments,
+                       ["snooze", "Nimbus", "--for", "24h"])
     }
 
     func testDestructiveCommandIsMarkedForConfirmation() {
@@ -35,13 +35,13 @@ final class VoiceCommandTests: XCTestCase {
             in: "Commander, show the queue", agentName: "Commander"),
                        "show the queue")
         XCTAssertEqual(VoiceCommand.explicitRequest(
-            in: "Computer status Pathem", agentName: "Computer"),
-                       "status Pathem")
+            in: "Computer status Nimbus", agentName: "Computer"),
+                       "status Nimbus")
         // Commander is the old name of the Admiral and stays a hidden spoken alias.
         XCTAssertEqual(VoiceCommand.explicitRequest(
-            in: "Commander status Pathem", agentName: "Computer"), "status Pathem")
+            in: "Commander status Nimbus", agentName: "Computer"), "status Nimbus")
         XCTAssertNil(VoiceCommand.explicitRequest(
-            in: "Pathem status Pathem", agentName: "Computer"))
+            in: "Nimbus status Nimbus", agentName: "Computer"))
     }
 
     func testVoiceWakeWordAcceptsBoundedRecognitionVariants() {
@@ -49,8 +49,8 @@ final class VoiceCommandTests: XCTestCase {
             in: "Commanders, show the queue", agentName: "Commander"),
                        "show the queue")
         XCTAssertEqual(VoiceCommand.explicitRequest(
-            in: "Commander's status Pathem", agentName: "Commander"),
-                       "status Pathem")
+            in: "Commander's status Nimbus", agentName: "Commander"),
+                       "status Nimbus")
         XCTAssertEqual(VoiceCommand.explicitRequest(
             in: "Comander open Commandem", agentName: "Commander"),
                        "open Commandem")

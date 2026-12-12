@@ -84,7 +84,7 @@ final class DocMemoCallSiteGuardTests: XCTestCase {
             \(sites.count) (found at: \(sites.map { "\($0.file):\($0.line)" }.joined(separator: ", "))). \
             If you ADDED a memoized document surface: update expectedDocMemoCallSiteCount AND add an \
             identity test proving a generation bump rebuilds it (see testGlanceDocKeyChangesOnGenerationBump) \
-            -- this guard exists because the roadmap reload-inert bug (m-6e74352e) shipped from exactly \
+            -- this guard exists because the roadmap reload-inert bug (m-2fb5d222) shipped from exactly \
             that gap. If you REMOVED one, update the count and drop its now-dead identity test.
             """)
         for site in sites {
@@ -92,7 +92,7 @@ final class DocMemoCallSiteGuardTests: XCTestCase {
                 \(site.file):\(site.line): a DocMemo call site's key clause has no generation term \
                 (dataGen/generation:/genKey/...) within 8 lines -- without one, a data refresh can \
                 update the model while this document keeps serving its previous build (the exact \
-                roadmap-reload bug class, m-6e74352e). Window:\n\(site.window)
+                roadmap-reload bug class, m-2fb5d222). Window:\n\(site.window)
                 """)
         }
     }

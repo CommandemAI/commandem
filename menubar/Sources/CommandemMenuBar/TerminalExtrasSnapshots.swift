@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 
 extension Snapshot {
@@ -13,3 +14,4 @@ extension Snapshot {
         }
     }
 }
+#endif

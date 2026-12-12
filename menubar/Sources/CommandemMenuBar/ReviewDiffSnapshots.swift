@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 
 // Snapshot cases for the Review diff pane (review redesign lane C): populated
@@ -112,3 +113,4 @@ extension Snapshot {
         }
     }
 }
+#endif

@@ -126,7 +126,7 @@ final class AdmiralStepsTests: XCTestCase {
         XCTAssertTrue(s.failure?.contains("could not be recorded") == true, "the skip is visible: \(s.failure ?? "nil")")
     }
 
-    /// 2026-11-28 13:02: Project3 t-22966361 was posted again after the relaunch
+    /// 2026-11-28 13:02: Ledger Sync t-22966361 was posted again after the relaunch
     /// because the "never repost" set lived only in memory. A new store (the
     /// relaunch) over the same preferences must not post a step that was posted.
     func testAPostedStepIsNotRepostedAfterARelaunch() async {
@@ -256,7 +256,7 @@ final class AdmiralStepsTests: XCTestCase {
         XCTAssertEqual(AdmiralStepsText.header(q), "Your steps: 3 waiting")
         let all = String(AdmiralStepsText.document(q).characters) + AdmiralStepsText.header(q)
         XCTAssertFalse(all.contains("\u{2014}"))
-        XCTAssertTrue(all.contains("Pathem: Pick the storage backend"))
+        XCTAssertTrue(all.contains("Nimbus: Pick the storage backend"))
     }
 
     // MARK: - Resolve with Admiral posts the clicked step

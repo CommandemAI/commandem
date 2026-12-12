@@ -85,21 +85,21 @@ final class AccountHeadroomRuleTests: XCTestCase {
     }
 
     func testAccountsSharingTheCurrentSignInAreNeverCandidates() {
-        let rows = [Fx.row("antigravity", "example-account"), Fx.row("antigravity", "other")]
-        let accounts = ["default", "example-account", "other"]
+        let rows = [Fx.row("antigravity", "work-gmail"), Fx.row("antigravity", "other")]
+        let accounts = ["default", "work-gmail", "other"]
         let run = { (same: [[String]]) in
             AccountHeadroom.candidates(provider: "antigravity", current: "default", left: [], rows: rows,
                                        accounts: accounts, isExcluded: { _, _ in false },
                                        sameSignIn: same, now: Fx.now).map(\.account)
         }
-        XCTAssertEqual(run([]), ["other", "example-account"])
-        XCTAssertEqual(run([["default", "example-account"]]), ["other"], "same sign-in shares the limit")
-        XCTAssertEqual(run([["other", "example-account"]]), ["other", "example-account"], "a group without the current account is irrelevant")
+        XCTAssertEqual(run([]), ["other", "work-gmail"])
+        XCTAssertEqual(run([["default", "work-gmail"]]), ["other"], "same sign-in shares the limit")
+        XCTAssertEqual(run([["other", "work-gmail"]]), ["other", "work-gmail"], "a group without the current account is irrelevant")
     }
 
     func testNoticeNamesTheAccountTheProviderRefusedNotTheTabLabel() {
-        let named = "Antigravity quota reached for example-account, resets in 109h20m49s"
-        XCTAssertEqual(AccountLimitSwitchNotice.limitedAccount(reason: named, tabAccount: "default"), "example-account")
+        let named = "Antigravity quota reached for work-gmail, resets in 109h20m49s"
+        XCTAssertEqual(AccountLimitSwitchNotice.limitedAccount(reason: named, tabAccount: "default"), "work-gmail")
         XCTAssertEqual(AccountLimitSwitchNotice.limitedAccount(reason: "Individual quota reached.", tabAccount: "default"), "default")
         XCTAssertEqual(AccountLimitSwitchNotice.limitedAccount(reason: "Antigravity quota reached for x.", tabAccount: "default"), "x")
     }

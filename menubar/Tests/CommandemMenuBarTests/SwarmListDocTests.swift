@@ -118,14 +118,14 @@ final class SwarmListDocTests: XCTestCase {
         record.goal = "Audit dependencies across the payments group"
         record.status = "running"
         record.verdict = "incomplete"
-        record.workers = [SwarmsModel.Worker(id: "w1", project: "Pathem", surface: "local",
+        record.workers = [SwarmsModel.Worker(id: "w1", project: "Nimbus", surface: "local",
                                             task: "Audit go.mod", state: "launched")]
-        record.live_workers = [SwarmsModel.ReportWorker(id: "w1", project: "Pathem", surface: "local",
+        record.live_workers = [SwarmsModel.ReportWorker(id: "w1", project: "Nimbus", surface: "local",
                                                         task: "Audit go.mod", state: "launched",
                                                         phase: "executing", passed: false)]
         let s = String(SwarmListDoc.detailText(record: record, report: nil).characters)
         for want in ["dep-audit-payments", "sw-1", "Audit dependencies across the payments group",
-                     "running", "incomplete", "w1", "Pathem", "executing"] {
+                     "running", "incomplete", "w1", "Nimbus", "executing"] {
             XCTAssertTrue(s.contains(want), "missing \(want) in\n\(s)")
         }
     }
@@ -145,7 +145,7 @@ final class SwarmListDocTests: XCTestCase {
                                      task: "Add CSP header", state: "launched", phase: "done",
                                      reason: "verified", cost_usd: 1.42, turns: 6, graded: "pass",
                                      passed: true),
-            SwarmsModel.ReportWorker(id: "w2", project: "Pathem", surface: "local",
+            SwarmsModel.ReportWorker(id: "w2", project: "Nimbus", surface: "local",
                                      task: "Add CSP header", state: "launched", phase: "done",
                                      cost_usd: 0.65, turns: 4, graded: "fail",
                                      grade_detail: "npm test failed", passed: false),
@@ -153,7 +153,7 @@ final class SwarmListDocTests: XCTestCase {
         report.items = ["w2: gate needs review (grade fail, verify failures 0)"]
         let s = String(SwarmListDoc.detailText(record: nil, report: report).characters)
         for want in ["security-header-broadcast", "finished", "partial", "passed 1", "failed 1",
-                     "$2.1700", "turns 11", "Commandem", "Pathem", "grade: fail", "npm test failed",
+                     "$2.1700", "turns 11", "Commandem", "Nimbus", "grade: fail", "npm test failed",
                      "Needs owner", "gate needs review"] {
             XCTAssertTrue(s.contains(want), "missing \(want) in\n\(s)")
         }
