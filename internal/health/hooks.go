@@ -82,8 +82,8 @@ func gitHooksDir(workingDir string) string {
 	return ""
 }
 
-// checkManagedHooks audits Commandem's managed hook set by default only at
-// its primary checkout. Other repos can explicitly request scoped checks.
+// checkManagedHooks audits the primary Commandem checkout and any hook that
+// is configured, present or explicitly requested elsewhere.
 func checkManagedHooks(dir string, primaryCommandem bool, requested map[string]bool) []Result {
 	hooks := []struct {
 		name  string
@@ -93,23 +93,29 @@ func checkManagedHooks(dir string, primaryCommandem bool, requested map[string]b
 		{"memory_capture_hook", checkMemoryCaptureHook},
 		{"ticket_stamp_hook", checkTicketStampHook},
 	}
-	var posture *Posture
+	posture := LoadPosture(dir)
+	hooksDir := gitHooksDir(dir)
 	results := make([]Result, 0, len(hooks))
 	for _, hook := range hooks {
-		if primaryCommandem || requested[hook.name] {
-			if posture == nil {
-				resolved := LoadPosture(dir)
-				posture = &resolved
-			}
-			results = append(results, hook.check(dir, *posture))
+		_, configured := posture.hooks[hook.name]
+		if primaryCommandem || configured || requested[hook.name] || hookFilePresent(hooksDir, hookFiles[hook.name].file) {
+			results = append(results, hook.check(dir, posture))
 		} else {
 			results = append(results, Result{
 				Name: hook.name, Status: StatusSkip, StatusReason: ReasonNotConfigured,
-				Message: "managed hook audit is scoped to the primary Commandem checkout; request this check explicitly to inspect this repo",
+				Message: "managed hook is absent and has no explicit configuration",
 			})
 		}
 	}
 	return results
+}
+
+func hookFilePresent(hooksDir, name string) bool {
+	if hooksDir == "" {
+		return false
+	}
+	_, err := os.Lstat(filepath.Join(hooksDir, name))
+	return !errors.Is(err, os.ErrNotExist)
 }
 
 // checkManagedHook is the shared shape of a whole-file distributed hook:

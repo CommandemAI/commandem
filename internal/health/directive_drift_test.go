@@ -142,7 +142,7 @@ func TestFleetChecksFlagAccountHomeMissingSettingsAndMemory(t *testing.T) {
 			got = &c
 		}
 	}
-	if got == nil || got.Status != StatusSkip || got.StatusReason != ReasonStale || !strings.Contains(got.Message, "work lacks settings.json") ||
+	if got == nil || got.Status != StatusFail || got.StatusReason != "" || !strings.Contains(got.Message, "work lacks settings.json") ||
 		!strings.Contains(got.Message, "memory for 1 of 1") {
 		t.Fatalf("parity gap not flagged: %+v", got)
 	}

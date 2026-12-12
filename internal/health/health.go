@@ -1180,8 +1180,8 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 	return RunProjectChecksWithHooks(c, nil)
 }
 
-// RunProjectChecksWithHooks also honors a primary repo's explicit request
-// for managed-hook checks, including a targeted health --apply.
+// RunProjectChecksWithHooks audits configured and present managed hooks on
+// primary checkouts and honors a targeted health --check or --apply request.
 func RunProjectChecksWithHooks(c registry.ProjectConfig, requestedHooks map[string]bool) Project {
 	hp := Project{
 		ProjectName: c.Name,
@@ -1366,7 +1366,7 @@ func accountParityChecks() []Result {
 		}
 		parts = append(parts, g.Account+" lacks "+strings.Join(what, ", "))
 	}
-	return []Result{{Name: "account_parity", Status: StatusSkip, StatusReason: ReasonStale, State: "stale",
+	return []Result{{Name: "account_parity", Status: StatusFail,
 		Message: strings.Join(parts, "; "),
 		FixHint: "compare the named account home with the default home (~/.claude) and copy what is missing; nothing is copied automatically"}}
 }

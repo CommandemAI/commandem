@@ -34,7 +34,7 @@ func checkFullSuiteAt(dir, ledger string, now time.Time) Result {
 	}
 	raw, err := os.ReadFile(ledger)
 	if err != nil {
-		r.StatusReason = ReasonStale
+		r.StatusReason = ReasonNotConfigured
 		r.Message = "no full-suite run recorded yet"
 		return r
 	}
@@ -63,13 +63,13 @@ func checkFullSuiteAt(dir, ledger string, now time.Time) Result {
 		return r
 	}
 	if d.LastRun != nil && d.LastRun.Result == "inconclusive" {
-		r.StatusReason = ReasonStale
+		r.Status = StatusFail
 		r.Message = "latest full suite run was inconclusive (killed or no verdict) (" + d.LastRun.At + ")"
 		r.FixHint = hint
 		return r
 	}
 	if d.LastGreen == nil {
-		r.StatusReason = ReasonStale
+		r.Status = StatusFail
 		r.Message = "no green full suite run recorded"
 		r.FixHint = hint
 		return r
