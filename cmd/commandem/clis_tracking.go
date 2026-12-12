@@ -42,11 +42,13 @@ func selectCLITrackingTargets(names []string) ([]clitracking.Target, error) {
 
 type cliTrackingDependencies struct {
 	RecordLag func([]cliReport, map[string]bool) error
-	Resolve   func(clitracking.Target) string
-	Version   func(context.Context, clitracking.Target, string) cliProbeResult
-	Latest    func(context.Context, clitracking.Target) (clitracking.Latest, error)
-	Note      func(string) string
-	Install   func(string) cliInstall
+	// RecordInstalled keeps the last observed installed versions for doctor.
+	RecordInstalled func([]cliReport)
+	Resolve         func(clitracking.Target) string
+	Version         func(context.Context, clitracking.Target, string) cliProbeResult
+	Latest          func(context.Context, clitracking.Target) (clitracking.Latest, error)
+	Note            func(string) string
+	Install         func(string) cliInstall
 }
 
 func resolveCLITrackingBinary(t clitracking.Target) string {

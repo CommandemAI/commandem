@@ -59,6 +59,9 @@ func runCLITrackingAndUpdates(cmd *cobra.Command, args []string, tracking cliTra
 		}
 		return 2
 	}
+	if tracking.RecordInstalled != nil {
+		tracking.RecordInstalled(reports)
+	}
 	policy, policyErr := readPolicy()
 	autoState := "off"
 	if policyErr != nil {

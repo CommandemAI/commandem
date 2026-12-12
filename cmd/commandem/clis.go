@@ -240,6 +240,7 @@ func cmdCLIs(cmd *cobra.Command, args []string) int {
 
 	tracking := defaultCLITrackingDependencies()
 	tracking.RecordLag = recordCLIReleaseLag
+	tracking.RecordInstalled = recordCLIInstalledVersions
 	return runCLITrackingAndUpdates(cmd, args, tracking, defaultCLIUpdateDependencies,
 		func() (cliupdate.AutoUpdatePolicy, error) {
 			return cliupdate.ReadAutoUpdatePolicy(support.InspectionPath("settings.toml"))
