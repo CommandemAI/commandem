@@ -105,16 +105,19 @@ func (c *cappedBuffer) Write(p []byte) (int, error) {
 // timeout kills the whole tree (a bare kill of sh leaves a child holding the
 // output pipe open). The caller's context is the only timeout.
 func DefaultShell(ctx context.Context, dir, command string) ShellResult {
-	return shellRun(ctx, dir, command, defaultOutputCap, nil)
+	return shellRun(ctx, dir, command, defaultOutputCap, nil, nil)
 }
 
-func shellRun(ctx context.Context, dir, command string, limit int, env []string) ShellResult {
+// extra files become file descriptors 3, 4, ... in the child (the Python
+// wrapper's nonce arrives that way, so it is in no argument list or environment).
+func shellRun(ctx context.Context, dir, command string, limit int, env []string, extra []*os.File) ShellResult {
 	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", command)
 	cmd.Dir = dir
 	if env == nil {
 		env = cleanEnv()
 	}
 	cmd.Env = env
+	cmd.ExtraFiles = extra
 	out := &cappedBuffer{limit: limit}
 	cmd.Stdout = out
 	cmd.Stderr = out
