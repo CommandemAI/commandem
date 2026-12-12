@@ -296,7 +296,7 @@ func TestHealthBriefLessonsOnlyAreReadOnlyFreshness(t *testing.T) {
 			// The same fixture must still expose genuine directive drift.
 			briefGuardWrite(t, brief.DirectivesPath(), briefGuardNew)
 			r = checkCLAUDEMDBrief(briefGuardProject, f.project)
-			if r.Status != StatusFail || !r.Fixable {
+			if r.Status != StatusSkip || r.StatusReason != ReasonStale || !r.Fixable {
 				t.Errorf("GUIDANCE_DIRECTIVE_DRIFT_HIDDEN: %+v", r)
 			}
 		})

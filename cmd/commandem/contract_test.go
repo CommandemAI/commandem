@@ -58,6 +58,7 @@ type wireVocab struct {
 	} `json:"bucket_labels"`
 	AgentPhases           []string `json:"agent_phases"`
 	CheckStatuses         []string `json:"check_statuses"`
+	HealthStatusReasons   []string `json:"health_status_reasons"`
 	DirectiveDriftStates  []string `json:"directive_drift_states"`
 	MonitorStatuses       []string `json:"monitor_statuses"`
 	StreamEvents          []string `json:"stream_events"`
@@ -167,6 +168,10 @@ func TestGoVocabMatchesContract(t *testing.T) {
 	assertSetEqual(t, "check_statuses",
 		[]string{string(health.StatusPass), string(health.StatusFail), string(health.StatusSkip)},
 		v.CheckStatuses)
+
+	assertSetEqual(t, "health_status_reasons",
+		[]string{string(health.ReasonNotConfigured), string(health.ReasonStale)},
+		v.HealthStatusReasons)
 
 	assertSetEqual(t, "directive_drift_states",
 		[]string{string(brief.DriftCurrent), string(brief.DriftStale), string(brief.DriftDeferred), string(brief.DriftMissing)},

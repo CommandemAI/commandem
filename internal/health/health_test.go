@@ -495,8 +495,8 @@ func TestCheckTestDirectory_Empty(t *testing.T) {
 	dir := t.TempDir()
 
 	r := checkTestDirectory(dir)
-	if r.Status != "fail" {
-		t.Errorf("status = %q, want %q; message: %s", r.Status, "fail", r.Message)
+	if r.Status != StatusSkip || r.StatusReason != ReasonNotConfigured {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "skip", r.Message)
 	}
 }
 
@@ -512,9 +512,9 @@ func TestCheckTestDirectory_SkipsHiddenAndVendor(t *testing.T) {
 	}
 
 	r := checkTestDirectory(dir)
-	if r.Status != "fail" {
+	if r.Status != StatusSkip || r.StatusReason != ReasonNotConfigured {
 		t.Errorf("status = %q, want %q (vendor test files should be skipped); message: %s",
-			r.Status, "fail", r.Message)
+			r.Status, "skip", r.Message)
 	}
 }
 
@@ -597,8 +597,8 @@ func TestCheckLinterConfigured_NoConfig(t *testing.T) {
 	dir := t.TempDir()
 
 	r := checkLinterConfigured(dir)
-	if r.Status != "fail" {
-		t.Errorf("status = %q, want %q; message: %s", r.Status, "fail", r.Message)
+	if r.Status != StatusSkip || r.StatusReason != ReasonNotConfigured {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "skip", r.Message)
 	}
 }
 
@@ -610,8 +610,8 @@ func TestCheckLinterConfigured_NoConfigPythonFixable(t *testing.T) {
 	}
 
 	r := checkLinterConfigured(dir)
-	if r.Status != "fail" {
-		t.Errorf("status = %q, want %q; message: %s", r.Status, "fail", r.Message)
+	if r.Status != StatusSkip || r.StatusReason != ReasonNotConfigured {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "skip", r.Message)
 	}
 	if !r.Fixable {
 		t.Error("expected Fixable = true for Python project without linter config")
@@ -625,8 +625,8 @@ func TestCheckLinterConfigured_NoConfigJSFixable(t *testing.T) {
 	}
 
 	r := checkLinterConfigured(dir)
-	if r.Status != "fail" {
-		t.Errorf("status = %q, want %q; message: %s", r.Status, "fail", r.Message)
+	if r.Status != StatusSkip || r.StatusReason != ReasonNotConfigured {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "skip", r.Message)
 	}
 	if !r.Fixable {
 		t.Error("expected Fixable = true for JS project without linter config")
@@ -640,10 +640,10 @@ func TestCheckLinterConfigured_NoConfigGoNotFixable(t *testing.T) {
 	}
 
 	r := checkLinterConfigured(dir)
-	// Go project with no standalone linter config: fail (go vet only
+	// Go project with no standalone linter config: informational (go vet only
 	// detected via pre-commit config, not standalone files).
-	if r.Status != "fail" {
-		t.Errorf("status = %q, want %q; message: %s", r.Status, "fail", r.Message)
+	if r.Status != StatusSkip || r.StatusReason != ReasonNotConfigured {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "skip", r.Message)
 	}
 	if r.Fixable {
 		t.Error("expected Fixable = false for Go project (go vet is built-in)")
@@ -738,8 +738,8 @@ func TestCheckTrunkBased_StaleBranch(t *testing.T) {
 	}
 
 	r := checkTrunkBased(dir, nil)
-	if r.Status != "fail" {
-		t.Errorf("status = %q, want %q; message: %s", r.Status, "fail", r.Message)
+	if r.Status != StatusSkip || r.StatusReason != ReasonStale {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "skip", r.Message)
 	}
 	if !strings.Contains(r.Message, "stale") {
 		t.Errorf("message = %q, expected to mention stale", r.Message)
@@ -783,9 +783,9 @@ func TestCheckTrunkBased_AckedBranchExcluded(t *testing.T) {
 	initGitRepo(t, dir)
 	makeStaleBranch(t, dir, "backup-2020")
 
-	// Unacked: the stale branch fails the check.
-	if r := checkTrunkBased(dir, nil); r.Status != StatusFail {
-		t.Fatalf("unacked: status = %q, want fail; message: %s", r.Status, r.Message)
+	// Unacked: the stale branch is reported as stale.
+	if r := checkTrunkBased(dir, nil); r.Status != StatusSkip || r.StatusReason != ReasonStale {
+		t.Fatalf("unacked: status = %q, want stale; message: %s", r.Status, r.Message)
 	}
 
 	// Acked: excluded from the stale count, check passes, and the detail
@@ -803,8 +803,8 @@ func TestCheckTrunkBased_AckedBranchExcluded(t *testing.T) {
 
 	// An ack for a branch that isn't stale (or doesn't exist) changes nothing.
 	r = checkTrunkBased(dir, []string{"no-such-branch"})
-	if r.Status != StatusFail || strings.Contains(r.Message, "acked") {
-		t.Errorf("irrelevant ack: %+v, want fail with no acked detail", r)
+	if r.Status != StatusSkip || r.StatusReason != ReasonStale || strings.Contains(r.Message, "acked") {
+		t.Errorf("irrelevant ack: %+v, want stale with no acked detail", r)
 	}
 }
 
@@ -814,10 +814,10 @@ func TestCheckTrunkBased_AckedPlusUnackedStale(t *testing.T) {
 	makeStaleBranch(t, dir, "backup-2020")
 	makeStaleBranch(t, dir, "old-feature")
 
-	// One acked, one not: still fails on the unacked one, reports the ack.
+	// One acked, one not: still reports the unacked one as stale, reports the ack.
 	r := checkTrunkBased(dir, []string{"backup-2020"})
-	if r.Status != StatusFail {
-		t.Errorf("status = %q, want fail (one stale branch remains); message: %s", r.Status, r.Message)
+	if r.Status != StatusSkip || r.StatusReason != ReasonStale {
+		t.Errorf("status = %q, want stale (one stale branch remains); message: %s", r.Status, r.Message)
 	}
 	if !strings.Contains(r.Message, "1 stale branch(es) (>30 days)") || !strings.Contains(r.Message, "1 acked") {
 		t.Errorf("message = %q, want 1 stale + 1 acked", r.Message)
@@ -1191,7 +1191,7 @@ func TestCheckCLAUDEMDBrief_ParityWithBriefWriter(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "Dockerfile"), []byte("FROM scratch\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if r := checkCLAUDEMDBrief("proj", dir); r.Status != StatusFail {
+	if r := checkCLAUDEMDBrief("proj", dir); r.Status != StatusSkip || r.StatusReason != ReasonStale {
 		t.Errorf("Dockerfile added: check should flag out-of-date, got %s (%s)", r.Status, r.Message)
 	}
 }
@@ -1214,7 +1214,7 @@ func TestBriefMirrorsDetectAndRepairDrift(t *testing.T) {
 		}
 	}
 	r := checkCLAUDEMDBrief("proj", dir)
-	if r.Status != StatusFail || !r.Fixable || !strings.Contains(r.Message, "AGENTS.md") {
+	if r.Status != StatusSkip || r.StatusReason != ReasonStale || !r.Fixable || !strings.Contains(r.Message, "AGENTS.md") {
 		t.Fatalf("drift: %+v", r)
 	}
 	if !applyFixBrief("proj", dir, &r) || r.Status != StatusPass {
