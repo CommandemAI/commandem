@@ -47,6 +47,10 @@ type ArmFacts struct {
 	// completion signal (the runner summary or declared marker). The arm then
 	// reads as not passed, never as a pass.
 	SignalMissing string
+	// HarnessTampered, when non-empty, is the Python check wrapper's account
+	// of an altered test framework, a leftover trace hook or an always-equal
+	// value. The outcome is tampered, never a pass or an ordinary failure.
+	HarnessTampered string
 }
 
 // Facts is everything Classify needs. It carries no git and no exec.
@@ -122,6 +126,9 @@ type Check struct {
 	// still requires the summary of a recognized runner (go test, pytest,
 	// unittest) and applies no signal rule to any other command.
 	CompletionSignal string
+	// NoPythonWrap runs a Python check command as written, without the
+	// wrapper that checks completion and test-framework integrity.
+	NoPythonWrap bool
 	// RealHome lets the check see the owner's HOME. By default both arms run
 	// with a scratch HOME and a pinned minimal environment (audit V4).
 	RealHome bool
