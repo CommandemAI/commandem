@@ -154,3 +154,58 @@ func TestAllowAccountSwitch(t *testing.T) {
 		})
 	}
 }
+
+func TestClaudeVersionProbedOncePerBinary(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "claude")
+	counter := filepath.Join(dir, "probes")
+	write := func(version string) {
+		script := "#!/bin/sh\necho x >> '" + counter + "'\necho '" + version + " (Claude Code)'\n"
+		if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	probes := func() int {
+		b, _ := os.ReadFile(counter)
+		return strings.Count(string(b), "x")
+	}
+	write("2.1.346")
+	if got := claudeAccountSwitchArgsKnown(bin); len(got) != 0 || probes() != 0 {
+		t.Fatalf("known-only lookup must not run the binary: args=%v probes=%d", got, probes())
+	}
+	for i := 0; i < 3; i++ {
+		if got := claudeAccountSwitchArgs(bin); !contains(got, "--allow-account-switch") {
+			t.Fatalf("spawn %d: flag missing: %v", i, got)
+		}
+	}
+	if probes() != 1 {
+		t.Fatalf("three spawns of one binary probed %d times, want 1", probes())
+	}
+	if got := claudeAccountSwitchArgsKnown(bin); !contains(got, "--allow-account-switch") {
+		t.Fatalf("cached version not used by known-only lookup: %v", got)
+	}
+	// A changed binary (new size) is probed again.
+	write("2.1.340 padding")
+	if got := claudeAccountSwitchArgs(bin); len(got) != 0 {
+		t.Fatalf("older rewritten binary got the flag: %v", got)
+	}
+	if probes() != 2 {
+		t.Fatalf("changed binary probed %d times in total, want 2", probes())
+	}
+}
+
+func TestClaudeVersionLearnedFromInitNeedsNoProbe(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "claude")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	rememberClaudeVersion(bin, "2.1.346")
+	before := claudeVersionProbes.Load()
+	if got := claudeAccountSwitchArgs(bin); !contains(got, "--allow-account-switch") {
+		t.Fatalf("remembered version ignored: %v", got)
+	}
+	if claudeVersionProbes.Load() != before {
+		t.Fatal("a remembered version still triggered a probe")
+	}
+}
