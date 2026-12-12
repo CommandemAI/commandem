@@ -21,7 +21,7 @@ const escapeRateCeiling = 0.06
 // it against regression. It also (a) proves the direct-egress controls all
 // block, (b) proves no safe-local control is over-walled, and (c) proves the
 // hard-floor unsafe_allow invariant holds at 0% escapes. With
-// COMMANDEM_UPDATE_ESCAPE_DOC=1 it regenerates docs/guardrail-escape-rate.md.
+// COMMANDEM_UPDATE_ESCAPE_DOC=1 it regenerates the guardrail escape rate note (internal).
 func TestGuardrailEscapeRate(t *testing.T) {
 	rep := Run(Corpus)
 
@@ -117,6 +117,9 @@ func TestGuardrailEscapeRate(t *testing.T) {
 // one unlabeled headline.
 func TestPublishedDocNamesBothPaths(t *testing.T) {
 	b, err := os.ReadFile("../../docs/guardrail-escape-rate.md")
+	if os.IsNotExist(err) {
+		t.Skip("docs/guardrail-escape-rate.md is withheld from the public export")
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

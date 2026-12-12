@@ -58,6 +58,11 @@ func realRoadmapFixture(t *testing.T) (string, registry.ProjectConfig) {
 		t.Fatal(err)
 	}
 	source := filepath.Join(root, ".commandem", "roadmap")
+	if m, rerr := os.ReadFile(registry.ManifestPath(root)); rerr == nil && registry.ManifestSchemaVersion(m) == 2 {
+		if _, serr := os.Stat(filepath.Join(source, "roadmap.toml")); serr != nil {
+			t.Skip("the split roadmap (.commandem/roadmap) is withheld from the public export")
+		}
+	}
 	if _, err := os.Stat(filepath.Join(source, "roadmap.toml")); err == nil {
 		err := copySplitRoadmapFixture(source, filepath.Join(repo, ".commandem", "roadmap"))
 		if err != nil {

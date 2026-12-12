@@ -218,6 +218,9 @@ func runLandSmall(t *testing.T, home, work string, env []string) (string, int) {
 }
 
 func TestLandSmallResolvesCarriedMissionThroughStore(t *testing.T) {
+	if _, err := os.Stat(filepath.Join("..", "..", "scripts", "land-small.sh")); err != nil {
+		t.Skip("scripts/land-small.sh is private tooling, withheld from the public export")
+	}
 	home := t.TempDir()
 	work := landSmallRepo(t, home, "m-dddddddd")
 	store, _ := newReaderStore(t, home, work, "landproj", map[string]string{

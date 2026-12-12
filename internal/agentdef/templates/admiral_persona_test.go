@@ -15,6 +15,9 @@ import (
 func agentFile(t *testing.T, name string) (front map[string]string, tools []string, body string) {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("..", "..", "..", ".claude", "agents", name))
+	if os.IsNotExist(err) {
+		t.Skipf("%s: the repo's own .claude/agents files are withheld from the public export", name)
+	}
 	if err != nil {
 		t.Fatalf("%s: %v", name, err)
 	}

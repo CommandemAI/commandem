@@ -41,6 +41,9 @@ func TestCommanderTemplateHasDispatchTrigger(t *testing.T) {
 
 func TestAdmiralAgentFileHasDispatchTrigger(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("..", "..", "..", ".claude", "agents", "admiral.md"))
+	if os.IsNotExist(err) {
+		t.Skip("the repo's own .claude/agents files are withheld from the public export")
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -141,6 +141,11 @@ func TestRoadmapWriteRoundTripRealManifest(t *testing.T) {
 	}
 	split := ManifestSchemaVersion(real) == 2
 	if split {
+		if _, err := os.Stat(filepath.Join(splitRoadmapRoot(repo), "roadmap.toml")); err != nil {
+			t.Skip("the split roadmap (.commandem/roadmap) is withheld from the public export")
+		}
+	}
+	if split {
 		source, destination := splitRoadmapRoot(repo), splitRoadmapRoot(dir)
 		if err := os.CopyFS(destination, os.DirFS(source)); err != nil {
 			t.Fatal(err)
