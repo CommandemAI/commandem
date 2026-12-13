@@ -3198,6 +3198,35 @@ enum LiveSnapshot {
             model.pendingWindowCommand = WorkPane.closeCommand
             return true
         }
+        func captureReview(_ reviewName: String) async -> Bool {
+            model.pendingWindowCommand = WorkPane.review.command
+            await settle(3.0)
+            guard let window = mainWindow(), let root = window.contentView,
+                  let nodes = try? setupNodes(root) else {
+                log("FAILING: Review scene \(reviewName): could not inspect the assembled window")
+                return false
+            }
+            let hasDiff = nodes.contains { node in
+                let nativeText = (node as? NSTextView)?.string ?? ""
+                return nativeText.contains("@@ -40,7") || setupTexts(node).contains { $0.contains("@@ -40,7") }
+            }
+            let actions = Set(nodes.filter { setupRole($0) == .button }.flatMap { setupTexts($0) })
+            guard hasDiff && actions.contains("Merge") && actions.contains("Reject") else {
+                log("FAILING: Review scene \(reviewName): diff=\(hasDiff) merge=\(actions.contains("Merge")) reject=\(actions.contains("Reject"))")
+                return false
+            }
+            capture(reviewName, window: window)
+            log("Review evidence: \(reviewName) displays the diff and Merge/Reject actions")
+            return true
+        }
+
+        if ProcessInfo.processInfo.environment["COMMANDEM_CW_REVIEW_EXPANDED_ONLY"] == "1" {
+            model.queueWindowCommand("sidebar:expanded", because: "snapshot-capture")
+            await settle(1.5)
+            await arrange(dual: true, left: .chat, right: .overview)
+            return await captureReview("cw-review-expanded")
+        }
+
         var reviewOK = true
         // Dual pane is the default view; the single-pane captures stay as variants. Each combination
         // of sidebar (collapsed, expanded) and panes (dual, single) is one capture per screen.
@@ -3259,27 +3288,7 @@ enum LiveSnapshot {
                 // Allow verified Review frames to be captured separately from
                 // the other site variants when a Review mount crashes the guest.
                 if ProcessInfo.processInfo.environment["COMMANDEM_CW_SKIP_REVIEW"] == "1" { continue }
-                model.pendingWindowCommand = WorkPane.review.command
-                await settle(3.0)
-                let reviewName = "cw-review" + suffix
-                if let window = mainWindow(), let root = window.contentView,
-                   let nodes = try? setupNodes(root) {
-                    let hasDiff = nodes.contains { node in
-                        let nativeText = (node as? NSTextView)?.string ?? ""
-                        return nativeText.contains("@@ -40,7") || setupTexts(node).contains { $0.contains("@@ -40,7") }
-                    }
-                    let actions = Set(nodes.filter { setupRole($0) == .button }.flatMap { setupTexts($0) })
-                    if hasDiff && actions.contains("Merge") && actions.contains("Reject") {
-                        capture(reviewName, window: window)
-                        log("Review evidence: \(reviewName) displays the diff and Merge/Reject actions")
-                    } else {
-                        log("FAILING: Review scene \(reviewName): diff=\(hasDiff) merge=\(actions.contains("Merge")) reject=\(actions.contains("Reject"))")
-                        reviewOK = false
-                    }
-                } else {
-                    log("FAILING: Review scene \(reviewName): could not inspect the assembled window")
-                    reviewOK = false
-                }
+                reviewOK = await captureReview("cw-review" + suffix) && reviewOK
                 model.pendingWindowCommand = WorkPane.closeCommand
                 await settle(0.5)
             }
