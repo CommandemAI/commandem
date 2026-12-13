@@ -126,8 +126,8 @@ so one agent's safety claims do not carry over to another. See the
 
 | | |
 |:-:|:-:|
-| ![Overview: attention, active and idle counts, the projects that need you and why](docs/img/overview.png) | ![Project detail: chat with the project's agent, check status inline, and tabs for code, shell, activity and roadmap](docs/img/project-detail.png) |
-| ![Roadmap board: Missions grouped into Campaigns with task checklists](docs/img/roadmap-board.png) | ![Guided new project: pick a starter and Commandem scaffolds the conventions](docs/img/guided-new.png) |
+| ![Overview: decisions, runs, checks, and Mission progress for Harbor Desk](docs/img/overview.png) | ![Project detail: a Harbor Desk conversation with replies from three coding agents](docs/img/project-detail.png) |
+| ![Roadmap board: Harbor Desk Missions grouped by status, above their task checklists](docs/img/roadmap-board.png) | ![Guided new project: pick a starter and Commandem scaffolds the conventions](docs/img/guided-new.png) |
 
 ## Privacy
 

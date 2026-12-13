@@ -343,7 +343,7 @@ window.COMMANDEM_CLICKWINDOW = {
       src: "./shots/cw-state-antigravity.png", webp: "./shots/cw-state-antigravity.webp", width: 1440, height: 900 },
     { id: "notifications", label: "Notifications", from: "chat", variant: "dual-expanded",
       alt: "Notifications in the Inbox: an approval for Harbor Pocket, a stalled session, a failing check and a directive sync notice, with Deny and Allow on the approval. Example data.",
-      src: "./shots/cw-state-notifications.png", webp: "./shots/cw-state-notifications.webp", width: 1440, height: 900 },
+      src: "./shots/cw-state-notifications.png", webp: "./shots/cw-state-notifications.webp", width: 2880, height: 1800 },
     { id: "palette", label: "Command palette", from: "chat", variant: "dual-expanded",
       alt: "The command palette open over the Inbox, with a search field and results for approvals, projects, Notifications, Week, Plan, Bridge and Review. Example data.",
       src: "./shots/cw-state-palette.png", webp: "./shots/cw-state-palette.webp", width: 1440, height: 900 },
