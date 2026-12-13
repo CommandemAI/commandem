@@ -55,6 +55,7 @@ func TestTestGuardRefusesRealSupportDir(t *testing.T) {
 	}
 }
 func TestHarnessEnvRefusedOnDefaultDir(t *testing.T) {
+	skipUnlessDarwin(t, "a qualified native account home (native_home_other.go leaves it unqualified off darwin, so the refusal differs)")
 	for _, key := range []string{"XCTestConfigurationFilePath", "COMMANDEM_SOAK", "COMMANDEM_LIVE_SNAPSHOT", "COMMANDEM_SNAPSHOT", "POLARIS_SNAPSHOT"} {
 		t.Run(key, func(t *testing.T) {
 			j := fixture(t)
