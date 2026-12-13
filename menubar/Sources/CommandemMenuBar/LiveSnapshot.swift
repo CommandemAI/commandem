@@ -3256,6 +3256,9 @@ enum LiveSnapshot {
                 }
                 model.pendingWindowCommand = WorkPane.closeCommand
                 await settle(1.0)
+                // Allow verified Review frames to be captured separately from
+                // the other site variants when a Review mount crashes the guest.
+                if ProcessInfo.processInfo.environment["COMMANDEM_CW_SKIP_REVIEW"] == "1" { continue }
                 model.pendingWindowCommand = WorkPane.review.command
                 await settle(3.0)
                 let reviewName = "cw-review" + suffix
