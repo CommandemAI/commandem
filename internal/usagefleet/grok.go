@@ -140,6 +140,25 @@ func GrokRow(u GrokUsage, account string) Row {
 	return r
 }
 
+// GrokLimitRows returns one extra row per labeled Weekly limit when the panel
+// showed more than one (additive: the headline row from GrokRow is the binding
+// one). A single limit, or no panel reading, adds nothing.
+func GrokLimitRows(u GrokUsage, account string) []Row {
+	if u.UsedPct == nil || u.Panel == nil || len(u.Panel.Limits) < 2 {
+		return nil
+	}
+	rows := make([]Row, 0, len(u.Panel.Limits))
+	for _, l := range u.Panel.Limits {
+		pct := l.UsedPct
+		r := Row{Provider: "grok", Account: account, Kind: "subscription", Window: "weekly " + l.Label, UsedPct: &pct,
+			Evidence: EvidenceReported, Source: GrokPanelSource, Plan: l.Label,
+			ResetsAt: Stamp(l.ResetsAt), AsOf: Stamp(u.Panel.AsOf), Freshness: Age(time.Now(), u.Panel.AsOf)}
+		r.LimitState = LimitState(r)
+		rows = append(rows, r)
+	}
+	return rows
+}
+
 // readGrokFleetRows keeps plan quota unknown and reports observed session
 // counters separately. Cached readers never start the provider executable.
 func readGrokFleetRows(ctx context.Context, noProbe, cacheOnly bool) []Row {
@@ -175,6 +194,12 @@ func readGrokFleetRows(ctx context.Context, noProbe, cacheOnly bool) []Row {
 			row.CacheState = CacheEmpty
 		}
 		rows = append(rows, row)
+		for _, extra := range GrokLimitRows(usage, profile.Name) {
+			if noProbe {
+				extra.CacheState = CacheEmpty
+			}
+			rows = append(rows, extra)
+		}
 	}
 	return rows
 }
