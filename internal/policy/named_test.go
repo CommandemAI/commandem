@@ -80,3 +80,42 @@ func TestPinRefusedGlobalNamedLiftIsNotHonored(t *testing.T) {
 		t.Errorf("refusal not disclosed:\n%s", text)
 	}
 }
+
+func TestNestedAgentFloorLiftedByExactName(t *testing.T) {
+	chat := effective(Policy{UnsafeAllow: []string{"Bash(commandem chat:*)"}}, Policy{})
+	none := effective(Policy{}, Policy{})
+	for cmd, want := range map[string]string{
+		"commandem chat -h":               "allow",
+		"commandem autopilot -h":          "deny",
+		"commandem ask x":                 "deny",
+		"commandem chat switch-account x": "allow",
+	} {
+		if got, _ := chat.Test(cmd); got != want {
+			t.Errorf("chat lifted: %q = %s, want %s", cmd, got, want)
+		}
+	}
+	for _, cmd := range []string{"commandem chat -h", "commandem autopilot -h", "commandem ask x"} {
+		if got, _ := none.Test(cmd); got != "deny" {
+			t.Errorf("no lift: %q = %s, want deny", cmd, got)
+		}
+	}
+	if got, _ := none.Test("commandem chat switch-account x"); got != "allow" {
+		t.Errorf("no lift: switch-account = %s, want allow", got)
+	}
+	text := strings.Join(chat.DisclosureLines(), "\n")
+	if !strings.Contains(text, `policy: floor lifted: "Bash(commandem chat:*)" is PERMITTED by unsafe_allow (global policy)`) {
+		t.Errorf("lift not disclosed:\n%s", text)
+	}
+	// A repository cannot lift it.
+	proj := effective(Policy{}, Policy{UnsafeAllow: []string{"Bash(commandem chat:*)"}})
+	if got, _ := proj.Test("commandem chat -h"); got != "deny" {
+		t.Errorf("project lift took effect: %s", got)
+	}
+	// Broader or neighboring strings do not lift anything.
+	wide := effective(Policy{UnsafeAllow: []string{"Bash(commandem:*)", "Bash(commandem chat -h:*)"}}, Policy{})
+	for _, cmd := range []string{"commandem ask x", "commandem autopilot -h"} {
+		if got, _ := wide.Test(cmd); got != "deny" {
+			t.Errorf("broad entry lifted %q", cmd)
+		}
+	}
+}

@@ -71,6 +71,31 @@ func NamedEntryName(s string) string {
 	return ""
 }
 
+// nestedAgentEntries are the three nested-agent floor entries (policy.go,
+// NestedCommandemAgent). They are liftable by name but are not in NamedEntries
+// (they are not wire vocabulary), so they get their own exact table.
+var nestedAgentEntries = map[string]string{
+	"bash(commandem chat:*)":      "Bash(commandem chat:*)",
+	"bash(commandem ask:*)":       "Bash(commandem ask:*)",
+	"bash(commandem autopilot:*)": "Bash(commandem autopilot:*)",
+}
+
+// nestedAgentLiftName returns the canonical nested-agent entry when s is
+// exactly one of the three entries (case and surrounding space aside), else "".
+// Exact map lookup: no prefix or wildcard match, so one lift names one entry.
+func nestedAgentLiftName(s string) string {
+	return nestedAgentEntries[strings.ToLower(strings.TrimSpace(s))]
+}
+
+// liftName is the name an unsafe_allow string lifts through NamedLifts: a
+// named entry or an exact nested-agent entry, else "".
+func liftName(s string) string {
+	if n := NamedEntryName(s); n != "" {
+		return n
+	}
+	return nestedAgentLiftName(s)
+}
+
 // NamedTier is the tier of a named entry, "" for any other name.
 func NamedTier(name string) string {
 	for _, e := range NamedEntries() {
@@ -83,6 +108,14 @@ func NamedTier(name string) string {
 
 // NamedSummary is the Summary of a named entry, "" for any other name.
 func NamedSummary(name string) string {
+	switch name {
+	case "Bash(commandem chat:*)":
+		return "start a nested commandem chat"
+	case "Bash(commandem ask:*)":
+		return "start a nested commandem ask"
+	case "Bash(commandem autopilot:*)":
+		return "start a nested commandem autopilot"
+	}
 	for _, e := range NamedEntries() {
 		if e.Name == name {
 			return e.Summary

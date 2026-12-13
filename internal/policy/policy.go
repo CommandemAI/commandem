@@ -718,7 +718,7 @@ func effective(global, project Policy) Effective {
 		eff.fallbackCause = project.fallback.sourceError
 	}
 	for _, s := range global.refusedUnsafeAllow {
-		if n := NamedEntryName(s); n != "" {
+		if n := liftName(s); n != "" {
 			eff.RefusedLifts = append(eff.RefusedLifts, Rule{Entry: n, Tier: "deny", Source: "global"})
 			continue
 		}
@@ -730,7 +730,7 @@ func effective(global, project Policy) Effective {
 	// unsafe_allow lifts: canonical set + provenance.
 	lifted := map[string]string{} // entry -> source
 	for _, s := range global.UnsafeAllow {
-		if n := NamedEntryName(s); n != "" {
+		if n := liftName(s); n != "" {
 			eff.NamedLifts = append(eff.NamedLifts, Rule{Entry: n, Tier: "lift", Source: "global"})
 			continue
 		}
@@ -739,7 +739,7 @@ func effective(global, project Policy) Effective {
 		}
 	}
 	for _, s := range project.UnsafeAllow {
-		if n := NamedEntryName(s); n != "" {
+		if n := liftName(s); n != "" {
 			eff.RefusedLifts = append(eff.RefusedLifts, Rule{Entry: n, Tier: "deny", Source: "project"})
 			continue
 		}
