@@ -41,6 +41,16 @@ type GrokPanelReading struct {
 	UsedPct  float64
 	ResetsAt time.Time
 	AsOf     time.Time
+	// Limits lists every Weekly limit the panel showed, each with its label.
+	// The fields above are the binding (highest) one.
+	Limits []GrokLimit
+}
+
+// GrokLimit is one labeled Weekly limit from the panel.
+type GrokLimit struct {
+	Label    string    `json:"label"`
+	UsedPct  float64   `json:"used_pct"`
+	ResetsAt time.Time `json:"resets_at"`
 }
 
 var (
@@ -58,54 +68,92 @@ func panelCell(line string) string {
 	return strings.TrimSpace(line)
 }
 
-// parseGrokPanel reads "Weekly limit (<plan>)", the bar's percent and the
-// "Resets:" line from the rendered screen. Anything else is an error: the
-// caller reports unknown, never a guess. now only picks the reset's year, and
-// the panel's clock is taken as the machine's local time.
+// parseGrokPanel reads every "Weekly limit (<label>)" section inside the
+// modal: its bar's percent and "Resets:" line. The headline reading is the
+// binding (highest) limit; Limits lists each one with its own label. Anything
+// else is an error: the caller reports unknown, never a guess. now only picks
+// the reset's year, and the panel's clock is taken as the machine's local time.
+//
+// Only lines that are a section title inside the modal count. The status bar
+// under the prompt also says "Weekly limit left: 8%", and a bare substring
+// match read that as a second limit (2026-12-12, grok 1.0.106).
 func parseGrokPanel(text string, now time.Time) (GrokPanelReading, error) {
 	lines := strings.Split(text, "\n")
-	weekly := -1
+	var starts []int
 	for i, l := range lines {
-		if strings.Contains(l, "Weekly limit") {
-			if weekly >= 0 {
-				return GrokPanelReading{}, errors.New("the panel shows more than one Weekly limit")
+		if !strings.Contains(l, "Weekly limit") {
+			continue
+		}
+		cell := panelCell(l)
+		if strings.HasPrefix(cell, "Weekly limit (") {
+			if grokWeeklyLine.FindStringSubmatch(cell) == nil {
+				return GrokPanelReading{}, errors.New("the Weekly limit line has no plan name")
 			}
-			weekly = i
+			starts = append(starts, i)
+		} else if strings.HasPrefix(cell, "Weekly limit") && !strings.Contains(cell, "│") && strings.Contains(l, "│") {
+			return GrokPanelReading{}, errors.New("the Weekly limit line has no plan name")
 		}
 	}
-	if weekly < 0 {
+	if len(starts) == 0 {
 		return GrokPanelReading{}, errors.New("the panel has no Weekly limit section")
 	}
-	m := grokWeeklyLine.FindStringSubmatch(panelCell(lines[weekly]))
-	if m == nil {
-		return GrokPanelReading{}, errors.New("the Weekly limit line has no plan name")
+	var limits []GrokLimit
+	seen := map[string]bool{}
+	for n, at := range starts {
+		end := min(len(lines), at+9)
+		if n+1 < len(starts) && starts[n+1] < end {
+			end = starts[n+1]
+		}
+		lim, err := parseGrokLimit(lines[at], lines[at+1:end], now)
+		if err != nil {
+			return GrokPanelReading{}, err
+		}
+		if seen[lim.Label] {
+			return GrokPanelReading{}, errors.New("the panel shows more than one Weekly limit with the label " + lim.Label)
+		}
+		seen[lim.Label] = true
+		limits = append(limits, lim)
 	}
-	out := GrokPanelReading{Plan: strings.TrimSpace(m[1]), AsOf: now}
+	head := limits[0]
+	for _, l := range limits[1:] {
+		if l.UsedPct > head.UsedPct {
+			head = l
+		}
+	}
+	return GrokPanelReading{Plan: head.Label, UsedPct: head.UsedPct, ResetsAt: head.ResetsAt, AsOf: now, Limits: limits}, nil
+}
+
+func parseGrokLimit(title string, body []string, now time.Time) (GrokLimit, error) {
+	m := grokWeeklyLine.FindStringSubmatch(panelCell(title))
+	if m == nil {
+		return GrokLimit{}, errors.New("the Weekly limit line has no plan name")
+	}
+	out := GrokLimit{Label: strings.TrimSpace(m[1])}
 	var havePct, haveReset bool
-	for _, l := range lines[weekly+1 : min(len(lines), weekly+9)] {
+	for _, l := range body {
 		cell := panelCell(l)
 		if pm := grokPercentLine.FindStringSubmatch(cell); pm != nil {
 			v, err := strconv.ParseFloat(pm[1], 64)
 			if havePct || err != nil || v < 0 || v > 100 {
-				return GrokPanelReading{}, errors.New("the Weekly limit percent is ambiguous or out of range")
+				return GrokLimit{}, errors.New("the Weekly limit percent is ambiguous or out of range")
 			}
 			out.UsedPct, havePct = v, true
 		} else if rm := grokResetLine.FindStringSubmatch(cell); rm != nil {
 			if haveReset {
-				return GrokPanelReading{}, errors.New("the Weekly limit reset is ambiguous")
+				return GrokLimit{}, errors.New("the Weekly limit reset is ambiguous")
 			}
 			t, err := grokResetTime(rm[1], rm[2], rm[3], rm[4], now)
 			if err != nil {
-				return GrokPanelReading{}, err
+				return GrokLimit{}, err
 			}
 			out.ResetsAt, haveReset = t, true
 		}
 	}
 	switch {
 	case !havePct:
-		return GrokPanelReading{}, errors.New("the Weekly limit section has no readable percent")
+		return GrokLimit{}, errors.New("the Weekly limit section has no readable percent")
 	case !haveReset:
-		return GrokPanelReading{}, errors.New("the Weekly limit section has no readable reset time")
+		return GrokLimit{}, errors.New("the Weekly limit section has no readable reset time")
 	}
 	return out, nil
 }
@@ -138,13 +186,14 @@ func grokResetTime(month, day, hour, minute string, now time.Time) (time.Time, e
 // grokPanelCache is the on-disk record: the last attempt and what it read.
 // It holds no credentials, only the percent, plan, reset and a failure reason.
 type grokPanelCache struct {
-	Schema     int       `json:"schema"`
-	NextLookup time.Time `json:"next_lookup"`
-	AsOf       time.Time `json:"as_of"`
-	Plan       string    `json:"plan,omitempty"`
-	UsedPct    *float64  `json:"used_pct"`
-	ResetsAt   time.Time `json:"resets_at,omitempty"`
-	Failure    string    `json:"failure,omitempty"`
+	Schema     int         `json:"schema"`
+	NextLookup time.Time   `json:"next_lookup"`
+	AsOf       time.Time   `json:"as_of"`
+	Plan       string      `json:"plan,omitempty"`
+	UsedPct    *float64    `json:"used_pct"`
+	ResetsAt   time.Time   `json:"resets_at,omitempty"`
+	Limits     []GrokLimit `json:"limits,omitempty"`
+	Failure    string      `json:"failure,omitempty"`
 }
 
 func grokPanelCachePath(home string) string {
@@ -163,7 +212,7 @@ func (c grokPanelCache) usage(now time.Time) GrokUsage {
 	case !c.ResetsAt.IsZero() && !now.Before(c.ResetsAt):
 		out.Reason = "the cached Grok reading is from before its weekly reset: usage is unknown until the next read"
 	default:
-		reading := GrokPanelReading{Plan: c.Plan, UsedPct: *c.UsedPct, ResetsAt: c.ResetsAt, AsOf: c.AsOf}
+		reading := GrokPanelReading{Plan: c.Plan, UsedPct: *c.UsedPct, ResetsAt: c.ResetsAt, AsOf: c.AsOf, Limits: c.Limits}
 		out.UsedPct, out.Panel = &reading.UsedPct, &reading
 	}
 	return out
@@ -213,7 +262,7 @@ func readGrokPanelCached(ctx context.Context, home string, now time.Time, noProb
 		return c.usage(now)
 	}
 	used := reading.UsedPct
-	c := grokPanelCache{NextLookup: now.Add(GrokPanelMinInterval), AsOf: reading.AsOf, Plan: reading.Plan, UsedPct: &used, ResetsAt: reading.ResetsAt}
+	c := grokPanelCache{NextLookup: now.Add(GrokPanelMinInterval), AsOf: reading.AsOf, Plan: reading.Plan, UsedPct: &used, ResetsAt: reading.ResetsAt, Limits: reading.Limits}
 	save(c)
 	return c.usage(now)
 }

@@ -1,0 +1,44 @@
+
+  $GROK_HOME/commandem/tmp                                                                   1.3k / 256k │ [Dashboard]
+
+
+
+                     ┌────────────────────────────────────────────────────────────────────── [✗] ─┐
+                     │  Context usage  Usage limit  Session info                                  │
+                     │────────────────────────────────────────────────────────────────────────────│
+                     │  Weekly limit (SuperGrok)                                                  │
+                     │                                                                            │
+                     │  ████████████████████████████░░  92%                                       │
+                     │  Resets: December 14, 17:55                                                │
+                     │                                                                            │
+                     │  Weekly limit (Grok Heavy)                                                │
+                     │                                                                            │
+                     │  ███████████░░░░░░░░░░░░░░░░░░░  37%                                       │
+                     │  Resets: December 15, 09:10                                                │
+                     │                                                                            │
+                     │  Session usage: no model calls yet in this session.                        │
+                     │                                                                            │
+                     │                                                                            │
+                     │                                                                            │
+                     │                                                                            │
+                     │                                                                            │
+                     │                                                                            │
+                     │                                                                            │
+                     │                                                                            │
+                     │                                                                            │
+                     │                                                                            │
+                     │                                                                            │
+                     │                                                                            │
+                     │                                                                            │
+                     │                                                                            │
+                     │                                                                            │
+  Help improve Grok  │                                                                            │ [Opt out] [Opt in]
+  Off by default. Opt│                                                                            │
+  for training and de│                                                                            │
+  Read Terms and Priv│                                                                            │
+                     │       Tab switch  |  ↑/↓ scroll  |  c copy session ID  |  Esc close        │
+  ╭──────────────────└────────────────────────────────────────────────────────────────────────────┘──────────────────╮
+  │ ❯                                                                                                                │
+  ╰──────────────────────────────────────────────────────────────────────── Weekly limit left: 8% · Grok 4.7 (high) ─╯
+
+

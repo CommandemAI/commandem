@@ -171,3 +171,47 @@ func TestGrokPanelCache(t *testing.T) {
 		t.Fatalf("a reading past its reset is not current: %+v", u)
 	}
 }
+
+// Real capture (grok 1.0.106, 2026-12-12): one Weekly limit in the modal, and
+// the status bar under the prompt also says "Weekly limit left: 8%". The bar
+// is not a second limit.
+func TestGrokPanelIgnoresTheStatusBarWeeklyText(t *testing.T) {
+	got, err := parseGrokPanel(string(fixture(t, "grok_usage_panel_footer.txt")), panelNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Plan != "SuperGrok" || got.UsedPct != 92 || len(got.Limits) != 1 {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+// Synthetic fixture: the real capture plus a second labeled limit (the real
+// panel has shown only one so far). Each limit keeps its label; the headline
+// is the highest.
+func TestGrokPanelParsesEveryLabeledWeeklyLimit(t *testing.T) {
+	got, err := parseGrokPanel(string(fixture(t, "grok_usage_panel_multi.txt")), panelNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Limits) != 2 || got.Limits[0].Label != "SuperGrok" || got.Limits[0].UsedPct != 92 ||
+		got.Limits[1].Label != "Grok Heavy" || got.Limits[1].UsedPct != 37 || got.Limits[1].ResetsAt.Day() != 15 ||
+		got.Plan != "SuperGrok" || got.UsedPct != 92 {
+		t.Fatalf("got %+v", got)
+	}
+	rows := GrokLimitRows(GrokUsage{UsedPct: &got.UsedPct, Panel: &got}, "default")
+	if len(rows) != 2 || rows[0].Window != "weekly SuperGrok" || rows[1].Window != "weekly Grok Heavy" || *rows[1].UsedPct != 37 {
+		t.Fatalf("rows %+v", rows)
+	}
+	one, _ := parseGrokPanel(string(fixture(t, "grok_usage_panel.txt")), panelNow)
+	if r := GrokLimitRows(GrokUsage{UsedPct: &one.UsedPct, Panel: &one}, "default"); r != nil {
+		t.Fatalf("single limit added rows: %+v", r)
+	}
+}
+
+// An unrecognized panel still reads unknown, with the reason.
+func TestGrokPanelUnrecognizedKeepsReason(t *testing.T) {
+	_, err := parseGrokPanel("Context usage\nSession info\n", panelNow)
+	if err == nil || !strings.Contains(err.Error(), "no Weekly limit section") {
+		t.Fatalf("err %v", err)
+	}
+}
