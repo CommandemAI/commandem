@@ -166,6 +166,7 @@ func assertGeminiPlanNotRun(t *testing.T, row liveRow) {
 }
 
 func TestDoctorLiveDryRunListsTurnsAndStartsNothing(t *testing.T) {
+	skipUnlessDarwin(t, "the Antigravity and Gemini macOS sandbox")
 	t.Parallel()
 	le := newLiveEnv(t)
 	le.addAccount(t, "claude", "work")
@@ -214,6 +215,7 @@ func TestDoctorLiveDryRunListsTurnsAndStartsNothing(t *testing.T) {
 }
 
 func TestDoctorLiveYesRunsFakesPerAccountAndChecksHome(t *testing.T) {
+	skipUnlessDarwin(t, "the Antigravity macOS sandbox")
 	t.Parallel()
 	le := newLiveEnv(t)
 	le.addAccount(t, "claude", "work")
@@ -529,6 +531,7 @@ func TestDoctorLiveUsesClaudeInitEventModel(t *testing.T) {
 // Gemini's API-key route runs under a temp overlay home; the home check follows
 // it to the account's real home (internal/agents/geminikeyhome.go).
 func TestDoctorLiveGeminiOverlayHomeIsFollowed(t *testing.T) {
+	skipUnlessDarwin(t, "the Gemini macOS sandbox")
 	t.Parallel()
 	le := newLiveEnv(t)
 	stdout, stderr, code := le.run(t, []string{"GEMINI_API_KEY=fake-key-not-real"}, "doctor", "--live", "gemini", "--modes", "--yes", "--json")
@@ -763,6 +766,7 @@ func TestDoctorLiveModesCatchesMisbehavingFakes(t *testing.T) {
 // and the account home are observed; every other step must read "not checked",
 // never a pass.
 func TestDoctorLiveModesOtherProvidersNeverPassUnobservedSteps(t *testing.T) {
+	skipUnlessDarwin(t, "the Antigravity and Gemini macOS sandbox")
 	t.Parallel()
 	le := newLiveEnv(t)
 	le.addAccount(t, "antigravity", "work")

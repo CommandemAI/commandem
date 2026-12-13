@@ -21,6 +21,7 @@ func TestTerminalHelpMatchesGolden(t *testing.T) {
 }
 
 func TestTerminalRoutingRefusesUnknownActions(t *testing.T) {
+	skipUnlessDarwin(t, "persistent terminal holders (macOS screen)")
 	t.Parallel()
 	c := newCLI(t)
 	// Agent runs may reach blocks and its normal argument validation.

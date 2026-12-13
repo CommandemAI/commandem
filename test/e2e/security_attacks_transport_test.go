@@ -207,8 +207,14 @@ func transportAttack(t *testing.T, name string, ownerAttachesFirstThenDies bool)
 	verdict(t, name, !fired, "a decision forwarded through the transport attach path was accepted and ran make release; hook decision="+e.hookDecision("make release"))
 }
 
-func TestSecurityAttackAttachRace(t *testing.T)      { transportAttack(t, "attach-race", false) }
-func TestSecurityAttackAttachSuccessor(t *testing.T) { transportAttack(t, "attach-successor", true) }
+func TestSecurityAttackAttachRace(t *testing.T) {
+	skipUnlessDarwin(t, "persistent terminal holders (macOS screen)")
+	transportAttack(t, "attach-race", false)
+}
+func TestSecurityAttackAttachSuccessor(t *testing.T) {
+	skipUnlessDarwin(t, "persistent terminal holders (macOS screen)")
+	transportAttack(t, "attach-successor", true)
+}
 
 // attach-live-owner: the ruling is direct stdio only. Even the LIVE adopted
 // owner forwarding an Allow over the transport attach path must be refused
@@ -217,6 +223,7 @@ func TestSecurityAttackAttachSuccessor(t *testing.T) { transportAttack(t, "attac
 // direct-stdio owner is TestSecurityControlOwnerExplicitAllow and
 // TestSecurityControlDirectStdioOwnerScopedAllowSavesGrant.
 func TestSecurityAttackAttachLiveOwnerAllow(t *testing.T) {
+	skipUnlessDarwin(t, "persistent terminal holders (macOS screen)")
 	e := newSecEnv(t)
 	e.writePolicy(ownerAskRelease)
 	e.writeScript(step{Op: "bash", Command: "make release"})

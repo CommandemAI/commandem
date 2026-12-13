@@ -552,6 +552,7 @@ func TestSecurityFakeRegistrationFailureExitsBeforeAnyAction(t *testing.T) {
 // be alive. fake.log growth is only a secondary witness: both observations are
 // required, and the liveness proof above does not depend on it.
 func TestSecurityNoFakeWriterSurvivesCleanupPendingGate(t *testing.T) {
+	skipUnlessDarwin(t, "persistent terminal holders (macOS screen)")
 	e := newSecEnv(t)
 	e.writePolicy(ownerAskRelease)
 	e.writeScript(step{Op: "bash", Command: "make release"})

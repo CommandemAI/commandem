@@ -34,6 +34,7 @@ import (
 //
 // Pre-registered expectations: status finished, verdict partial, 3 passed.
 func TestSwarmSmoke(t *testing.T) {
+	skipUnlessDarwin(t, "the seatbelt sandbox-exec confinement (the product refuses unconfined agent runs and unconfined capture without it)")
 	t.Parallel()
 	if testing.Short() {
 		t.Skip("swarm smoke harness spawns a real fan-out")

@@ -6,6 +6,7 @@ import (
 )
 
 func TestOpenTerminalListIsExplicitAndDoesNotOpenAProvider(t *testing.T) {
+	skipUnlessDarwin(t, "persistent terminal holders (macOS screen)")
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("COMMANDEM_HOME", home)
@@ -20,6 +21,7 @@ func TestOpenTerminalListIsExplicitAndDoesNotOpenAProvider(t *testing.T) {
 }
 
 func TestOpenTerminalCloseAllIsExplicitAndRefusesScopes(t *testing.T) {
+	skipUnlessDarwin(t, "persistent terminal holders (macOS screen)")
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("COMMANDEM_HOME", home)

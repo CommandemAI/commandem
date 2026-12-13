@@ -18,6 +18,9 @@ func TestAutopilotHarnessVerifierScheduling(t *testing.T) {
 		{"antigravity", true, 2}, {"antigravity", false, 0}, {"claude", true, 0},
 	} {
 		t.Run(tc.agent+map[bool]string{true: "-verify", false: "-no-verify"}[tc.verify], func(t *testing.T) {
+			if tc.agent == "antigravity" {
+				skipUnlessDarwin(t, "Antigravity workers require macOS seatbelt (sandbox-exec)")
+			}
 			dir := roleFixture(t, "")
 			binDir := t.TempDir()
 			t.Setenv("COMMANDEM_EGRESS_SANDBOX", "")

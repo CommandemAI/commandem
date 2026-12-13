@@ -222,6 +222,7 @@ func TestApproveFromDefaultModePreferenceCanEdit(t *testing.T) {
 // "default" keeps its meaning there: it reaches claude as default and cannot
 // edit. Only the human-approved path upgrades it.
 func TestRunnerAutoExecuteKeepsDefaultMode(t *testing.T) {
+	skipUnlessDarwin(t, "the seatbelt sandbox-exec confinement (the product refuses unconfined agent runs and unconfined capture without it)")
 	_, _, argsLog := approveFixture(t)
 	store, _ := agents.LoadStore()
 	run := &agents.AgentRun{RunID: "runner-default-1", Project: "role-fixture", Task: "edit it",

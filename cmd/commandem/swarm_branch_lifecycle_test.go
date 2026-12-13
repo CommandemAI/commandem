@@ -18,6 +18,9 @@ import (
 func TestSwarmBranchObservationCompletionLifecycle(t *testing.T) {
 	for _, kind := range []string{"completed_removed", "remove_ignored_locked", "no_change_discarded", "commit_failure_retained"} {
 		t.Run(kind, func(t *testing.T) {
+			if kind == "commit_failure_retained" {
+				skipUnlessDarwin(t, "seatbelt-confined capture (the validator refusal is raised by the confined capture)")
+			}
 			home := t.TempDir()
 			t.Setenv("HOME", home)
 			// Production retains two arms deliberately. Keep their temporary

@@ -185,6 +185,7 @@ func failingCaptureFilter(t *testing.T, projectDir string) {
 }
 
 func TestRunnerFailsTheRunWhenTheCaptureFails(t *testing.T) {
+	skipUnlessDarwin(t, "seatbelt-confined capture")
 	projectDir, _, _ := approveFixture(t)
 	failingCaptureFilter(t, projectDir)
 	store, _ := agents.LoadStore()
@@ -208,6 +209,7 @@ func TestRunnerFailsTheRunWhenTheCaptureFails(t *testing.T) {
 // vanish with the worktree and read Done. The run is failed-for-review with the
 // paths on its record and receipt, and the worktree (with the work) is kept.
 func TestRunnerKeepsTheWorktreeAndRecordsNestedRepositoriesNotCaptured(t *testing.T) {
+	skipUnlessDarwin(t, "seatbelt-confined capture")
 	approveFixture(t)
 	store, _ := agents.LoadStore()
 	run := &agents.AgentRun{RunID: "notcap-runner", Project: "role-fixture", Task: "t", Phase: agents.Planning}
