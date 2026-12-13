@@ -2,6 +2,30 @@
 
 All notable changes to Commandem are documented here. Versions follow semver tags.
 
+## [1.0.0-beta.3] - 2026-12-12
+
+The third beta. It keeps development fixtures and build-machine paths out of the
+release app, declares which agent CLI versions a build supports, and fixes two
+Claude CLI problems. Updates are ordered by build number, so beta 3 updates
+beta 2 without any extra step.
+
+### Fixes you will notice
+
+- The macOS release app leaves out development fixtures and strips
+  build-machine home paths. Sample data used in development is now fictional.
+- Each build declares which agent CLI versions it supports. Run `commandem clis`
+  to see whether your installed version is supported, newer than the declared
+  versions, or unverified. Commandem holds back automatic updates to versions
+  outside the supported set, and `commandem doctor` can flag compatibility
+  issues from its last recorded version check.
+- Commandem handles Claude CLI 2.1.346's account-switch flag when resuming a
+  chat, and it detects stalled turns even when Claude keeps sending heartbeat
+  messages.
+- Claude authentication failures are recognized as sign-in errors, so you know
+  when to sign in again.
+- The public repository includes only explicitly approved files and filters
+  private details from included content.
+
 ## [1.0.0-beta.2] - 2026-12-11
 
 The second beta. It fixes two crashes that hit during testing, speeds up the
