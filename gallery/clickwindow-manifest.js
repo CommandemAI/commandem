@@ -279,12 +279,12 @@ window.COMMANDEM_CLICKWINDOW = {
         { target: "overview", label: "Harbor Desk", x: 0.69, y: 29.33, w: 16.53, h: 4.44 }
       ] },
     { id: "review", label: "Review",
-      alt: "Review: four example runs to decide, each with Diff, Merge, Reject, Debrief and Retry. One pane. The sidebar lists ten example projects in three groups, three of them needing you. Example data.",
-      src: "./shots/cw-review-expanded.png", webp: "./shots/cw-review-expanded.webp", width: 1440, height: 900,
+      alt: "Review shows the verified Harbor API diff and the available actions. The expanded sidebar lists the fictional fleet.",
+      src: "./shots/cw-review-expanded.png", webp: "./shots/cw-review-expanded.webp", width: 2880, height: 1800,
       variants: {
       "dual-expanded": {
-        alt: "Review: four example runs to decide, each with Diff, Merge, Reject, Debrief and Retry. One pane. The sidebar lists ten example projects in three groups, three of them needing you. Example data.",
-        src: "./shots/cw-review-expanded.png", webp: "./shots/cw-review-expanded.webp", width: 1440, height: 900,
+        alt: "Review shows the verified Harbor API diff and the available actions. The expanded sidebar lists the fictional fleet.",
+        src: "./shots/cw-review-expanded.png", webp: "./shots/cw-review-expanded.webp", width: 2880, height: 1800,
         hotspots: [
           { target: "bridge", label: "Bridge pane", x: 34.31, y: 0.67, w: 2.08, h: 3.11 },
           { target: "review", label: "Review pane", x: 36.32, y: 0.67, w: 1.94, h: 3.11 },
@@ -302,8 +302,8 @@ window.COMMANDEM_CLICKWINDOW = {
           { target: "overview", label: "Harbor Desk", x: 0.28, y: 29.11, w: 3.33, h: 4.44 }
         ] },
       "single-expanded": {
-        alt: "Review: four example runs to decide, each with Diff, Merge, Reject, Debrief and Retry. One pane. The sidebar lists ten example projects in three groups, three of them needing you. Example data.",
-        src: "./shots/cw-review-expanded.png", webp: "./shots/cw-review-expanded.webp", width: 1440, height: 900,
+        alt: "Review shows the verified Harbor API diff and the available actions. The expanded sidebar lists the fictional fleet.",
+        src: "./shots/cw-review-expanded.png", webp: "./shots/cw-review-expanded.webp", width: 2880, height: 1800,
         hotspots: [
           { target: "bridge", label: "Bridge pane", x: 34.31, y: 0.67, w: 2.08, h: 3.11 },
           { target: "review", label: "Review pane", x: 36.32, y: 0.67, w: 1.94, h: 3.11 },
