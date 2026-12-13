@@ -105,6 +105,7 @@ func requireNestedRepoCaptureFailure(t *testing.T, code int, out string) {
 }
 
 func TestAskWorktreeFailsAndKeepsTheWorktreeWhenANestedRepoIsNotCaptured(t *testing.T) {
+	skipUnlessDarwin(t, "seatbelt-confined capture (nested-repo refusal)")
 	approveFixture(t)
 	nestedRepoClaude(t)
 	code, out := execVerb(t, "ask", "--mode", "acceptEdits", "--worktree", "--force", "role-fixture", "do it")
@@ -119,6 +120,7 @@ func TestAskWorktreeFailsAndKeepsTheWorktreeWhenANestedRepoIsNotCaptured(t *test
 }
 
 func TestLegacyApproveFailsWhenANestedRepoIsNotCaptured(t *testing.T) {
+	skipUnlessDarwin(t, "seatbelt-confined capture (nested-repo refusal)")
 	approveFixture(t)
 	nestedRepoClaude(t)
 	store, _ := agents.LoadStore()

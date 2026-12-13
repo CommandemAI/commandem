@@ -38,6 +38,7 @@ type opBrakeNativeReceipt struct {
 // exact process returned by Start/Run, and its receipt must identify that same
 // child and this test's parent PID. Nothing signals the root test process.
 func TestOpSchedulerNativeSignalsBetweenStages(t *testing.T) {
+	skipUnlessDarwin(t, "the seatbelt sandbox-exec confinement (the product refuses unconfined agent runs and unconfined capture without it)")
 	for _, name := range []string{"SIGINT", "SIGTERM"} {
 		t.Run(name, func(t *testing.T) {
 			executable, err := os.Executable()

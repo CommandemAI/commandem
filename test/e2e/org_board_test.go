@@ -287,6 +287,7 @@ func TestOrgBoardEndToEnd(t *testing.T) {
 // The stock binary is run with every test-looking variable set; it must
 // still refuse the harness's self-signed certificate.
 func TestOrgIgnoresATestCAInTheEnvironment(t *testing.T) {
+	skipUnlessDarwin(t, "the macOS Keychain trust store (Go on Linux reads SSL_CERT_FILE)")
 	srv := serverteamtest.New(t, "owner@example.com")
 	ca := filepath.Join(t.TempDir(), "ca.pem")
 	if err := os.WriteFile(ca, srv.CAPEM, 0o600); err != nil {

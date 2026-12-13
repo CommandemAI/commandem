@@ -74,6 +74,7 @@ const swiftMakefile = "test:\n\t@echo ok\n" +
 // swift-full memo for the same tree is read (the cohort is then reported as
 // covered by that memo, never as a fresh pass).
 func TestNightlyRunsSwiftCohortAndPlantedFailureIsRecordedWithoutOwnerStep(t *testing.T) {
+	skipUnlessDarwin(t, "the nightly Swift step and Tart VM batch")
 	_, work, support, steps, env := nightlyFixture(t, swiftMakefile)
 
 	out, code := runNightly(t, work, append([]string{"COMMANDEM_PLANT_TEST_FAILURE=1"}, env...))
@@ -119,6 +120,7 @@ func TestNightlyRunsSwiftCohortAndPlantedFailureIsRecordedWithoutOwnerStep(t *te
 // scratch checkout (and its menubar/.swift-batch-vm) is deleted on exit, and
 // summary.txt only counts failures (2026-12-10: 3 failures, none named).
 func TestNightlyKeepsFailingSwiftTestNamesAfterCleanup(t *testing.T) {
+	skipUnlessDarwin(t, "the nightly Swift step and Tart VM batch")
 	mk := "test:\n\t@echo ok\n" +
 		"swift-test-batch-vm:\n\t@mkdir -p menubar/.swift-batch-vm\n" +
 		"\t@printf '%s\\n' \"/x/FooTests.swift:12: error: -[App.FooTests testAlpha] : XCTAssertEqual failed: (a) is not equal to (b)\" \"Test Case '-[App.FooTests testAlpha]' failed (0.1 seconds).\" \"Test Case '-[App.BarTests testBeta]' failed (0.2 seconds).\" \"Test Case '-[App.BarTests testOk]' passed (0.2 seconds).\" > menubar/.swift-batch-vm/ordinary.log\n" +
@@ -150,6 +152,7 @@ func TestNightlyKeepsFailingSwiftTestNamesAfterCleanup(t *testing.T) {
 }
 
 func TestNightlySwiftIsCoveredBySwiftFullMemoForTheSameTree(t *testing.T) {
+	skipUnlessDarwin(t, "the nightly Swift step and Tart VM batch")
 	home, work, _, _, env := nightlyFixture(t, swiftMakefile)
 	cmd := exec.Command("bash", filepath.Join(work, "scripts", "git-hooks", "tested-tree.sh"), "record", "swift-full")
 	cmd.Dir = work
@@ -276,6 +279,7 @@ func TestFlakyLedgerQuarantineExpires(t *testing.T) {
 // outside /Users/*/*/*, so a TMPDIR checkout made the Swift phase a harness
 // failure (2026-12-10 HEAD suite, decee01c9: "invalid host checkout path").
 func TestNightlyChecksOutUnderTheHomeCache(t *testing.T) {
+	skipUnlessDarwin(t, "the nightly Swift step and Tart VM batch")
 	home, work, _, _, env := nightlyFixture(t, "test:\n\t@echo ok\nswift-test-batch-vm:\n\t@pwd -P > \"$$HOME/swift-cwd\"\n")
 	runNightly(t, work, env)
 	got, err := os.ReadFile(filepath.Join(home, "swift-cwd"))

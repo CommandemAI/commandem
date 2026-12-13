@@ -38,6 +38,7 @@ func nightlyLog(t *testing.T, home string) string {
 }
 
 func TestNightlySwiftStepRunsThroughVMBatchNotHostGuard(t *testing.T) {
+	skipUnlessDarwin(t, "the nightly Swift step and Tart VM batch")
 	home, work, support, _, env := nightlyFixture(t, guardedSwiftMakefile)
 	out, code := runNightly(t, work, env)
 	all := nightlyLog(t, home)
@@ -53,6 +54,7 @@ func TestNightlySwiftStepRunsThroughVMBatchNotHostGuard(t *testing.T) {
 }
 
 func TestNightlySwiftStepUnavailableVMNeverPasses(t *testing.T) {
+	skipUnlessDarwin(t, "the nightly Swift step and Tart VM batch")
 	home, work, support, _, env := nightlyFixture(t, guardedSwiftMakefile)
 	out, code := runNightly(t, work, append([]string{"FAKE_VM_UNAVAILABLE=1"}, env...))
 	all := nightlyLog(t, home)
