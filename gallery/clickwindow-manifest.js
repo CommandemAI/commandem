@@ -86,7 +86,7 @@ window.COMMANDEM_CLICKWINDOW = {
         ] },
       "single-collapsed": {
         alt: "Chat: Harbor Desk with Claude, Codex and Antigravity tabs open and a conversation about showing the return date at checkout, with the composer showing Claude Sonnet and weekly use at 34%. One pane. The sidebar is collapsed to project icons with status badges. Example data.",
-        src: "./shots/cw-chat.png", webp: "./shots/cw-chat.webp", width: 1440, height: 900,
+        src: "./shots/cw-chat.png", webp: "./shots/cw-chat.webp", width: 2880, height: 1800,
         hotspots: [
           { target: "chat", label: "Chat", x: 12.92, y: 5.00, w: 2.36, h: 3.33 },
           { target: "overview", label: "Overview", x: 15.76, y: 5.00, w: 2.36, h: 3.33 },
@@ -152,7 +152,7 @@ window.COMMANDEM_CLICKWINDOW = {
         ] },
       "single-collapsed": {
         alt: "Overview: Harbor Desk with passing checks, nine agent jobs in seven days, 686M tokens in 30 days, Mission progress and a 30-day agent activity chart. One pane. The sidebar is collapsed to project icons with status badges. Example data.",
-        src: "./shots/cw-overview.png", webp: "./shots/cw-overview.webp", width: 1440, height: 900,
+        src: "./shots/cw-overview.png", webp: "./shots/cw-overview.webp", width: 2880, height: 1800,
         hotspots: [
           { target: "chat", label: "Chat", x: 13.12, y: 5.22, w: 4.51, h: 3.20 },
           { target: "overview", label: "Overview", x: 17.85, y: 5.22, w: 4.93, h: 3.20 },
@@ -188,7 +188,7 @@ window.COMMANDEM_CLICKWINDOW = {
         ] },
       "dual-collapsed": {
         alt: "Plan: the Missions board with Now, Next, Later and Done columns and the Mission list under it. Two panes side by side. The sidebar is collapsed to project icons with status badges. Example data.",
-        src: "./shots/cw-plan-dual.png", webp: "./shots/cw-plan-dual.webp", width: 1440, height: 900,
+        src: "./shots/cw-plan-dual.png", webp: "./shots/cw-plan-dual.webp", width: 2880, height: 1800,
         hotspots: [
           { target: "chat", label: "Chat", x: 13.12, y: 5.22, w: 4.51, h: 3.20 },
           { target: "overview", label: "Overview", x: 17.92, y: 5.22, w: 4.72, h: 3.20 },
@@ -211,7 +211,7 @@ window.COMMANDEM_CLICKWINDOW = {
         ] },
       "single-collapsed": {
         alt: "Plan: the Missions board with Now, Next, Later and Done columns and the Mission list under it. One pane. The sidebar is collapsed to project icons with status badges. Example data.",
-        src: "./shots/cw-plan.png", webp: "./shots/cw-plan.webp", width: 1440, height: 900,
+        src: "./shots/cw-plan.png", webp: "./shots/cw-plan.webp", width: 2880, height: 1800,
         hotspots: [
           { target: "chat", label: "Chat", x: 13.12, y: 5.22, w: 4.51, h: 3.20 },
           { target: "overview", label: "Overview", x: 17.92, y: 5.22, w: 4.72, h: 3.20 },
@@ -294,7 +294,7 @@ window.COMMANDEM_CLICKWINDOW = {
         ] },
       "dual-collapsed": {
         alt: "Review: four example runs to decide, each with Diff, Merge, Reject, Debrief and Retry. One pane. The sidebar is collapsed to project icons with status badges. Example data.",
-        src: "./shots/cw-review.png", webp: "./shots/cw-review.webp", width: 1440, height: 900,
+        src: "./shots/cw-review.png", webp: "./shots/cw-review.webp", width: 2880, height: 1800,
         hotspots: [
           { target: "bridge", label: "Bridge pane", x: 34.31, y: 0.67, w: 2.08, h: 3.11 },
           { target: "review", label: "Review pane", x: 36.32, y: 0.67, w: 1.94, h: 3.11 },
@@ -313,7 +313,7 @@ window.COMMANDEM_CLICKWINDOW = {
         ] },
       "single-collapsed": {
         alt: "Review: four example runs to decide, each with Diff, Merge, Reject, Debrief and Retry. One pane. The sidebar is collapsed to project icons with status badges. Example data.",
-        src: "./shots/cw-review.png", webp: "./shots/cw-review.webp", width: 1440, height: 900,
+        src: "./shots/cw-review.png", webp: "./shots/cw-review.webp", width: 2880, height: 1800,
         hotspots: [
           { target: "bridge", label: "Bridge pane", x: 34.31, y: 0.67, w: 2.08, h: 3.11 },
           { target: "review", label: "Review pane", x: 36.32, y: 0.67, w: 1.94, h: 3.11 },
