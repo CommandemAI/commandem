@@ -74,7 +74,7 @@ window.COMMANDEM_CLICKWINDOW = {
         ] },
       "single-expanded": {
         alt: "Chat: Claude shows Codex and Antigravity notes, a Commandem notice and the Harbor launch squadron chip. Example data.",
-        src: "./shots/cw-chat-expanded.png", webp: "./shots/cw-chat-expanded.webp", width: 1440, height: 900,
+        src: "./shots/cw-chat-expanded.png", webp: "./shots/cw-chat-expanded.webp", width: 2880, height: 1800,
         hotspots: [
           { target: "chat", label: "Chat", x: 30.97, y: 5.00, w: 2.36, h: 3.33 },
           { target: "overview", label: "Overview", x: 33.82, y: 5.00, w: 2.36, h: 3.33 },
@@ -140,7 +140,7 @@ window.COMMANDEM_CLICKWINDOW = {
         ] },
       "single-expanded": {
         alt: "Overview: Harbor Desk with passing checks, nine agent jobs in seven days, 686M tokens in 30 days, Mission progress and a 30-day agent activity chart. One pane. The sidebar lists ten example projects in three groups, three of them needing you. Example data.",
-        src: "./shots/cw-overview-expanded.png", webp: "./shots/cw-overview-expanded.webp", width: 1440, height: 900,
+        src: "./shots/cw-overview-expanded.png", webp: "./shots/cw-overview-expanded.webp", width: 2880, height: 1800,
         hotspots: [
           { target: "chat", label: "Chat", x: 27.01, y: 5.22, w: 4.51, h: 3.20 },
           { target: "overview", label: "Overview", x: 31.74, y: 5.22, w: 4.93, h: 3.20 },
@@ -172,11 +172,11 @@ window.COMMANDEM_CLICKWINDOW = {
       ] },
     { id: "plan", label: "Plan",
       alt: "Plan: the Missions board with Now, Next, Later and Done columns and the Mission list under it. Two panes side by side. The sidebar lists ten example projects in three groups, three of them needing you. Example data.",
-      src: "./shots/cw-plan-dual-expanded.png", webp: "./shots/cw-plan-dual-expanded.webp", width: 1440, height: 900,
+      src: "./shots/cw-plan-dual-expanded.png", webp: "./shots/cw-plan-dual-expanded.webp", width: 2880, height: 1800,
       variants: {
       "dual-expanded": {
         alt: "Plan: the Missions board with Now, Next, Later and Done columns and the Mission list under it. Two panes side by side. The sidebar lists ten example projects in three groups, three of them needing you. Example data.",
-        src: "./shots/cw-plan-dual-expanded.png", webp: "./shots/cw-plan-dual-expanded.webp", width: 1440, height: 900,
+        src: "./shots/cw-plan-dual-expanded.png", webp: "./shots/cw-plan-dual-expanded.webp", width: 2880, height: 1800,
         hotspots: [
           { target: "chat", label: "Chat", x: 31.18, y: 5.22, w: 2.36, h: 3.20 },
           { target: "overview", label: "Overview", x: 33.82, y: 5.22, w: 1.81, h: 3.20 },
@@ -199,7 +199,7 @@ window.COMMANDEM_CLICKWINDOW = {
         ] },
       "single-expanded": {
         alt: "Plan: the Missions board with Now, Next, Later and Done columns and the Mission list under it. One pane. The sidebar lists ten example projects in three groups, three of them needing you. Example data.",
-        src: "./shots/cw-plan-expanded.png", webp: "./shots/cw-plan-expanded.webp", width: 1440, height: 900,
+        src: "./shots/cw-plan-expanded.png", webp: "./shots/cw-plan-expanded.webp", width: 2880, height: 1800,
         hotspots: [
           { target: "chat", label: "Chat", x: 31.18, y: 5.22, w: 4.51, h: 3.20 },
           { target: "overview", label: "Overview", x: 35.97, y: 5.22, w: 4.72, h: 3.20 },
@@ -331,24 +331,24 @@ window.COMMANDEM_CLICKWINDOW = {
   states: [
     { id: "needs", label: "Needs you filter", from: "chat", variant: "dual-expanded",
       alt: "The sidebar filtered to Needs you: Harbor Pocket waiting on an approval, Lighthouse Metrics with a failing check and Tideline Auth with a stalled session, next to the dual-pane Chat and Overview. Example data.",
-      src: "./shots/cw-state-needs.png", webp: "./shots/cw-state-needs.webp", width: 1440, height: 900 },
+      src: "./shots/cw-state-needs.png", webp: "./shots/cw-state-needs.webp", width: 2880, height: 1800 },
     { id: "active", label: "Active filter", from: "chat", variant: "dual-expanded",
       alt: "The sidebar filtered to Active: Harbor Desk and Mooring Sync with running agents and Kiosk Sketch with a queued run, next to the dual-pane Chat and Overview. Example data.",
-      src: "./shots/cw-state-active.png", webp: "./shots/cw-state-active.webp", width: 1440, height: 900 },
+      src: "./shots/cw-state-active.png", webp: "./shots/cw-state-active.webp", width: 2880, height: 1800 },
     { id: "codex", label: "Codex tab", from: "chat", variant: "dual-expanded",
       alt: "The Codex tab of the Harbor Desk chat: a short exchange about a pickup-window rule with a passing check, and the composer showing Codex GPT-5-Codex. Example data.",
-      src: "./shots/cw-state-codex.png", webp: "./shots/cw-state-codex.webp", width: 1440, height: 900 },
+      src: "./shots/cw-state-codex.png", webp: "./shots/cw-state-codex.webp", width: 2880, height: 1800 },
     { id: "antigravity", label: "Antigravity tab", from: "chat", variant: "dual-expanded",
       alt: "The Antigravity tab of the Harbor Desk chat: a question about return-note wording and Antigravity's suggested rewrite, and the composer showing the Antigravity default model. Example data.",
-      src: "./shots/cw-state-antigravity.png", webp: "./shots/cw-state-antigravity.webp", width: 1440, height: 900 },
+      src: "./shots/cw-state-antigravity.png", webp: "./shots/cw-state-antigravity.webp", width: 2880, height: 1800 },
     { id: "notifications", label: "Notifications", from: "chat", variant: "dual-expanded",
       alt: "Notifications in the Inbox: an approval for Harbor Pocket, a stalled session, a failing check and a directive sync notice, with Deny and Allow on the approval. Example data.",
       src: "./shots/cw-state-notifications.png", webp: "./shots/cw-state-notifications.webp", width: 2880, height: 1800 },
     { id: "palette", label: "Command palette", from: "chat", variant: "dual-expanded",
       alt: "The command palette open over the Inbox, with a search field and results for approvals, projects, Notifications, Week, Plan, Bridge and Review. Example data.",
-      src: "./shots/cw-state-palette.png", webp: "./shots/cw-state-palette.webp", width: 1440, height: 900 },
+      src: "./shots/cw-state-palette.png", webp: "./shots/cw-state-palette.webp", width: 2880, height: 1800 },
     { id: "profile", label: "Profile menu", from: "chat", variant: "dual-expanded",
       alt: "The profile menu from Sam Rivera in the sidebar footer, listing the Claude, Codex and Antigravity accounts with usage, privacy and agent mode, then Usage, Edit profile and Settings. Example data.",
-      src: "./shots/cw-state-profile.png", webp: "./shots/cw-state-profile.webp", width: 1440, height: 900 }
+      src: "./shots/cw-state-profile.png", webp: "./shots/cw-state-profile.webp", width: 2880, height: 1800 }
   ]
 };
