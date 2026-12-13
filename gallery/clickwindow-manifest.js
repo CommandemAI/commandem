@@ -39,12 +39,12 @@ window.COMMANDEM_CLICKWINDOW = {
   caption: "Example data. Screenshots, not a live app.",
   screens: [
     { id: "chat", label: "Chat",
-      alt: "Chat: Claude shows Codex and Antigravity notes, a Commandem notice and a squadron chip beside the Harbor Desk Overview. Example data.",
-      src: "./shots/cw-chat-dual-expanded.png", webp: "./shots/cw-chat-dual-expanded.webp", width: 1440, height: 900,
+      alt: "Chat: the Harbor Desk conversation includes Claude, Codex and Antigravity, with the project Overview beside it.",
+      src: "./shots/cw-chat-dual-expanded.png", webp: "./shots/cw-chat-dual-expanded.webp", width: 2880, height: 1800,
       variants: {
       "dual-expanded": {
-        alt: "Chat: Claude shows Codex and Antigravity notes, a Commandem notice and a squadron chip beside the Harbor Desk Overview. Example data.",
-        src: "./shots/cw-chat-dual-expanded.png", webp: "./shots/cw-chat-dual-expanded.webp", width: 1440, height: 900,
+        alt: "Chat: the Harbor Desk conversation includes Claude, Codex and Antigravity, with the project Overview beside it.",
+        src: "./shots/cw-chat-dual-expanded.png", webp: "./shots/cw-chat-dual-expanded.webp", width: 2880, height: 1800,
         hotspots: [
           { target: "chat", label: "Chat", x: 30.97, y: 5.00, w: 2.36, h: 3.33 },
           { target: "overview", label: "Overview", x: 33.82, y: 5.00, w: 2.36, h: 3.33 },
@@ -112,12 +112,12 @@ window.COMMANDEM_CLICKWINDOW = {
         { target: "@state", label: "Profile menu", state: "profile", x: 0.28, y: 96.22, w: 17.08, h: 3.33 }
       ] },
     { id: "overview", label: "Overview",
-      alt: "Overview: Harbor Desk with passing checks, nine agent jobs in seven days, 686M tokens in 30 days, Mission progress and a 30-day agent activity chart. Two panes side by side. The sidebar lists ten example projects in three groups, three of them needing you. Example data.",
-      src: "./shots/cw-overview-dual-expanded.png", webp: "./shots/cw-overview-dual-expanded.webp", width: 1440, height: 900,
+      alt: "Overview: Harbor Desk decisions, checks and Mission progress next to a separate chat.",
+      src: "./shots/cw-overview-dual-expanded.png", webp: "./shots/cw-overview-dual-expanded.webp", width: 2880, height: 1800,
       variants: {
       "dual-expanded": {
-        alt: "Overview: Harbor Desk with passing checks, nine agent jobs in seven days, 686M tokens in 30 days, Mission progress and a 30-day agent activity chart. Two panes side by side. The sidebar lists ten example projects in three groups, three of them needing you. Example data.",
-        src: "./shots/cw-overview-dual-expanded.png", webp: "./shots/cw-overview-dual-expanded.webp", width: 1440, height: 900,
+        alt: "Overview: Harbor Desk decisions, checks and Mission progress next to a separate chat.",
+        src: "./shots/cw-overview-dual-expanded.png", webp: "./shots/cw-overview-dual-expanded.webp", width: 2880, height: 1800,
         hotspots: [
           { target: "chat", label: "Chat", x: 27.01, y: 5.22, w: 2.36, h: 3.20 },
           { target: "overview", label: "Overview", x: 29.58, y: 5.22, w: 4.93, h: 3.20 },

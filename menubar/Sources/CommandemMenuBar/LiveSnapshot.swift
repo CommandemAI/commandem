@@ -3230,10 +3230,24 @@ enum LiveSnapshot {
         var reviewOK = true
         // Dual pane is the default view; the single-pane captures stay as variants. Each combination
         // of sidebar (collapsed, expanded) and panes (dual, single) is one capture per screen.
-        for (command, sbSuffix) in (ClickWindowCapture.onlyStates ? [] : [("sidebar:compact", ""), ("sidebar:expanded", "-expanded")]) {
+        let compactDualOnly = ProcessInfo.processInfo.environment["COMMANDEM_CW_ONLY_COMPACT_DUAL"] == "1"
+        let sidebars = compactDualOnly ? [("sidebar:compact", "")] : [
+            ("sidebar:compact", ""), ("sidebar:expanded", "-expanded"),
+        ]
+        for (command, sbSuffix) in (ClickWindowCapture.onlyStates ? [] : sidebars) {
             model.queueWindowCommand(command, because: "snapshot-capture")
+            // During a busy mount, replacing this command too early can label
+            // an expanded frame as compact. Wait for the window to consume it.
+            for _ in 0..<60 {
+                if model.pendingWindowCommand == nil { break }
+                await settle(0.25)
+            }
+            guard model.pendingWindowCommand == nil else {
+                log("FAILING: clickwindow did not consume sidebar command \(command)")
+                return false
+            }
             await settle(1.5)
-            for dual in [true, false] {
+            for dual in (compactDualOnly ? [true] : [true, false]) {
                 let suffix = (dual ? "-dual" : "") + sbSuffix
                 resetChats()
                 ChatTabStore.select(tabIDs[0], in: pane)
