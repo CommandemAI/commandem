@@ -129,13 +129,17 @@ func slotStatus(jsonOut bool) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
+	now := time.Now()
+	jobs := buildslot.ObserveJobs(now, nil)
+	for i, job := range jobs {
+		jobs[i] = slotProgressAt(job, now)
+	}
 	if jsonOut {
 		out := map[string]any{"slots": n, "source": source, "state": states,
 			"fast": buildslot.FastStatus(), "wait": buildslot.Summarize(buildslot.ReadRecords(time.Now().Add(-24 * time.Hour))).Overall}
 		if scale != nil {
 			out["scale"] = scale
 		}
-		jobs := buildslot.ObserveJobs(time.Now(), nil)
 		if len(jobs) > 0 {
 			out["jobs"] = jobs // additive: queued, running, gone and recent jobs
 		}
@@ -188,9 +192,8 @@ func slotStatus(jsonOut bool) int {
 	if w := buildslot.Summarize(buildslot.ReadRecords(time.Now().Add(-24 * time.Hour))).Overall; w.Count > 0 {
 		fmt.Printf("  last 24h: %d runs, wait p50 %.0fs p95 %.0fs\n", w.Count, w.WaitP50, w.WaitP95)
 	}
-	jobs := buildslot.ObserveJobs(time.Now(), nil)
 	slotPrintHolders(buildslot.OffSlotJobs(states, buildslot.FastStatus(), jobs), time.Now())
-	slotPrintJobs(jobs, time.Now())
+	slotPrintJobs(jobs, now)
 	return 0
 }
 
@@ -455,6 +458,7 @@ func slotRun(label, prioFlag string, argv []string) (exitCode int) {
 		logged = true
 	}
 	rec.SlotDirFallback = dirFallback
+	progress := observeSlotOutput(slotActiveJob, child, argv, tail)
 	sigs := make(chan os.Signal, 4)
 	if os.Getenv(slotDetachedEnv) == "1" {
 		// A detached job ignores hangups for its whole life; Notify on SIGHUP
@@ -497,6 +501,7 @@ func slotRun(label, prioFlag string, argv []string) (exitCode int) {
 		}
 	}()
 	err := child.Wait()
+	progress.finish(err == nil)
 	signal.Stop(sigs)
 	close(sigs)
 	<-signalsDone

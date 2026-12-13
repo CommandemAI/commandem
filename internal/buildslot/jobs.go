@@ -88,7 +88,19 @@ type Job struct {
 	// LauncherAlive says whether the job's parent (PPID) was still alive when
 	// the job was found gone: a live launcher means the job was killed
 	// directly, not torn down with its turn. Nil when unknown.
-	LauncherAlive *bool `json:"launcher_alive,omitempty"`
+	LauncherAlive *bool        `json:"launcher_alive,omitempty"`
+	Progress      *JobProgress `json:"progress,omitempty"`
+}
+
+// JobProgress is the last reported progress of a running or finished job.
+type JobProgress struct {
+	Kind      string    `json:"progress_kind"`
+	Done      *int      `json:"progress_done,omitempty"`
+	Total     int       `json:"progress_total,omitempty"`
+	Current   string    `json:"progress_current,omitempty"`
+	At        time.Time `json:"progress_at,omitzero"`
+	Elapsed   float64   `json:"elapsed_s"`
+	OutputAge *float64  `json:"last_output_age_s,omitempty"`
 }
 
 // StoppedBy values.

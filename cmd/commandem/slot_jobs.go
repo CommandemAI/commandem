@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -36,6 +37,7 @@ const (
 // slotJob is the live record of this process's job. Updates are best effort:
 // a record that cannot be written must never stop the build.
 type slotJob struct {
+	mu  sync.Mutex
 	job buildslot.Job
 	ok  bool
 }
@@ -67,6 +69,8 @@ func (s *slotJob) update(f func(*buildslot.Job)) {
 	if s == nil || !s.ok {
 		return
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	f(&s.job)
 	_ = buildslot.WriteJob(s.job)
 }
@@ -261,6 +265,10 @@ func announceSlotCancel(j buildslot.Job) {
 }
 
 func slotJobLine(j buildslot.Job, now time.Time) string {
+	return slotJobStateLine(j, now) + slotProgressLine(j)
+}
+
+func slotJobStateLine(j buildslot.Job, now time.Time) string {
 	age := now.Sub(j.QueuedAt).Round(time.Second)
 	switch j.State {
 	case buildslot.JobQueued:
@@ -365,6 +373,7 @@ func slotShowJob(id string, jsonOut bool) int {
 	for _, j := range buildslot.ObserveJobs(now, nil) {
 		j := j
 		if j.ID == id {
+			j = slotProgressAt(j, now)
 			found = &j
 		}
 	}
