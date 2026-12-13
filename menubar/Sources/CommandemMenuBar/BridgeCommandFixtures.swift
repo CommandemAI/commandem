@@ -45,7 +45,7 @@ extension BridgeFixtures {
     static var commandBusy: BridgeCommandSource {
         let lanes: [[String: Any]] = [
             lane("sq-1/claude-1", "squadron_member", "claude-1", "Commandem", agent: "claude", model: "sonnet", status: "running",
-                 task: "Fleet view screen", mission: "Commandem@m-3a7f10c4", result: "Merged the data endpoint", minutes: 2,
+                 task: "Bridge view screen", mission: "Commandem@m-3a7f10c4", result: "Merged the data endpoint", minutes: 2,
                  chat: "claude@a1", bench: "/work/commandem-claude-1"),
             lane("sq-1/claude-2", "squadron_member", "claude-2", "Commandem", agent: "claude", model: "sonnet", status: "waiting_owner",
                  task: "Choose the release number format", mission: "Commandem@m-3a7f10c4", result: nil, minutes: 9, chat: "claude@a2"),
@@ -82,7 +82,7 @@ extension BridgeFixtures {
             campaign("c-8", "Orbit SDK release", "Orbit SDK", 5, 6, due: nil, state: "noDeadline", risk: nil),
         ]
         let missions: [[String: Any]] = [
-            mission("m-3a7f10c4", "Fleet view: lanes, squadrons and updates", "Commandem", 1, 6, owner: "sq-1/claude-1", minutes: 2),
+            mission("m-3a7f10c4", "Bridge view: lanes, squadrons and updates", "Commandem", 1, 6, owner: "sq-1/claude-1", minutes: 2),
             mission("m-9b2e5d17", "Sidebar tree column and stacked panes", "Nimbus", 3, 5, owner: "sq-2/codex-1", minutes: 4),
             mission("m-aa000001", "Release numbering", "Commandem", 4, 4, owner: nil, minutes: 60),
             mission("m-aa000002", "Fix broken anchors across the guide", "Docs Site", 2, 7, owner: nil, minutes: 190),
