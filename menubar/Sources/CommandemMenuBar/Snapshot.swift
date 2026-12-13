@@ -179,6 +179,8 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
                 Snapshot.renderChatLookCohort(into: dir, tailComparisonOnly: cohort == "tail-vs-document")
             } else if let kind = ProcessInfo.processInfo.environment["COMMANDEM_NOTELOOK"], !kind.isEmpty {
                 Snapshot.renderNoteLooks(into: dir, kind: kind)
+            } else if ProcessInfo.processInfo.environment["COMMANDEM_DEMO_SCREENSHOTS"] == "1" {
+                Snapshot.renderDemoScreenshots(into: dir)
             } else {
                 Snapshot.renderAll(into: dir)
             }
@@ -581,6 +583,20 @@ enum Snapshot {
     /// CFFIXED_USER_HOME, support and TMP roots were isolated before startup.
     /// These are actual components with synthetic inputs, not an installed-app
     /// interaction claim. The canonical unisolated renderAll route is unchanged.
+    /// Focused public captures, with the same app rendering path as ordinary snapshots.
+    static func renderDemoScreenshots(into dir: String) {
+        let priorTheme = ThemeStore.verificationOverride
+        let priorAppearance = NSApp.appearance
+        defer {
+            ThemeStore.verificationOverride = priorTheme
+            NSApp.appearance = priorAppearance
+        }
+        ThemeStore.verificationOverride = toolbarFixtureThemeForBar(dark: true)
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        renderWebsiteShowcaseSamples(into: dir)
+        renderAll(into: dir)
+    }
+
     static func renderWebsiteShowcaseSamples(into dir: String) {
         let suiteName = "snapshot-website-showcase-" + UUID().uuidString
         guard let defaults = ScratchDefaults(suiteName: suiteName) else { return }
@@ -596,7 +612,7 @@ enum Snapshot {
         let oldEnvironment = ProcessInfo.processInfo.environment
         for key in supportKeys { setenv(key, privateRoot.path, 1) }
         TestPrefsOverride.active = defaults
-        ThemeStore.verificationOverride = nil
+        ThemeStore.verificationOverride = toolbarFixtureThemeForBar(dark: true)
         _ = ThemeStore.reload()
         InteractionEventJournal.pathOverride = privateRoot.appendingPathComponent("interaction_events.jsonl")
         InteractionEventJournal.resetForTesting()
@@ -620,7 +636,8 @@ enum Snapshot {
             defaults.removePersistentDomain(forName: suiteName)
             try? FileManager.default.removeItem(at: privateRoot)
         }
-        defaults.set("dark", forKey: ThemePrefs.modeKey)
+        if let midnight = ThemeCatalog.byID("midnight") { ThemePrefs.apply(midnight) }
+        defaults.set("board", forKey: "commandem.roadmapPhaseView")
         defaults.set("regular", forKey: ControlDensityPrefs.key)
         let visible = Set(["fleet", "inbox", "branches"])
         let orderedIDs = ["fleet", "inbox", "branches"]
@@ -631,14 +648,14 @@ enum Snapshot {
         let captureAsOf = Date()
         let fixture = websiteShowcaseFixture(captureAsOf: captureAsOf)
         print("website_showcase_capture_as_of=\(ISO8601DateFormatter().string(from: captureAsOf))")
-        shot("01-command-center-current", into: dir, size: CGSize(width: 760, height: 1080)) {
+        shot("demo-overview", into: dir, size: CGSize(width: 1120, height: 1000)) {
             WebsiteShowcaseHome(model: fixture.model, fleet: fixture.fleet)
                 .defaultAppStorage(defaults)
                 .preferredColorScheme(.dark)
         }
-        shot("23-plan-current", into: dir, size: CGSize(width: 1160, height: 730)) {
+        shot("demo-plan", into: dir, size: CGSize(width: 1440, height: 880)) {
             RoadmapBoardView(model: fixture.model, previewCards: fixture.cards,
-                previewCapacity: [], previewTasks: fixture.tasks, previewGateEntries: [:])
+                previewNoSelection: true, previewCapacity: [], previewTasks: fixture.tasks, previewGateEntries: [:])
                 .defaultAppStorage(defaults)
                 .preferredColorScheme(.dark)
         }
@@ -5170,9 +5187,24 @@ enum Snapshot {
                 MonitorView(model: m, previewSnapshot: monitorFixture, paneHost: WorkPaneHost())
             }
         }
-        shot("62-monitor-pane-wide", into: dir, size: CGSize(width: 1400, height: 700)) {
-            SuperPaneChrome(title: WorkPane.monitor.title, icon: WorkPane.monitor.icon, host: WorkPaneHost()) {
-                MonitorView(model: m, previewSnapshot: monitorFixture, paneHost: WorkPaneHost())
+        shot("62-monitor-pane-wide", into: dir, size: CGSize(width: 1400, height: 760)) {
+            let now = Date()
+            let formatter = ISO8601DateFormatter()
+            let stamp = formatter.string(from: now)
+            let fresh = formatter.string(from: now.addingTimeInterval(300))
+            let fixture = """
+            {"schema_version":1,"generation":"demo-monitor","generated_at":"\(stamp)",
+              "signals":[
+                {"id":"approval:harbor","source":"approvals","kind":"approval","state":"waiting","severity":"warning","summary":"Review the reservation check","evidence":"Approve the focused test run","observed_at":"\(stamp)","fresh_until":"\(fresh)","project":"Harbor Desk","references":[],"actions":["approve","open"]},
+                {"id":"capacity:codex","source":"capacity","kind":"capacity","state":"constrained","severity":"info","summary":"Codex usage at 73%","evidence":"Weekly capacity is approaching its limit","observed_at":"\(stamp)","fresh_until":"\(fresh)","provider":"codex","references":[],"actions":["open"]},
+                {"id":"service:web","source":"services","kind":"service","state":"up","severity":"healthy","summary":"Demo web console is up","evidence":"Last HTTP check passed","observed_at":"\(stamp)","fresh_until":"\(fresh)","project":"Harbor Desk","references":[],"actions":["open"]}],
+              "sources":{"approvals":{"captured_at":"\(stamp)","fresh_until":"\(fresh)","duration_ms":4,"count":1},
+                "capacity":{"captured_at":"\(stamp)","fresh_until":"\(fresh)","duration_ms":10,"count":1},
+                "services":{"captured_at":"\(stamp)","fresh_until":"\(fresh)","duration_ms":6,"count":1}}}
+            """
+            let snapshot = try! JSONDecoder().decode(CommandemMonitor.Snapshot.self, from: Data(fixture.utf8))
+            return SuperPaneChrome(title: WorkPane.monitor.title, icon: WorkPane.monitor.icon, host: WorkPaneHost()) {
+                MonitorView(model: m, previewSnapshot: snapshot, paneHost: WorkPaneHost())
             }
         }
         shot("62-usage-pane-min", into: dir, size: CGSize(width: 650, height: 560)) {
@@ -7814,7 +7846,7 @@ enum Snapshot {
         // Fixture recipes injected (like MissionControlFixture) so the harness
         // never shells commandem; one card pre-selected to show the accent state.
         trace("29-guided-new")
-        shot("29-guided-new", into: dir, size: CGSize(width: 720, height: 640)) {
+        shot("29-guided-new", into: dir, size: CGSize(width: 960, height: 900)) {
             GuidedNewView(model: m, fixtureBlueprints: [
                 GuidedBlueprint(name: "workspace-documents",
                                 description: "Starter: a writing workspace for documents, notes, and reference material. No coding setup or queued build."),
@@ -8937,8 +8969,8 @@ enum Snapshot {
         }
 
         trace("44c-replay")
-        shot("44c-replay", into: dir, size: CGSize(width: 1040, height: 680)) {
-            let data = Data(#"{"run":{"run_id":"r1","project":"Commandem","phase":"done"},"transcript_trace":{"schema_version":1,"identity":{"provider":"codex","profile":"work"},"session_id":"session-1","fidelity":{"messages":"observed","tools":"unavailable","results":"unavailable"},"gaps":[{"area":"tools","reason":"the provider display-turn reader does not expose tool-call records"},{"area":"results","reason":"the provider display-turn reader does not expose tool-result records"}],"events":[{"sequence":1,"kind":"prompt","text":"inspect"}]},"events":[{"id":"e1","seq":1,"ts":"2026-09-23T12:00:00Z","source":"agents","kind":"phase","actor":"commandem","grade":"observed","relation":"structural","summary":"run authorized with frozen Profile, privacy posture, limit rule, and Gate revision","ref":{"kind":"run","id":"r1"},"redacted":false},{"id":"e2","seq":2,"ts":"2026-09-23T12:00:30Z","source":"context_manifest","kind":"cache_continuity","actor":"commandem","parent":"e1","grade":"observed","relation":"structural","summary":"cache prefix reset: the model changed; billing effect was not measured","ref":{"kind":"session","id":"session-1"},"redacted":false},{"id":"e3","seq":3,"ts":"2026-09-23T12:01:00Z","source":"gate","kind":"gate_claim","actor":"verifier","parent":"e1","grade":"reconstructed","relation":"evidence-for","summary":"Notification state converges across Home, Notification Center, Dock, and menu bar — passed","ref":{"kind":"contract","id":"sha256:gate"},"hash":"sha256:gate","redacted":false},{"id":"e4","seq":4,"ts":"2026-09-23T12:01:02Z","source":"receipt","kind":"receipt","actor":"commandem","parent":"e1","grade":"observed","relation":"structural","summary":"run finished: done","ref":{"kind":"receipt","id":"r1"},"redacted":false}],"limits":[{"code":"policy_window_only","detail":"tool-policy events are correlated to the run window, not joined by tool id"}],"truncated":false,"comparison":{"run_id":"r2","project":"Commandem","grade":"descriptive","rule":"same source, kind, relation, and occurrence index; timestamps are never join keys","differences":[{"field":"model","left":"gpt-6","right":"claude-opus"}],"alignments":[{"key":"agents|phase|structural|1","left_event_id":"e1","right_event_id":"r2e1","kind":"phase","source":"agents","relation":"structural","summary_equal":true}],"only_left":["e2","e3"],"only_right":[],"limits":[{"code":"not_a_measured_effect","detail":"Experiments owns the measured effect."}]}}"#.utf8)
+        shot("44c-replay", into: dir, size: CGSize(width: 1060, height: 700)) {
+            let data = Data(#"{"run":{"run_id":"r1","project":"Harbor Desk","phase":"done"},"transcript_trace":{"schema_version":1,"identity":{"provider":"codex","profile":"work"},"session_id":"session-1","fidelity":{"messages":"observed","tools":"observed","results":"observed"},"gaps":[],"events":[{"sequence":1,"kind":"prompt","text":"Verify the reservation rules"}]},"events":[{"id":"e1","seq":1,"ts":"2026-09-23T12:00:00Z","source":"agents","kind":"phase","actor":"commandem","grade":"observed","relation":"structural","summary":"run authorized with frozen Profile, privacy posture, limit rule, and Gate revision","ref":{"kind":"run","id":"r1"},"redacted":false},{"id":"e2","seq":2,"ts":"2026-09-23T12:00:30Z","source":"context_manifest","kind":"cache_continuity","actor":"commandem","parent":"e1","grade":"observed","relation":"structural","summary":"cache prefix reset: the model changed; billing effect was not measured","ref":{"kind":"session","id":"session-1"},"redacted":false},{"id":"e3","seq":3,"ts":"2026-09-23T12:01:00Z","source":"gate","kind":"gate_claim","actor":"verifier","parent":"e1","grade":"reconstructed","relation":"evidence-for","summary":"Notification state converges across Home, Notification Center, Dock, and menu bar — passed","ref":{"kind":"contract","id":"sha256:gate"},"hash":"sha256:gate","redacted":false},{"id":"e4","seq":4,"ts":"2026-09-23T12:01:02Z","source":"receipt","kind":"receipt","actor":"commandem","parent":"e1","grade":"observed","relation":"structural","summary":"run finished: done","ref":{"kind":"receipt","id":"r1"},"redacted":false}],"limits":[],"truncated":false,"comparison":{"run_id":"r2","project":"Harbor Desk","grade":"descriptive","rule":"same source, kind, relation, and occurrence index; timestamps are never join keys","differences":[{"field":"model","left":"gpt-6","right":"claude-opus"}],"alignments":[{"key":"agents|phase|structural|1","left_event_id":"e1","right_event_id":"r2e1","kind":"phase","source":"agents","relation":"structural","summary_equal":true}],"only_left":["e2","e3"],"only_right":[],"limits":[{"code":"not_a_measured_effect","detail":"Experiments owns the measured effect."}]}}"#.utf8)
             return ReplayView(model: m, runID: "r1", compareRunID: "r2",
                               previewSnapshot: ReplayDoc.decode(data)!)
         }
@@ -8977,8 +9009,8 @@ enum Snapshot {
         ReceiptsView.loaderOverride = nil
 
         trace("44g-context")
-        shot("44g-context", into: dir, size: CGSize(width: 1080, height: 700)) {
-            let data = Data(#"{"schema_version":1,"captured_at":"2026-09-23T12:00:00Z","run_id":"r1","session_id":"s1","turn_seq":1,"agent":"codex","model":"gpt-6","account":"work","request_bytes":18422,"token_estimate":4606,"entries":[{"id":"ctx:task","state":"delivered","kind":"task","identity":"turn:1","revision":"sha256:task","bytes":920,"token_estimate":230,"content":"Complete the release verification and explain each causal claim.","permission":"allowed","precedence":"user","ref":{"kind":"transcript","id":"s1"}},{"id":"ctx:memory","state":"delivered","kind":"memory_seed","identity":"commandem:cross-project-memory","revision":"sha256:memory","bytes":1240,"token_estimate":310,"redacted":true,"permission":"allowed","precedence":"mission"},{"id":"ctx:considered","state":"considered","kind":"search_result","identity":"memory:lesson-7","revision":"sha256:lesson","bytes":300,"token_estimate":75,"permission":"allowed","retrieval":{"query":"release verification","ranker":"term-overlap","score":0.61,"rank":4,"candidates":7},"precedence":"mission","exclusion":"not_selected","ref":{"kind":"memory","id":"lesson-7"}},{"id":"ctx:file","state":"available","kind":"directive_block","identity":"~/Code/Commandem/AGENTS.md","revision":"sha256:agents","bytes":8300,"token_estimate":2075,"permission":"allowed","precedence":"project","ref":{"kind":"file","id":"~/Code/Commandem/AGENTS.md"}}],"unknown":["provider_system_prompt","provider_file_reads","compaction_summary"],"limits":[]}"#.utf8)
+        shot("44g-context", into: dir, size: CGSize(width: 920, height: 620)) {
+            let data = Data(#"{"schema_version":1,"captured_at":"2026-09-23T12:00:00Z","run_id":"r1","session_id":"s1","turn_seq":1,"agent":"codex","model":"gpt-6","account":"work","request_bytes":18422,"token_estimate":4606,"entries":[{"id":"ctx:task","state":"delivered","kind":"task","identity":"turn:1","revision":"sha256:task","bytes":920,"token_estimate":230,"content":"Complete the release verification and explain each causal claim.","permission":"allowed","precedence":"user","ref":{"kind":"transcript","id":"s1"}},{"id":"ctx:memory","state":"delivered","kind":"memory_seed","identity":"commandem:cross-project-memory","revision":"sha256:memory","bytes":1240,"token_estimate":310,"redacted":true,"permission":"allowed","precedence":"mission"},{"id":"ctx:considered","state":"considered","kind":"search_result","identity":"memory:lesson-7","revision":"sha256:lesson","bytes":300,"token_estimate":75,"permission":"allowed","retrieval":{"query":"release verification","ranker":"term-overlap","score":0.61,"rank":4,"candidates":7},"precedence":"mission","exclusion":"not_selected","ref":{"kind":"memory","id":"lesson-7"}},{"id":"ctx:file","state":"available","kind":"directive_block","identity":"harbor-desk/AGENTS.md","revision":"sha256:agents","bytes":8300,"token_estimate":2075,"permission":"allowed","precedence":"project","ref":{"kind":"file","id":"harbor-desk/AGENTS.md"}}],"unknown":[],"limits":[]}"#.utf8)
             ContextInspectorView(model: m, owner: "r1", turn: 1,
                                  previewManifest: ContextDoc.decode(data)!)
         }
@@ -11743,7 +11775,13 @@ enum Snapshot {
         // (COMMANDEM_SNAPSHOT_ONLY=home-redesign), skipping the rest before any
         // window or settle time is paid.
         if let only = ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"],
-           !only.isEmpty, !name.hasPrefix(only) { return }
+           !only.isEmpty {
+            let filters = only.split(separator: ",")
+            let matches = ProcessInfo.processInfo.environment["COMMANDEM_DEMO_SCREENSHOTS"] == "1"
+                ? filters.contains { name == String($0) }
+                : name.hasPrefix(only)
+            if !matches { return }
+        }
         // Instrument (m-625f8d30): COMMANDEM_SNAPSHOT_RSS_LOG=<file> appends one
         // line per case with phys_footprint before and after the render.
         let rssLog = ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_RSS_LOG"]
@@ -11756,10 +11794,13 @@ enum Snapshot {
                 SnapshotFootprint.append(line, to: rssLog)
             }
         }
-        let root = view()
-            .frame(width: size.width, height: size.height)
-            .background(Color(nsColor: .windowBackgroundColor))
-        let host = NSHostingView(rootView: AnyView(root))
+        let isDemo = ProcessInfo.processInfo.environment["COMMANDEM_DEMO_SCREENSHOTS"] == "1"
+        let root = view().frame(width: size.width, height: size.height)
+        let content = isDemo
+            ? AnyView(root.themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+                .environment(\.colorScheme, .dark))
+            : AnyView(root.background(Color(nsColor: .windowBackgroundColor)))
+        let host = NSHostingView(rootView: content)
         SnapshotFootprint.track(host)
         host.frame = CGRect(origin: .zero, size: size)
         let offscreen = CGRect(x: -10000, y: -10000,
@@ -11767,6 +11808,7 @@ enum Snapshot {
         let win = NSWindow(contentRect: offscreen,
                             styleMask: [.borderless], backing: .buffered,
                             defer: false)
+        if isDemo { win.appearance = NSAppearance(named: .darkAqua) }
         win.contentView = host
         // Determinism: never let a text field engage focus in the harness.
         // Whether first-responder status (the caret / focused-field
