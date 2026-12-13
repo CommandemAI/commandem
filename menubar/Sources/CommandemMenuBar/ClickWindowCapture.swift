@@ -14,13 +14,13 @@ enum ClickWindowCapture {
     nonisolated(unsafe) static var branchDiffs: [String: String]?
 
     /// Content size in points; the capture reports the pixel size it actually got.
-    /// Points scrolled down on the Overview so the activity chart is in frame.
+    /// Start at the top so the activity tiles and their values are in frame.
     static var overviewScroll: CGFloat {
-        CGFloat(Double(ProcessInfo.processInfo.environment["COMMANDEM_CW_OVERVIEW_SCROLL"] ?? "") ?? 256)
+        CGFloat(Double(ProcessInfo.processInfo.environment["COMMANDEM_CW_OVERVIEW_SCROLL"] ?? "") ?? 0)
     }
-    /// Dual-pane Overview scroll: lands a card gap on the window's last row.
+    /// The narrower Overview keeps the same top anchor in dual-pane captures.
     static var dualOverviewScroll: CGFloat {
-        CGFloat(Double(ProcessInfo.processInfo.environment["COMMANDEM_CW_DUAL_SCROLL"] ?? "") ?? 205)
+        CGFloat(Double(ProcessInfo.processInfo.environment["COMMANDEM_CW_DUAL_SCROLL"] ?? "") ?? 0)
     }
     /// COMMANDEM_CW_STATES=1 also captures the clickable states (menus, filters, tabs).
     /// COMMANDEM_CW_BRIDGE_CANDIDATES=1 also captures the single-pane Bridge at a range of scroll offsets.
@@ -139,8 +139,10 @@ enum ClickWindowCapture {
         // approval, stalled session and failing check the status pipeline reports.
         var input = BridgeInput(
             needsYou: [
-                NeedsYouItem(id: "appr-h1", kind: .approval, project: "Harbor Pocket",
+                NeedsYouItem(id: "appr-h1", kind: .approval, project: "Harbor Desk",
                              reason: "Run command: python3 -I checks.py", age: "2m", ref: "appr-h1"),
+                NeedsYouItem(id: "pickup-hold", kind: .plan, project: "Harbor Desk",
+                             reason: "Choose how long Pocket holds a reserved item", age: "5m", ref: "m-35cb982b"),
                 NeedsYouItem(id: "stall-t1", kind: .stalled, project: "Tideline Auth",
                              reason: "Session went quiet 48m after your last message", age: "48m", ref: "stall-t1"),
                 NeedsYouItem(id: "check-l1", kind: .check, project: "Lighthouse Metrics",
@@ -155,18 +157,17 @@ enum ClickWindowCapture {
                          summary: "Harbor API staging is up", project: "Harbor API"),
             ].compactMap { $0 },
             bridgeSchema: 1,
-            finished: BridgeFinished(count: 6, failed: 1, withBranch: 4, since: "today", project: nil),
+            finished: BridgeFinished(count: 5, failed: 1, withBranch: 4, since: "today", project: nil,
+                                     failedLastDay: 1, failedLastDayByProject: ["Harbor Desk": 1]),
             stopInForce: false, runnerUp: true)
         input.runs = [
             F.run(id: "run-h1", project: "Harbor Desk", task: "Show the return date on checkout", phase: "executing",
-                  live: "editing harbor.py", minutesAgo: 18),
+                  live: "editing harbor.py", minutesAgo: 18, agent: "claude", model: "sonnet"),
             F.run(id: "run-h2", project: "Harbor Desk", task: "Link the Pocket pickup", phase: "executing",
-                  live: "running checks.py", minutesAgo: 9),
+                  live: "running checks.py", minutesAgo: 9, agent: "codex", model: "gpt-5"),
             F.run(id: "run-h5", project: "Harbor Guide", task: "Update the late-return page", phase: "executing",
-                  live: "editing the return checklist", minutesAgo: 4),
-            F.run(id: "run-h3", project: "Mooring Sync", task: "Resume interrupted syncs", phase: "executing",
-                  live: "reading sync.py", minutesAgo: 6),
-            F.run(id: "run-h4", project: "Kiosk Sketch", task: "Try a large-text kiosk screen", phase: "queued"),
+                  live: "editing the return checklist", minutesAgo: 4, agent: "antigravity", model: "default"),
+            F.run(id: "run-h4", project: "Kiosk Sketch", task: "Try a large-text kiosk screen", phase: "queued", agent: "claude", model: "sonnet"),
         ].compactMap { $0 }
         // demo_workspace.py gives "Explain a desk checkout" this id.
         var squadron = F.squadron(
@@ -198,31 +199,32 @@ enum ClickWindowCapture {
         // Built as typed values, not one JSON literal, so agent names stay single-token identifiers
         // (AgentCopyGuardTests allows those) and display names come from the app's own sources.
         func lane(_ id: String, _ kind: String, _ name: String, _ project: String, _ agent: String,
-                  _ model: String, _ task: String, minutes: Double) -> [String: Any] {
+                  _ model: String, _ task: String, result: String, minutes: Double) -> [String: Any] {
             ["id": id, "kind": kind, "name": name, "project": project, "agent": agent, "model": model,
-             "status": "running", "current_task": task, "last_update": at(minutes), "age_seconds": Int(minutes * 60)]
+             "status": "running", "current_task": task, "last_result": result,
+             "last_update": at(minutes), "age_seconds": Int(minutes * 60)]
         }
         let available: [String: Any] = ["status": "available"]
         let view: [String: Any] = [
             "lanes": [
                 lane("lane-h1", "squadron_member", "claude-1", "Harbor Desk", "claude", "sonnet",
-                     "Show the return date on checkout", minutes: 2),
+                     "Show the return date on checkout", result: "Checkout rule passed two checks", minutes: 2),
                 lane("lane-h2", "squadron_member", "codex-1", "Harbor Desk", "codex", "gpt-5",
-                     "Link the Pocket pickup", minutes: 5),
-                lane("lane-h3", "workbench", "codex-2", "Mooring Sync", "codex", "gpt-5",
-                     "Resume interrupted syncs", minutes: 6),
+                     "Link the Pocket pickup", result: "Pickup window verified", minutes: 5),
+                lane("lane-h5", "chat_lane", "antigravity-2", "Harbor Guide", "antigravity", "default",
+                     "Update the late-return page", result: "Pickup wording reviewed", minutes: 4),
             ],
-            "campaigns": [["id": "cmp-h1", "title": "A clear lending counter", "project": "Harbor Desk",
-                           "done": 3, "total": 7]],
-            "missions": [["id": "m-f4e69ce5", "title": "Link the Pocket pickup", "project": "Harbor Desk",
-                          "done": 1, "total": 3, "last_update": at(5)]],
+            "campaigns": [["id": "c-6262d76b", "title": "A clear lending counter", "project": "Harbor Desk",
+                           "done": 1, "total": 5]],
+            "missions": [["id": "m-35cb982b", "title": "Link the Pocket pickup", "project": "Harbor Desk",
+                          "done": 1, "total": 4, "last_update": at(5)]],
             "updates": [
                 ["at": at(15), "kind": "landing", "project": "Harbor Desk", "ref": "0a9b8c7",
                  "summary": "Review the pickup wording, verified"],
-                ["at": at(40), "kind": "mission_comment", "project": "Harbor Desk", "ref": "m-f4e69ce5",
+                ["at": at(40), "kind": "mission_comment", "project": "Harbor Desk", "ref": "m-35cb982b",
                  "summary": "Pickup window rule drafted"],
             ],
-            "busy": 3, "waiting_on_you": 0,
+            "busy": 3, "waiting_on_you": 2,
             "sources": ["chat_lanes": available, "squadrons": available, "workbenches": available,
                         "approvals": available, "runs": available],
         ]
@@ -230,25 +232,52 @@ enum ClickWindowCapture {
         let fleetView = (try? JSONSerialization.data(withJSONObject: payload))
             .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
         input.command = BridgeCommandSource.decode(ok: true, output: fleetView)
+        let receipts = [
+            F.receipt(id: "rc-h5", project: "Harbor API", task: "Compute available equipment", reason: "done",
+                      branch: "agent/available-equipment", branchState: "open",
+                      diffStat: "1 file changed, 2 insertions(+), 1 deletion(-)", minutesAgo: 35,
+                      agent: "codex", trust: "verified", trustState: "verified", trustLabel: "Verified by check",
+                      knownBy: "Capacity check failed on base 1a88c32 and passed on work 0a9b8c7."),
+            F.receipt(id: "rc-h6", project: "Harbor Ops", task: "Document the expiry boundary", reason: "done",
+                      branch: "agent/expiry-boundary", branchState: "open",
+                      diffStat: "2 files changed, 41 insertions(+)", minutesAgo: 80),
+            F.receipt(id: "rc-h7", project: "Tideline Auth", task: "Cap the lockout at fifteen minutes", reason: "done",
+                      branch: "agent/lockout-cap", branchState: "open",
+                      diffStat: "2 files changed, 27 insertions(+)", minutesAgo: 190),
+            F.receipt(id: "rc-h8", project: "Lighthouse Metrics", task: "Add a checkout-time percentile", reason: "done",
+                      branch: "agent/checkout-percentile", branchState: "open",
+                      diffStat: "3 files changed, 52 insertions(+)", minutesAgo: 75),
+        ].compactMap { $0 }
+        let failed = [
+            F.receipt(id: "rc-h9", project: "Harbor Desk", task: "Check the midnight pickup boundary",
+                      reason: "verify-failed", minutesAgo: 53, agent: "claude",
+                      trust: "failed", trustState: "failed", trustLabel: "Pickup boundary check failed"),
+        ].compactMap { $0 }
+        input.failedRecent = failed
+        input.recent = (receipts + failed).sorted { $0.finished_at > $1.finished_at }
+        input.fleetLatestReceipts = Dictionary(uniqueKeysWithValues: (receipts + failed).map { ($0.project, $0) })
         bridge = input
         review = ReviewInput(
-            receipts: [
-                F.receipt(id: "rc-h5", project: "Harbor API", task: "Compute available equipment", reason: "done",
-                          branch: "agent/available-equipment", branchState: "open",
-                          diffStat: "3 files changed, 84 insertions(+)", minutesAgo: 35),
-                F.receipt(id: "rc-h6", project: "Harbor Ops", task: "Document the expiry boundary", reason: "done",
-                          branch: "agent/expiry-boundary", branchState: "open",
-                          diffStat: "2 files changed, 41 insertions(+)", minutesAgo: 80),
-                F.receipt(id: "rc-h7", project: "Tideline Auth", task: "Cap the lockout at fifteen minutes", reason: "done",
-                          branch: "agent/lockout-cap", branchState: "open",
-                          diffStat: "2 files changed, 27 insertions(+)", minutesAgo: 190),
-                F.receipt(id: "rc-h8", project: "Lighthouse Metrics", task: "Add a checkout-time percentile", reason: "done",
-                          branch: "agent/checkout-percentile", branchState: "open",
-                          diffStat: "3 files changed, 52 insertions(+)", minutesAgo: 75),
-            ].compactMap { $0 },
+            receipts: receipts,
             pullRequests: [],
             decided: ReviewDecided(period: "7 days", count: 11, merged: 9, rejected: 2, estimatedCostUSD: nil))
     }
+    /// The same fictional capacity change as the first Review receipt.
+    static let harborReviewDiff = BranchDiff(
+        project: "Harbor API", branch: "agent/available-equipment",
+        stat: "1 file changed, 2 insertions(+), 1 deletion(-)",
+        files: [BranchDiffFile(path: "harbor.py", status: "modified", additions: 2, deletions: 1, patch: """
+        @@ -40,7 +40,8 @@ def available_equipment(total, reserved, maintenance):
+             if total < 0:
+                 raise ValueError("total must be positive")
+             if reserved < 0:
+                 raise ValueError("reservations must be positive")
+        -    return total - reserved
+        +    unavailable = reserved + maintenance
+        +    return max(0, total - unavailable)
+
+         def can_reserve(available, requested):
+        """)], total_files: 1)
 #else
     static func install() {}
 #endif
@@ -282,20 +311,27 @@ enum ClickWindowCapture {
                   recorded: "Review the pickup wording", run: "run-h6"),
         ].joined(separator: ",") + "]"
         let missions = """
-        [{"id":"m-h2","title":"Explain a desk checkout","status":"now","done":2,"total":3},
-         {"id":"m-h7","title":"Link the Pocket pickup","status":"now","done":2,"total":3},
-         {"id":"m-h3","title":"Add a reservation handoff","status":"next","done":1,"total":3}]
+        [{"id":"m-f4e69ce5","title":"Explain a desk checkout","status":"now","done":2,"total":3},
+         {"id":"m-35cb982b","title":"Link the Pocket pickup","status":"now","done":1,"total":4},
+         {"id":"m-761f51b0","title":"Add a reservation handoff","status":"next","done":1,"total":3}]
         """
         func newsRow(_ i: Int, _ t: String, _ h: Double) -> String {
             "{\"id\":\"commit:H:\(i)\",\"kind\":\"commit\",\"project\":\"Harbor Desk\",\"ts\":\"\(D.iso(now.addingTimeInterval(-h * 3600)))\",\"title\":\"\(t)\",\"significance\":\"feature\"}"
         }
         let news = "[" + [newsRow(1, "feat(desk): show the return date at checkout", 1),
                           newsRow(2, "fix(desk): keep the case contents list ordered", 3)].joined(separator: ",") + "]"
-        var json = D.dashboardJSON(name: "Harbor Desk", now: now, tracker: tracker, needs: "[]",
+        let needs = """
+        [{"kind":"approval","title":"Tool approval","detail":"Run command: python3 -I checks.py","ref":"appr-h1"},
+         {"kind":"plan","title":"Pickup hold","detail":"Choose how long Pocket holds a reserved item","ref":"m-35cb982b"}]
+        """
+        var json = D.dashboardJSON(name: "Harbor Desk", now: now, tracker: tracker, needs: needs,
                                    missions: missions, news: news, workbenches: 2)
         json = json.replacingOccurrences(of: "\"dirty\":true", with: "\"dirty\":false")
             .replacingOccurrences(of: "\"ahead\":1", with: "\"ahead\":0")
             .replacingOccurrences(of: "\"branch\":\"main\"", with: "\"branch\":\"feature/return-date\"")
+            .replacingOccurrences(
+                of: #""account_slots":{"status":"unavailable","reason":"Not delivered.","used":null,"limit":null}"#,
+                with: #""account_slots":{"status":"available","reason":"Seeded.","used":2,"limit":4}"#)
         var out = base
         if let snap = try? ProjectDashboardSnapshot.decode(Data(json.utf8), expectedProject: "Harbor Desk") {
             out.dashboard = .ok(snap)

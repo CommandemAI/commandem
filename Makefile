@@ -566,17 +566,39 @@ cli-docs:
 # set grows again, raise these or split the sequence rather than tuning to load.
 SNAPHANG ?= 900
 LIVEHANG ?= 900
+ifeq ($(COMMANDEM_SNAPSHOT_PREBUILT),1)
+ifneq ($(COMMANDEM_IN_VM),1)
+$(error A prebuilt snapshot run requires the Tart guest)
+endif
+endif
+
 snapshots:
+ifneq ($(COMMANDEM_SNAPSHOT_PREBUILT),1)
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug --jobs 2 --build-system native
+endif
 	mkdir -p "$(SNAPDIR)"
 	rm -f "$(SNAPDIR)"/*.png
 	@guard="$$(mktemp -d /tmp/commandem-prefs-guard.XXXXXX)"; ./scripts/prefs_guard.py begin "$$guard" || exit 1; \
 	snapdir_abs="$$(cd "$(SNAPDIR)" && pwd)"; \
 	COMMANDEM_SNAPSHOT="$$snapdir_abs" menubar/.build/debug/CommandemMenuBar >/dev/null 2>&1 & \
-	pid=$$!; killed=0; \
-	for i in $$(seq 1 $(SNAPHANG)); do kill -0 $$pid 2>/dev/null || break; sleep 1; done; \
+	pid=$$!; killed=0; activation=0; child=0; \
+	if [ "$(COMMANDEM_SNAPSHOT_PREBUILT)" = 1 ]; then \
+	  for i in $$(seq 1 $$((5 * $(SNAPHANG)))); do \
+	    kill -0 $$pid 2>/dev/null || break; \
+	    front=$$(lsappinfo front); \
+	    if [ -n "$$front" ] && lsappinfo info -only pid "$$front" | grep -Eq "(^|[^0-9])$$pid([^0-9]|$$)"; then \
+	      kill $$pid 2>/dev/null; activation=1; break; \
+	    fi; \
+	    sleep 0.2; \
+	  done; \
+	else \
+	  for i in $$(seq 1 $(SNAPHANG)); do kill -0 $$pid 2>/dev/null || break; sleep 1; done; \
+	fi; \
 	if kill -0 $$pid 2>/dev/null; then kill $$pid 2>/dev/null; killed=1; fi; \
+	wait $$pid || child=$$?; \
 	./scripts/prefs_guard.py verify "$$guard" || exit 1; \
+	if [ $$activation = 1 ]; then echo "commandem: snapshot app activated in the guest"; exit 1; fi; \
+	if [ "$(COMMANDEM_SNAPSHOT_PREBUILT)" = 1 ] && [ $$killed = 0 ] && [ $$child != 0 ]; then exit $$child; fi; \
 	n=$$(ls -1 "$(SNAPDIR)"/*.png 2>/dev/null | wc -l | tr -d ' '); \
 	if [ $$killed = 1 ]; then \
 	  echo "commandem: TRUNCATED -- killed after $(SNAPHANG)s with $$n view(s) in $(SNAPDIR)."; \

@@ -2337,10 +2337,26 @@ enum LiveSnapshot {
         captureBody(name, win, cv, dst)
     }
 
+    private static func requiresRetina(_ name: String) -> Bool {
+        name.hasPrefix("cw-") && ProcessInfo.processInfo.environment["COMMANDEM_CW_RETINA"] == "1"
+    }
+
     @MainActor
     private static func captureBody(_ name: String, _ win: NSWindow, _ cv: NSView, _ dst: URL) {
+        let retina = requiresRetina(name)
+        if retina && win.backingScaleFactor != 2 {
+            log("INCOMPLETE \(name): 2x backing required; window has \(win.backingScaleFactor)x")
+            record(name, source: "none", fraction: 0)
+            return
+        }
         if let cg = compositedImage(win) {
+            if retina && (cg.width < Int(cv.bounds.width * 2) || cg.height < Int(cv.bounds.height * 2)) {
+                log("INCOMPLETE \(name): compositor supplied \(cg.width)x\(cg.height) pixels below 2x")
+                record(name, source: "none", fraction: 0)
+                return
+            }
             let bitmap = NSBitmapImageRep(cgImage: cg)
+            if retina { bitmap.size = NSSize(width: CGFloat(cg.width) / 2, height: CGFloat(cg.height) / 2) }
             let fraction = WindowSelfCapture.opaqueSampleFraction(bitmap)
             if fraction >= WindowSelfCapture.completenessFloor,
                let png = bitmap.representation(using: .png, properties: [:]) {
@@ -2358,6 +2374,12 @@ enum LiveSnapshot {
                 + (onScreen ? "Screen Recording preflight denied" : "window \(win.windowNumber) is not on screen for the WindowServer")
                 + "); falling back to cacheDisplay")
             diagnoseWindows(chosen: win)
+        }
+
+        if retina {
+            log("INCOMPLETE \(name): no complete native 2x compositor capture")
+            record(name, source: "none", fraction: 0)
+            return
         }
 
         // Fallback: cacheDisplay (no Screen Recording permission needed).
@@ -3058,7 +3080,7 @@ enum LiveSnapshot {
         // Review's preview input suppresses live diff loading. Without a
         // matching preview diff the selected receipt stays on “Reading the diff”.
 #if DEBUG
-        ClickWindowCapture.reviewDiff = .ready(ReviewDiffSnapshotCatalog.diff)
+        ClickWindowCapture.reviewDiff = .ready(ClickWindowCapture.harborReviewDiff)
 #endif
         ReviewDiffPaneDocs.plantBlankDocument = planted("review-blank")
         if ReviewDiffPaneDocs.plantBlankDocument {
@@ -3125,7 +3147,12 @@ enum LiveSnapshot {
             ClickWindowCapture.linkHarborChat(address: chat.announceAddress)
         }
         func resetChats() {
-            for (agent, c) in chats { c.messages = ClickWindowCapture.conversation(agent: agent, now: Date()); c.pendingConfirm = nil }
+            for (agent, c) in chats {
+                c.messages = ClickWindowCapture.conversation(agent: agent, now: Date())
+                c.pendingConfirm = nil
+                c.busy = false
+                c.loading = false
+            }
         }
         // Side pane (dual mode): its own Claude conversation, so the pair reads as two chats.
         let secondaryKey = ChatRegistry.storageKey(for: name, secondary: true)
@@ -3283,7 +3310,13 @@ enum LiveSnapshot {
             log("  win \(row[kCGWindowNumber as String] ?? "?") layer=\(row[kCGWindowLayer as String] ?? "?") bounds=\(row[kCGWindowBounds as String] ?? "?")")
         }
         // Draw each window (back to front) at its offset inside the main window's bounds.
-        let scale: CGFloat = 1
+        let retina = requiresRetina(name)
+        let scale: CGFloat = retina ? main.backingScaleFactor : 1
+        guard !retina || scale == 2 else {
+            log("INCOMPLETE \(name): 2x backing required; window has \(scale)x")
+            record(name, source: "none", fraction: 0)
+            return
+        }
         guard let ctx = CGContext(data: nil, width: Int(rect.width * scale), height: Int(rect.height * scale),
                                   bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
@@ -3302,6 +3335,7 @@ enum LiveSnapshot {
         }
         guard let cg = ctx.makeImage() else { log("overlay \(name): composite failed"); record(name, source: "none", fraction: 0); return }
         let bitmap = NSBitmapImageRep(cgImage: cg)
+        if retina { bitmap.size = rect.size }
         let fraction = WindowSelfCapture.opaqueSampleFraction(bitmap)
         try? FileManager.default.createDirectory(at: URL(fileURLWithPath: dir), withIntermediateDirectories: true)
         if fraction >= WindowSelfCapture.completenessFloor, let png = bitmap.representation(using: .png, properties: [:]) {
