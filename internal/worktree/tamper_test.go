@@ -54,6 +54,7 @@ func plantEscape(t *testing.T, w *Worktree) (fsmon, hook string) {
 }
 
 func TestCommitRefusesTamperedCommondirAndRunsNothing(t *testing.T) {
+	skipUnlessDarwin(t, "seatbelt-confined capture (without it the capture cannot detect these tampering cases)")
 	repo := initRepo(t)
 	w, err := Create(repo, "c1", "x")
 	if err != nil {
@@ -107,6 +108,7 @@ func TestCommitDoesNotRunHooksFromRepoHooksDir(t *testing.T) {
 }
 
 func TestCommitRefusesRepointedHEAD(t *testing.T) {
+	skipUnlessDarwin(t, "seatbelt-confined capture (without it the capture cannot detect these tampering cases)")
 	repo := initRepo(t)
 	w, err := Create(repo, "c1c", "x")
 	if err != nil {
@@ -373,6 +375,7 @@ func TestOwnBranchMovedAfterTheCaptureFailsWithAnIntegrityReason(t *testing.T) {
 // A run creates a NESTED repo whose own .git/config defines a clean filter.
 // Plain git (and the old safegit env) executes it on status/add/diff.
 func TestNestedRepoIsRefusedBeforeAnyGitRuns(t *testing.T) {
+	skipUnlessDarwin(t, "seatbelt-confined capture (without it the capture cannot detect these tampering cases)")
 	repo := initRepo(t)
 	w, err := Create(repo, "n1", "x")
 	if err != nil {

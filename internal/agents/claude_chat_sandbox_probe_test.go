@@ -138,6 +138,7 @@ func floorTestEnv(t *testing.T) (string, string) {
 
 func prepareFloor(t *testing.T, opts ChatOpts) claudeChatSandbox {
 	t.Helper()
+	skipUnlessDarwin(t, "the macOS sandbox-exec chat floor (off darwin there is no sandbox context to read back)")
 	ctx, cleanup, err := PrepareClaudeChatSandbox(t.Context(), opts)
 	if err != nil {
 		t.Fatalf("prepare floor: %v", err)
