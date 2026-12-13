@@ -20,6 +20,7 @@ import (
 // slot only. Neither reaches another repository's worktree or ~/.ssh, and a
 // zsh here-document works in both.
 func TestClaudeChatFloorPrimaryCheckoutRoots(t *testing.T) {
+	skipUnlessDarwin(t, "the macOS sandbox-exec chat floor (PrepareClaudeChatSandbox builds no sandbox context off darwin)")
 	if runtime.GOOS != "darwin" || !sandbox.Available() {
 		t.Skip("the Claude chat floor is macOS Seatbelt only")
 	}
