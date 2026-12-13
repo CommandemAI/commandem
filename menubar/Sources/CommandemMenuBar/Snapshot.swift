@@ -11795,6 +11795,9 @@ enum Snapshot {
             }
         }
         let isDemo = ProcessInfo.processInfo.environment["COMMANDEM_DEMO_SCREENSHOTS"] == "1"
+        let priorTheme = ThemeStore.verificationOverride
+        if isDemo { ThemeStore.verificationOverride = toolbarFixtureThemeForBar(dark: true) }
+        defer { if isDemo { ThemeStore.verificationOverride = priorTheme } }
         let root = view().frame(width: size.width, height: size.height)
         let content = isDemo
             ? AnyView(root.themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
