@@ -18,6 +18,7 @@ import (
 // be able to write there and to the Claude home, while the Claude settings
 // file and another project's task output stay refused.
 func TestClaudeChatFloorAllowsTaskOutput(t *testing.T) {
+	skipUnlessDarwin(t, "the macOS sandbox-exec chat floor (PrepareClaudeChatSandbox builds no sandbox context off darwin)")
 	if runtime.GOOS != "darwin" || !sandbox.Available() {
 		t.Skip("the Claude chat floor is macOS Seatbelt only")
 	}

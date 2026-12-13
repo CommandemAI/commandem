@@ -16,6 +16,7 @@ import (
 // A real child under the SECOND chat's real floor profile must not read the
 // first chat's scratch, while the first chat still reads its own.
 func TestClaudeChatFloorDeniesSiblingChatScratch(t *testing.T) {
+	skipUnlessDarwin(t, "the macOS sandbox-exec chat floor (PrepareClaudeChatSandbox builds no sandbox context off darwin)")
 	if runtime.GOOS != "darwin" || !sandbox.Available() {
 		t.Skip("the Claude chat floor is macOS Seatbelt only")
 	}

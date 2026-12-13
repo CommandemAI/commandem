@@ -16,6 +16,7 @@ import (
 // gets these roots, and they are disclosed. Checked structurally: a test
 // must never write the real /Applications.
 func TestClaudeChatFloorAdmiralInstallRoots(t *testing.T) {
+	skipUnlessDarwin(t, "the macOS sandbox-exec chat floor (PrepareClaudeChatSandbox builds no sandbox context off darwin)")
 	resolve := func(p string) string {
 		r, err := filepath.EvalSymlinks(p)
 		if err != nil {

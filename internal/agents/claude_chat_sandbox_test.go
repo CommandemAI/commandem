@@ -15,6 +15,7 @@ import (
 // The launcher must refuse to start, not run unconfined, when the Seatbelt
 // backend is missing.
 func TestPrepareClaudeChatSandboxFailsClosedWithoutBackend(t *testing.T) {
+	skipUnlessDarwin(t, "the macOS sandbox-exec chat floor (PrepareClaudeChatSandbox builds no sandbox context off darwin)")
 	if runtime.GOOS != "darwin" {
 		t.Skip("the Claude chat sandbox is macOS-only")
 	}
@@ -37,6 +38,7 @@ func TestPrepareClaudeChatSandboxFailsClosedWithoutBackend(t *testing.T) {
 
 // A GOCACHE outside the standard cache base must not refuse the chat.
 func TestPrepareClaudeChatSandboxCacheFallback(t *testing.T) {
+	skipUnlessDarwin(t, "the macOS sandbox-exec chat floor (PrepareClaudeChatSandbox builds no sandbox context off darwin)")
 	if runtime.GOOS != "darwin" {
 		t.Skip("the Claude chat sandbox is macOS-only")
 	}
@@ -106,6 +108,7 @@ func TestClaudeSandboxSpawnNoticesLauncherConfined(t *testing.T) {
 // An owner lift whose audit row cannot be written is refused, not honored:
 // the chat does not start and carries no lifted profile.
 func TestPrepareClaudeChatSandboxRefusesLiftWithoutAuditRow(t *testing.T) {
+	skipUnlessDarwin(t, "the macOS sandbox-exec chat floor (PrepareClaudeChatSandbox builds no sandbox context off darwin)")
 	if runtime.GOOS != "darwin" {
 		t.Skip("the Claude chat sandbox is macOS-only")
 	}
@@ -156,6 +159,7 @@ func TestPrepareClaudeChatSandboxRefusesLiftWithoutAuditRow(t *testing.T) {
 // (it did: "approved writable root 5: the directory is too broad or
 // reserved"); the shared folder just stays unwritable.
 func TestPrepareClaudeChatSandboxUnsetTMPDIRDoesNotRefuse(t *testing.T) {
+	skipUnlessDarwin(t, "the macOS sandbox-exec chat floor (PrepareClaudeChatSandbox builds no sandbox context off darwin)")
 	if runtime.GOOS != "darwin" {
 		t.Skip("the Claude chat sandbox is macOS-only")
 	}
