@@ -236,6 +236,12 @@ func baseEnv(home string) []string {
 	if runtime.GOOS == "windows" {
 		env = append(env, "USERPROFILE="+home)
 	}
+	// A runner with no kernel sandbox (the Linux test host) opts in to unconfined
+	// capture for its disposable fixtures; the child binary refuses without it.
+	// Only an explicit "1" from the outer environment passes through.
+	if os.Getenv("COMMANDEM_UNCONFINED_CAPTURE") == "1" {
+		env = append(env, "COMMANDEM_UNCONFINED_CAPTURE=1")
+	}
 	return appendHermeticAgentPins(append(env, sharedGoCacheEnv...))
 }
 
