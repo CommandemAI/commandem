@@ -230,12 +230,12 @@ window.COMMANDEM_CLICKWINDOW = {
         { target: "@panes", label: "Panes", x: 10.76, y: 0.78, w: 1.81, h: 2.89 }
       ] },
     { id: "bridge", label: "Bridge",
-      alt: "Bridge: the Harbor launch readiness squadron shows its coordinator, two running members and one verified review. Example data.",
-      src: "./shots/cw-bridge-expanded.png", webp: "./shots/cw-bridge-expanded.webp", width: 1440, height: 900,
+      alt: "Bridge shows two Harbor decisions and three running lanes, each with its last result.",
+      src: "./shots/cw-bridge-expanded.png", webp: "./shots/cw-bridge-expanded.webp", width: 2880, height: 1798,
       variants: {
       "dual-expanded": {
-        alt: "Bridge: the Harbor launch readiness squadron shows its coordinator, two running members and one verified review. Example data.",
-        src: "./shots/cw-bridge-expanded.png", webp: "./shots/cw-bridge-expanded.webp", width: 1440, height: 900,
+        alt: "Bridge shows two Harbor decisions and three running lanes, each with its last result.",
+        src: "./shots/cw-bridge-expanded.png", webp: "./shots/cw-bridge-expanded.webp", width: 2880, height: 1798,
         hotspots: [
           { target: "bridge", label: "Bridge pane", x: 34.31, y: 0.67, w: 2.08, h: 3.11 },
           { target: "review", label: "Review pane", x: 36.32, y: 0.67, w: 1.94, h: 3.11 },
@@ -244,8 +244,8 @@ window.COMMANDEM_CLICKWINDOW = {
           { target: "overview", label: "Harbor Desk", x: 0.69, y: 29.89, w: 16.53, h: 4.44 }
         ] },
       "dual-collapsed": {
-        alt: "Bridge: an approval and a stalled session waiting on you, four runs in progress, one queued run and a squadron. One pane. The sidebar is collapsed to project icons with status badges. Example data.",
-        src: "./shots/cw-bridge.png", webp: "./shots/cw-bridge.webp", width: 1440, height: 900,
+        alt: "Bridge shows two Harbor decisions and three running lanes, each with its last result.",
+        src: "./shots/cw-bridge.png", webp: "./shots/cw-bridge.webp", width: 2880, height: 1798,
         hotspots: [
           { target: "bridge", label: "Bridge pane", x: 34.31, y: 0.67, w: 2.08, h: 3.11 },
           { target: "review", label: "Review pane", x: 36.32, y: 0.67, w: 1.94, h: 3.11 },
@@ -253,8 +253,8 @@ window.COMMANDEM_CLICKWINDOW = {
           { target: "overview", label: "Harbor Desk", x: 0.28, y: 29.11, w: 3.33, h: 4.44 }
         ] },
       "single-expanded": {
-        alt: "Bridge: the Harbor launch readiness squadron shows its coordinator, two running members and one verified review. Example data.",
-        src: "./shots/cw-bridge-expanded.png", webp: "./shots/cw-bridge-expanded.webp", width: 1440, height: 900,
+        alt: "Bridge shows two Harbor decisions and three running lanes, each with its last result.",
+        src: "./shots/cw-bridge-expanded.png", webp: "./shots/cw-bridge-expanded.webp", width: 2880, height: 1798,
         hotspots: [
           { target: "bridge", label: "Bridge pane", x: 34.31, y: 0.67, w: 2.08, h: 3.11 },
           { target: "review", label: "Review pane", x: 36.32, y: 0.67, w: 1.94, h: 3.11 },
@@ -263,8 +263,8 @@ window.COMMANDEM_CLICKWINDOW = {
           { target: "overview", label: "Harbor Desk", x: 0.69, y: 29.89, w: 16.53, h: 4.44 }
         ] },
       "single-collapsed": {
-        alt: "Bridge: an approval and a stalled session waiting on you, four runs in progress, one queued run and a squadron. One pane. The sidebar is collapsed to project icons with status badges. Example data.",
-        src: "./shots/cw-bridge.png", webp: "./shots/cw-bridge.webp", width: 1440, height: 900,
+        alt: "Bridge shows two Harbor decisions and three running lanes, each with its last result.",
+        src: "./shots/cw-bridge.png", webp: "./shots/cw-bridge.webp", width: 2880, height: 1798,
         hotspots: [
           { target: "bridge", label: "Bridge pane", x: 34.31, y: 0.67, w: 2.08, h: 3.11 },
           { target: "review", label: "Review pane", x: 36.32, y: 0.67, w: 1.94, h: 3.11 },
