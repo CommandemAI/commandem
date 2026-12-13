@@ -31,7 +31,7 @@ func capturingGemini(t *testing.T) (capture string) {
 {
 echo "ARGS:$*"
 echo "HOME:$GEMINI_CLI_HOME"
-echo "MODE:$(stat -f %Lp "$GEMINI_CLI_HOME")"
+echo "MODE:$(stat -c %a "$GEMINI_CLI_HOME" 2>/dev/null || stat -f %Lp "$GEMINI_CLI_HOME")"
 echo "GEMINI_MD<<"; cat "$GEMINI_CLI_HOME/.gemini/GEMINI.md" 2>/dev/null; echo ">>"
 echo "POLICY<<"; cat "$GEMINI_CLI_HOME/persona-policy.toml" 2>/dev/null; echo ">>"
 echo "CREDKIND:$(ls -ld "$GEMINI_CLI_HOME/.gemini/oauth_creds.json" 2>/dev/null | cut -c1)"
