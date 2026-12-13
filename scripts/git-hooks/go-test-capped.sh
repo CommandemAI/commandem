@@ -151,9 +151,9 @@ common="$(git rev-parse --git-common-dir 2>/dev/null)" || common=""
 log_dir="${COMMANDEM_GO_TEST_LOG_DIR:-${common:+$common/commandem-hook}}"
 status=0
 step() {
-    local name="$1" shown="$2" started elapsed rc run="${private_root##*/}"
+    local name="$1" shown="$2" package_count="$3" started elapsed rc run="${private_root##*/}"
     local -a runner=("${private_go[@]}")
-    shift 2
+    shift 3
     started="$(date +%s)"
     echo "go-test-capped: step $name: $shown" >&2
     if [ -n "$slot_bin" ]; then
@@ -167,11 +167,11 @@ step() {
     # append every raw `go test -json` event, so per-test Elapsed is kept for
     # every package. Unset, the pipeline below is exactly the pre-push one.
     if [ -n "${COMMANDEM_GO_TEST_JSON_OUT:-}" ]; then
-        "${runner[@]}" test -json "$@" \
+        COMMANDEM_SLOT_GO_TEST_TOTAL="$package_count" "${runner[@]}" test -json "$@" \
             | tee -a "$COMMANDEM_GO_TEST_JSON_OUT" \
             | python3 "$script_dir/go-test-events.py" "$name" "$log_dir" "$run"
     else
-        "${runner[@]}" test -json "$@" \
+        COMMANDEM_SLOT_GO_TEST_TOTAL="$package_count" "${runner[@]}" test -json "$@" \
             | python3 "$script_dir/go-test-events.py" "$name" "$log_dir" "$run"
     fi
     rc=${PIPESTATUS[0]}
@@ -245,14 +245,17 @@ if [ -n "$scope_file" ]; then
 fi
 if [ "${#parallel_args[@]}" -gt 0 ]; then
     step parallel "go test -p $jobs -timeout 30m -skip '$serial_tests' <${#parallel_args[@]} packages>" \
+        "${#parallel_args[@]}" \
         -p "$jobs" -timeout 30m -skip "$serial_tests" "${parallel_args[@]}"
 fi
 if [ "${#whole_args[@]}" -gt 0 ]; then
     step serial-packages "go test -p 1 -timeout 30m ${whole_args[*]}" \
+        "${#whole_args[@]}" \
         -p 1 -timeout 30m "${whole_args[@]}"
 fi
 if [ "${#mixed_args[@]}" -gt 0 ]; then
     step serial-tests "go test -p 1 -timeout 30m -run '$serial_tests' ${mixed_args[*]}" \
+        "${#mixed_args[@]}" \
         -p 1 -timeout 30m -run "$serial_tests" "${mixed_args[@]}"
 fi
 exit "$status"
