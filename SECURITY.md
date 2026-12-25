@@ -19,18 +19,22 @@ only through the established private route. Fixes land on `main` and are noted i
 Commandem is a **local-first, user-owned** CLI + macOS app. Most of it runs
 with your own privileges on your own machine. The areas worth scrutiny:
 
-- **`commandem web`** serves a dashboard over the LAN. It is **status-only by
-  default**; mutating dispatch requires the opt-in `--allow-dispatch` and a
-  bearer token (length-enforced). It is plaintext HTTP — front it with a
-  Tailscale-serve HTTPS / TLS reverse proxy; never expose it to an untrusted
-  network. The `commandem control` surface is loopback-only.
+- **`commandem web`** serves a dashboard to this Mac and, if you use Tailscale,
+  to your tailnet. Devices on your local network can reach it only after you
+  start it with `--listen-lan` or an address of your own (`--listen`), and then
+  only over HTTPS with this Mac's own certificate. Plain HTTP is accepted only on
+  this Mac and over Tailscale. It is **status-only by default**: actions and chat
+  need `--allow-dispatch` and a longer bearer token. Do not put a proxy such as
+  `tailscale serve` on the same Mac in front of it: every remote request would
+  then look as if it came from this Mac. Never expose it to an untrusted network.
+  The `commandem control` surface is loopback-only.
 - **The agent runtime** (`runner`, `autopilot`) can run `claude` with tools
   auto-approved. Runtime deny-by-name rules and the chosen global policy posture
   restrict risky actions; explicitly disclosed overrides/grants must not be
   described as an immutable blanket prohibition. This is a best-effort control,
   not an airtight sandbox: a determined agent can wrap a denied command.
   Commandem's optional OS confinement is macOS-specific; provider-native
-  isolation differs by transport. Consult the [platform matrix](README.md#platform-support)
+  isolation differs by transport. Consult the [platform matrix](docs/overview-reference.md#platform-support)
   and [known limitations](docs/known-limitations.md) before unattended execution.
 - **CapBroker presence** is not equally strong on every platform. Touch ID needs
   the enrolled Secure Enclave helper and a live fingerprint; terminal/passphrase
